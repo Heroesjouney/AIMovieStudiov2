@@ -1,0 +1,293 @@
+{
+  "3": {
+    "inputs": {
+      "seed": "{seed}",
+      "steps": 20,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": "{denoise}",
+      "model": [
+        "67",
+        0
+      ],
+      "positive": [
+        "126",
+        0
+      ],
+      "negative": [
+        "126",
+        1
+      ],
+      "latent_image": [
+        "151",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "8": {
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "37": {
+    "inputs": {
+      "unet_name": "qwen_image_2.1_bf16.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model (Qwen Image 2.1)"
+    }
+  },
+  "38": {
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Load CLIP (Qwen3VL 8B)"
+    }
+  },
+  "39": {
+    "inputs": {
+      "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "60": {
+    "inputs": {
+      "filename_prefix": "qwen_punchin",
+      "images": [
+        "162",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "67": {
+    "inputs": {
+      "model": [
+        "37",
+        0
+      ],
+      "device": "auto",
+      "dtype": "default"
+    },
+    "class_type": "QwenImage21Cache",
+    "_meta": {
+      "title": "Qwen Image 2.1 Model Cache"
+    }
+  },
+  "78": {
+    "inputs": {
+      "image": "{input_image}",
+      "upload": "image"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Master Frame"
+    }
+  },
+  "126": {
+    "inputs": {
+      "prompt": "{prompt}",
+      "negative_prompt": "{negative_prompt}",
+      "resolution": 0,
+      "clip": [
+        "38",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ],
+      "images.image_1": [
+        "78",
+        0
+      ],
+      "images.image_2": [
+        "79",
+        0
+      ],
+      "images.image_3": [
+        "80",
+        0
+      ]
+    },
+    "class_type": "TextEncodeQwenImage21",
+    "_meta": {
+      "title": "TextEncodeQwenImage21 (Positive + Negative)"
+    }
+  },
+  "79": {
+    "inputs": {
+      "image": "{input_image2}",
+      "upload": "image"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image 2 (optional)"
+    }
+  },
+  "80": {
+    "inputs": {
+      "image": "{input_image3}",
+      "upload": "image"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image 3 (optional)"
+    }
+  },
+  "150": {
+    "inputs": {
+      "image": [
+        "78",
+        0
+      ],
+      "x": "{crop_x}",
+      "y": "{crop_y}",
+      "width": "{crop_w}",
+      "height": "{crop_h}"
+    },
+    "class_type": "ImageCrop",
+    "_meta": {
+      "title": "Crop Camera Region"
+    }
+  },
+  "142": {
+    "inputs": {
+      "image": [
+        "161",
+        0
+      ],
+      "upscale_method": "lanczos",
+      "width": "{width}",
+      "height": "{height}",
+      "crop": "disabled"
+    },
+    "class_type": "ImageScale",
+    "_meta": {
+      "title": "Upscale Crop to Output"
+    }
+  },
+  "151": {
+    "inputs": {
+      "pixels": [
+        "142",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
+    },
+    "class_type": "VAEEncode",
+    "_meta": {
+      "title": "VAE Encode (img2img latent)"
+    }
+  },
+  "200": {
+    "class_type": "DownloadAndLoadDepthAnythingV2Model",
+    "inputs": {
+      "model": "depth_anything_v2_vitb_fp16.safetensors",
+      "precision": "auto"
+    }
+  },
+  "201": {
+    "class_type": "DepthAnything_V2",
+    "inputs": {
+      "da_model": [
+        "200",
+        0
+      ],
+      "images": [
+        "8",
+        0
+      ]
+    }
+  },
+  "202": {
+    "class_type": "DepthOfFieldPro",
+    "inputs": {
+      "image": [
+        "8",
+        0
+      ],
+      "depth_map": [
+        "201",
+        0
+      ],
+      "focus_x": "{focus_x}",
+      "focus_y": "{focus_y}",
+      "max_blur": "{dof_max_blur}",
+      "focus_range": 0.1,
+      "invert_depth": false
+    }
+  },
+  "160": {
+    "class_type": "UpscaleModelLoader",
+    "inputs": {
+      "model_name": "4x-UltraSharp.pth"
+    },
+    "_meta": {
+      "title": "Load Upscale Model"
+    }
+  },
+  "161": {
+    "class_type": "ImageUpscaleWithModel",
+    "inputs": {
+      "upscale_model": [
+        "160",
+        0
+      ],
+      "image": [
+        "150",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "AI upscale crop before diffusion"
+    }
+  },
+  "162": {
+    "class_type": "ImageUpscaleWithModel",
+    "inputs": {
+      "upscale_model": [
+        "160",
+        0
+      ],
+      "image": [
+        "202",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Final 4x output upscale"
+    }
+  }
+}

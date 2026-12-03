@@ -105,6 +105,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
   const [drivers, setDrivers] = useState<DriverInfo[]>([]);
   const [selectedDriver, setSelectedDriver] = useState<string>("qwen_image_edit");
   const [progressViews, setProgressViews] = useState({ completed: 0, total: 0 });
+  const [previewViews, setPreviewViews] = useState<string[]>([]);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const isTurnaroundPro = asset.type === "character";
 
@@ -216,6 +217,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
     setError(null);
     setResultImages([]);
     setSavedIndices(new Set());
+    setPreviewViews([]);
     setStatus("Submitting...");
 
     try {
@@ -267,6 +269,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
             setStatus("");
             setGenerating(false);
             setProgressViews({ completed: 0, total: 0 });
+            setPreviewViews([]);
             if (images.length > 0) {
               setSavingIndex(0);
               try {
@@ -297,6 +300,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
             setError(statusResp.error_message || "Sheet generation failed");
             setGenerating(false);
             setProgressViews({ completed: 0, total: 0 });
+            setPreviewViews([]);
             return;
           } else {
             const meta = statusResp.metadata;
@@ -305,6 +309,9 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
               setProgressViews({ completed: meta.completed_views, total: meta.total_views });
             } else {
               setStatus(statusResp.status === "in_queue" ? "In queue..." : "Generating...");
+            }
+            if (Array.isArray(meta?.view_images) && meta.view_images.length > 0) {
+              setPreviewViews(meta.view_images);
             }
           }
         } catch (pollErr) {
@@ -591,6 +598,29 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
                 <p className="text-[10px] text-studio-muted text-center">
                   {progressViews.completed} of {progressViews.total} views complete
                 </p>
+              </div>
+            )}
+
+            {/* Live view previews while the turnaround renders */}
+            {generating && previewViews.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">
+                  Completed Views
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {previewViews.map((url, i) => (
+                    <button
+                      key={url}
+                      onClick={() => setLightboxUrl(url)}
+                      className="relative rounded-lg overflow-hidden border border-studio-border hover:border-studio-accent/50 transition-colors"
+                    >
+                      <img src={url} alt={`View ${i + 1}`} className="w-full aspect-square object-cover" />
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 bg-black/70 backdrop-blur-sm text-white text-[9px] rounded">
+                        View {i + 1}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>

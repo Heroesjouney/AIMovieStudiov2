@@ -24,7 +24,7 @@ async def export_edl(project_id: str):
     if not tl_path.exists():
         raise HTTPException(status_code=404, detail="No timeline found for project")
 
-    with open(tl_path, "r") as f:
+    with open(tl_path, "r", encoding="utf-8") as f:
         timeline = json.load(f)
 
     edl_lines = [
@@ -74,7 +74,7 @@ async def export_xml(project_id: str):
     if not tl_path.exists():
         raise HTTPException(status_code=404, detail="No timeline found for project")
 
-    with open(tl_path, "r") as f:
+    with open(tl_path, "r", encoding="utf-8") as f:
         timeline = json.load(f)
 
     fps = timeline.get("fps", 24)

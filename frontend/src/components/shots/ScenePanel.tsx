@@ -8,6 +8,7 @@ import {
   updateSceneReferenceRetention, syncSceneRecipeToShots,
   fetchShots, type SceneResponse,
 } from "@/lib/api";
+import { STYLE_OPTIONS, ASPECT_RATIOS } from "@/lib/sceneDna";
 import { Plus, Trash2, Film, Sun, Moon, Sunrise, Sunset, Building2, X, Layers, PanelLeftClose, PanelLeftOpen, Clapperboard, Copy, Check, Maximize2, RefreshCw } from "lucide-react";
 
 const TIME_OF_DAY_ICONS: Record<string, any> = {
@@ -105,9 +106,12 @@ export function ScenePanel({ projectId }: { projectId: string }) {
     }
   };
 
+  const [newStyle, setNewStyle] = useState("");
+  const [newAspect, setNewAspect] = useState("16:9");
+
   const handleCreate = async () => {
     if (!newName.trim()) return;
-    await createScene(projectId, newName, newDesc);
+    await createScene(projectId, newName, newDesc, { art_style: newStyle || undefined, aspect_ratio: newAspect });
     setNewName("");
     setNewDesc("");
     setShowCreate(false);
@@ -274,6 +278,18 @@ export function ScenePanel({ projectId }: { projectId: string }) {
             rows={2}
             className="w-full bg-studio-bg border border-studio-border rounded-lg p-2 text-xs mb-2 focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none resize-none"
           />
+          <div className="flex gap-1.5 mb-2">
+            <select value={newStyle} onChange={(e) => setNewStyle(e.target.value)}
+              className="flex-1 bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
+              title="Scene DNA — style inherited by every frame">
+              {STYLE_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
+            </select>
+            <select value={newAspect} onChange={(e) => setNewAspect(e.target.value)}
+              className="bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
+              title="Scene DNA — aspect ratio inherited by every frame">
+              {ASPECT_RATIOS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            </select>
+          </div>
           <button
             onClick={handleCreate}
             className="w-full py-1.5 bg-studio-accent hover:bg-studio-accentHover text-white text-xs font-medium rounded-lg transition-colors"
@@ -358,6 +374,36 @@ export function ScenePanel({ projectId }: { projectId: string }) {
 
               {isSelected && (
                 <div className="mt-1 ml-2 p-3 bg-studio-panel rounded-xl border border-studio-border/50 animate-fade-in space-y-3">
+                  {/* Scene DNA — style + aspect inherited by every frame in the scene */}
+                  <div>
+                    <label className="text-[10px] text-studio-muted uppercase tracking-wider flex items-center gap-1 mb-1.5">
+                      Scene DNA
+                    </label>
+                    <div className="flex gap-1.5">
+                      <select
+                        value={(scene.defaults as any)?.art_style || ""}
+                        onChange={async (e) => {
+                          await updateScene(projectId, scene.id, { defaults: { ...(scene.defaults as any), art_style: e.target.value || undefined } });
+                          await refresh();
+                        }}
+                        className="flex-1 bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
+                        title="Style inherited by every frame in this scene"
+                      >
+                        {STYLE_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
+                      </select>
+                      <select
+                        value={(scene.defaults as any)?.aspect_ratio || "16:9"}
+                        onChange={async (e) => {
+                          await updateScene(projectId, scene.id, { defaults: { ...(scene.defaults as any), aspect_ratio: e.target.value } });
+                          await refresh();
+                        }}
+                        className="bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
+                        title="Aspect ratio inherited by every frame"
+                      >
+                        {ASPECT_RATIOS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                      </select>
+                    </div>
+                  </div>
                   {/* Recipe Assets - drag and drop */}
                   <div>
                     <label className="text-[10px] text-studio-muted uppercase tracking-wider flex items-center gap-1 mb-1.5">

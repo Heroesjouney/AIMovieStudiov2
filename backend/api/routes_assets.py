@@ -18,6 +18,7 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Query
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel
 
+from core.logic.vault_io import backup_before_write
 from core.schemas.asset import (
     Asset, AssetType, AssetStatus, AssetCreateRequest,
     AssetGenerateRequest, AssetResponse,
@@ -41,14 +42,15 @@ def _assets_index(project_id: str) -> Path:
 def _load_assets(project_id: str) -> List[dict]:
     idx = _assets_index(project_id)
     if idx.exists():
-        with open(idx, "r") as f:
+        with open(idx, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
 
 def _save_assets(project_id: str, assets: List[dict]):
     idx = _assets_index(project_id)
-    with open(idx, "w") as f:
+    backup_before_write(idx)
+    with open(idx, "w", encoding="utf-8") as f:
         json.dump(assets, f, indent=2, default=str)
 
 
@@ -543,7 +545,7 @@ async def save_generated_image(req: SaveGeneratedRequest):
     # Also save a copy of the prompt as metadata
     if req.prompt:
         meta_path = asset_folder / "generation_meta.json"
-        with open(meta_path, "w") as f:
+        with open(meta_path, "w", encoding="utf-8") as f:
             json.dump({
                 "prompt": req.prompt,
                 "source_url": req.image_url,

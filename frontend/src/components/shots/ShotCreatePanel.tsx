@@ -6,7 +6,7 @@ import {
   fetchShots, createShot, deleteShot, reorderShots,
   generateShotFrame, checkShotFrameStatus, updateShot,
   fetchScenes, saveImageFromUrl,
-  type ShotResponse,
+  type ShotResponse, type GenerationResponse,
 } from "@/lib/api";
 import {
   Plus, Trash2, Clapperboard, GripVertical, Camera, Layers, Sparkles,
@@ -16,7 +16,6 @@ import { CameraAngleWidget, type PreviousShotAngle } from "./CameraAngleWidget";
 import { ShotTypeLibrary } from "./ShotTypeLibrary";
 import { AssetPicker } from "../shared/AssetPicker";
 import { ShotFrameLinker } from "../shared/ShotFrameLinker";
-import { ModelSelector } from "../shared/ModelSelector";
 import { LoRASelector, type LoRASelection } from "../shared/LoRASelector";
 import { CheckpointOverride } from "../shared/CheckpointOverride";
 import { MegapixelsControl } from "../shared/MegapixelsControl";
@@ -58,6 +57,7 @@ const ASPECT_RATIOS = [
 
 interface ShotCreatePanelProps {
   projectId: string;
+  anchorShot?: ShotResponse | null;
   selectedSceneId: string | null;
   isFirstShotInScene: boolean;
   sceneRecipeCount: number;
@@ -73,15 +73,20 @@ interface ShotCreatePanelProps {
 }
 
 export function ShotCreatePanel({
+  anchorShot,
   projectId, selectedSceneId, isFirstShotInScene, sceneRecipeCount,
   referenceFrameUrl, widgetPreviousShots, actionAxisAngle, lastShotAngle,
   sortedShots, assets, sceneRecipeAssetIds, onClose, onRefresh,
 }: ShotCreatePanelProps) {
-  const { imageDrivers, selectedStoryboardDriver, setSelectedStoryboardDriver } = useStudioStore();
+  const { imageDrivers } = useStudioStore();
 
   const [newPrompt, setNewPrompt] = useState("");
-  const [artStyle, setArtStyle] = useState("");
-  const [aspectRatio, setAspectRatio] = useState("16:9");
+  // Style + aspect are scene DNA — set once in the scene recipe, read here.
+  // No per-shot controls: the master inherits the scene, coverage inherits the master.
+  const scenes = useStudioStore((s) => s.scenes);
+  const sceneDna = (scenes.find((s) => s.id === selectedSceneId)?.defaults || {}) as any;
+  const artStyle: string = sceneDna.art_style || "";
+  const aspectRatio: string = sceneDna.aspect_ratio || "16:9";
   const [camHorizontal, setCamHorizontal] = useState(0);
   const [camVertical, setCamVertical] = useState(0);
   const [camZoom, setCamZoom] = useState(5);
@@ -100,11 +105,56 @@ export function ShotCreatePanel({
   const [checkpointOverride, setCheckpointOverride] = useState("");
   const [userMegapixels, setUserMegapixels] = useState<number | null>(null);
 
+  const [masterCandidates, setMasterCandidates] = useState<string[] | null>(null);
+  const [lensMm, setLensMm] = useState<number | null>(null);
+  type SubjectDot = { id: string; name: string; x: number; y: number; color: string; touched: boolean };
+  const [subjectDots, setSubjectDots] = useState<SubjectDot[]>([]);
+  const [activeDotId, setActiveDotId] = useState<string | null>(null);
+  const [masterShotId, setMasterShotId] = useState<string | null>(null);
+
+  // Composition subjects: one dot per scene character (max 3), generic subject
+  // fallback when the scene has no character assets. Dots default to an evenly
+  // spread arrangement; only user-touched dots compile into placement intent —
+  // untouched dots are possibilities, not instructions.
+  const DOT_COLORS = ["#34d399", "#fbbf24", "#22d3ee"];
+  const sceneCharacters = assets
+    .filter((a) => a.type === "character" && (sceneRecipeAssetIds.has(a.id) || newShotAssets.some((na) => na.asset_id === a.id)))
+    .slice(0, 3);
+  const defaultDots = (): SubjectDot[] => {
+    const names = sceneCharacters.length > 0 ? sceneCharacters.map((c) => c.name) : ["subject"];
+    const xs = names.length === 1 ? [0.5] : names.length === 2 ? [0.38, 0.62] : [0.3, 0.5, 0.7];
+    return names.map((name, i) => ({
+      id: `dot-${i}`,
+      name,
+      x: xs[i],
+      y: 0.5,
+      color: DOT_COLORS[i % DOT_COLORS.length],
+      touched: false,
+    }));
+  };
+  const compositionDots = subjectDots.length > 0 ? subjectDots : defaultDots();
+  const moveDot = (id: string, x: number, y: number) => {
+    const base = subjectDots.length > 0 ? subjectDots : defaultDots();
+    setSubjectDots(base.map((d) => (d.id === id ? { ...d, x, y, touched: true } : d)));
+    setActiveDotId(id);
+  };
+
+  const [pickingMaster, setPickingMaster] = useState(false);
   const poll = useGenerationPolling();
   const submissionRef = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const busy = submitting || poll.isRunning;
+
+  // Coverage shots inherit the master's canvas — mixing aspects within a scene
+  // breaks punch-in geometry (crop shaped for one aspect stretched into another).
+  const sceneMasterShot = sortedShots.find((sh) => sh.frame_image_path && (sh.shot_type === "establishing" || sh.shot_type === "wide"));
+  // Derive-from-any-shot: when an anchor is set, IT is the reference frame —
+  // preview geometry, crop baseline and backend routing all follow it.
+  const anchorSource = anchorShot?.frame_image_path ? anchorShot : sceneMasterShot;
+  const effectiveRefUrl = anchorShot?.frame_image_path || referenceFrameUrl;
+  const masterW = anchorSource?.generation_recipe?.params?.width;
+  const masterH = anchorSource?.generation_recipe?.params?.height;
 
   const availableAssets = assets.filter((a) => a.primary_image && !newShotAssets.some((na) => na.asset_id === a.id) && !sceneRecipeAssetIds.has(a.id));
   const extraAssetCount = newShotAssets.filter((a) => !sceneRecipeAssetIds.has(a.asset_id)).length;
@@ -151,16 +201,88 @@ export function ShotCreatePanel({
       }
 
       const aspectData = ASPECT_RATIOS.find((a) => a.value === aspectRatio) || ASPECT_RATIOS[0];
+      const outW = (!wasFirstShot && masterW) ? masterW : aspectData.width;
+      const outH = (!wasFirstShot && masterH) ? masterH : aspectData.height;
 
       const extraParams: Record<string, any> = {};
+      if (wasFirstShot && artStyle) extraParams.art_style = artStyle;
       if (loras.length > 0) extraParams.loras = loras;
       if (checkpointOverride) extraParams.checkpoint_override = checkpointOverride;
       if (userMegapixels !== null) extraParams.megapixels = userMegapixels;
+      if (!wasFirstShot) {
+        {
+          const touched = compositionDots.filter((d) => d.touched);
+          if (touched.length > 0) {
+            extraParams.subjects = touched.map((d) => ({ name: d.name, x: d.x, y: d.y }));
+          }
+        }
+        if (lensMm) extraParams.lens_mm = lensMm;
+        if (anchorShot?.frame_image_path) extraParams.anchor_frame = anchorShot.frame_image_path;
+      }
+
+      // MASTER CANDIDATES: the master is the visual truth for the entire scene —
+      // punch-ins crop it, orbits reference it, continuity chains from it. One
+      // render is a lottery; three seeds is a choice. Fire 3 jobs, pick the best.
+      if (wasFirstShot) {
+        const baseSeed = advSeed ? parseInt(advSeed) : Math.floor(Math.random() * 2 ** 31);
+        poll.setStatus("Rendering 3 master candidates...");
+        const jobs: GenerationResponse[] = [];
+        for (let i = 0; i < 3; i++) {
+          const r = await generateShotFrame(
+            shot.id, fullPrompt, "auto",
+            advNegativePrompt || undefined,
+            outW, outH,
+            baseSeed + i,
+            linkedImagePaths.length > 0 ? linkedImagePaths : undefined,
+            advDenoise ? parseFloat(advDenoise) : undefined,
+            advCfg ? parseFloat(advCfg) : undefined,
+            advSteps ? parseInt(advSteps) : undefined,
+            0, 0, 1.0, undefined,
+            Object.keys(extraParams).length > 0 ? extraParams : undefined,
+          );
+          if (r.status === "failed") {
+            poll.setError(r.error_message || "Generation failed");
+            return;
+          }
+          jobs.push(r);
+        }
+        useStudioStore.getState().addActiveFrameJob({
+          job_id: jobs[0].job_id,
+          model_id: jobs[0].resolved_model_id || "qwen_image_edit",
+          shot_id: shot.id,
+          on_complete: "refresh_shots",
+        });
+        const results: string[] = [];
+        const finished = new Set<string>();
+        const model = jobs[0].resolved_model_id || "qwen_image_edit";
+        poll.startPolling(
+          async () => {
+            for (const j of jobs) {
+              if (finished.has(j.job_id)) continue;
+              const st = await checkShotFrameStatus(j.job_id, j.resolved_model_id || model);
+              if (st.status === "completed" || st.status === "failed") {
+                finished.add(j.job_id);
+                if (st.image_urls?.[0]) results.push(st.image_urls[0]);
+              }
+            }
+            if (finished.size < jobs.length) return { status: "processing", image_urls: [] };
+            return results.length > 0
+              ? { status: "completed", image_urls: [] }
+              : { status: "failed", image_urls: [], error_message: "All master candidates failed" };
+          },
+          async () => {
+            setMasterShotId(shot.id);
+            setMasterCandidates(results);
+          },
+          { intervalMs: 3000, jobId: jobs[0].job_id }
+        );
+        return;
+      }
 
       const resp = await generateShotFrame(
-        shot.id, fullPrompt, selectedStoryboardDriver,
+        shot.id, fullPrompt, "auto",
         advNegativePrompt || undefined,
-        aspectData.width, aspectData.height,
+        outW, outH,
         advSeed ? parseInt(advSeed) : undefined,
         linkedImagePaths.length > 0 ? linkedImagePaths : undefined,
         advDenoise ? parseFloat(advDenoise) : undefined,
@@ -180,13 +302,13 @@ export function ShotCreatePanel({
 
       useStudioStore.getState().addActiveFrameJob({
         job_id: resp.job_id,
-        model_id: selectedStoryboardDriver,
+        model_id: resp.resolved_model_id || "qwen_image_edit",
         shot_id: shot.id,
         on_complete: "refresh_shots",
       });
 
       poll.startPolling(
-        () => checkShotFrameStatus(resp.job_id, selectedStoryboardDriver),
+        () => checkShotFrameStatus(resp.job_id, resp.resolved_model_id || "qwen_image_edit"),
         async (st) => {
           const remoteFramePath = st.image_urls?.[0] || "";
           // Save the generated image to the vault so it appears in the library
@@ -207,7 +329,6 @@ export function ShotCreatePanel({
           setNewShotAssets([]);
           setLinkedImagePaths([]);
           setShowImageLinker(false);
-          setAspectRatio("16:9");
           setCamHorizontal(0); setCamVertical(0); setCamZoom(5); setSelectedPresetId(null);
           useStudioStore.getState().setSelectedShotId(shot.id);
           useStudioStore.getState().setActiveInspector("shot");
@@ -221,6 +342,35 @@ export function ShotCreatePanel({
     } finally {
       submissionRef.current = false;
       setSubmitting(false);
+    }
+  };
+
+  const handlePickMaster = async (url: string) => {
+    if (!masterShotId || pickingMaster) return;
+    setPickingMaster(true);
+    poll.setError(null);
+    try {
+      let framePath = url;
+      try {
+        const saved = await saveImageFromUrl(projectId, url);
+        framePath = saved.image_url;
+      } catch (e) {
+        console.error("Failed to save master to vault:", e);
+      }
+      await updateShot(projectId, masterShotId, {
+        frame_image_path: framePath,
+        status: "frame_generated",
+      });
+      setMasterCandidates(null);
+      setNewPrompt("");
+      useStudioStore.getState().setSelectedShotId(masterShotId);
+      useStudioStore.getState().setActiveInspector("shot");
+      await onRefresh();
+      onClose();
+    } catch (e) {
+      poll.setError(e instanceof Error ? e.message : "Failed to set master");
+    } finally {
+      setPickingMaster(false);
     }
   };
 
@@ -243,8 +393,6 @@ export function ShotCreatePanel({
     poll.reset();
     setNewPrompt("");
     setNewShotAssets([]);
-    setArtStyle("");
-    setAspectRatio("16:9");
     setCamHorizontal(0); setCamVertical(0); setCamZoom(5); setSelectedPresetId(null);
     setLinkedImagePaths([]);
     setShowImageLinker(false);
@@ -253,12 +401,16 @@ export function ShotCreatePanel({
     onClose();
   };
 
+
   return (
     <div ref={panelRef} className="mb-4 p-4 bg-studio-panel rounded-xl border border-studio-border animate-fade-in">
       <div className="flex items-center justify-between mb-2">
         <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">
-          {(isFirstShotInScene || busy) ? "New Shot Prompt" : "Camera Position"}
+          {(isFirstShotInScene || busy) ? "New Shot Prompt" : anchorShot?.frame_image_path ? "Derive from Shot" : "Camera Position"}
         </label>
+        {anchorShot?.frame_image_path && (
+          <span className="text-[8px] px-1.5 py-0.5 rounded bg-emerald-600/20 text-emerald-300 font-semibold">anchored to selected frame</span>
+        )}
         <div className="flex items-center gap-2">
           {busy && (
             <span className="text-[10px] text-studio-muted/70 tabular-nums">{poll.elapsedDisplay}</span>
@@ -269,7 +421,35 @@ export function ShotCreatePanel({
         </div>
       </div>
 
-      {(isFirstShotInScene || (busy && !useStudioStore.getState().selectedShotId)) && (
+      {masterCandidates && (
+        <div className="mb-3 animate-fade-in">
+          <p className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider mb-1">
+            Pick the master — this frame anchors all coverage in the scene
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {masterCandidates.map((url, i) => (
+              <button key={i} onClick={() => handlePickMaster(url)} disabled={pickingMaster}
+                className="group relative rounded-lg overflow-hidden border-2 border-studio-border hover:border-amber-400 focus:border-amber-400 transition-all disabled:opacity-50">
+                <img src={url} alt={`Candidate ${i + 1}`} className="w-full h-full object-cover" />
+                <span className="absolute inset-0 bg-amber-400/0 group-hover:bg-amber-400/10 transition-colors" />
+                <span className="absolute bottom-1 right-1 text-[9px] font-bold text-white/80 bg-black/50 px-1 rounded">
+                  {i + 1}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between mt-1.5">
+            <p className="text-[9px] text-studio-muted">Click the best frame — consistency of the whole scene depends on it.</p>
+            <button onClick={() => setMasterCandidates(null)} disabled={pickingMaster}
+              className="text-[9px] text-studio-muted hover:text-studio-accent disabled:opacity-40">
+              Discard &amp; retry
+            </button>
+          </div>
+          {pickingMaster && <p className="text-[10px] text-studio-muted mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Setting master...</p>}
+        </div>
+      )}
+
+      {!masterCandidates && (isFirstShotInScene || (busy && !useStudioStore.getState().selectedShotId)) && (
         <textarea
           value={newPrompt}
           onChange={(e) => setNewPrompt(e.target.value)}
@@ -292,30 +472,9 @@ export function ShotCreatePanel({
             <option value="establishing">Establishing</option>
           </select>
         )}
-        <select
-          value={artStyle}
-          onChange={(e) => setArtStyle(e.target.value)}
-          className="bg-studio-bg border border-studio-border rounded-lg px-2 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
-          title="Art style"
-        >
-          {STYLE_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
-        </select>
-        <select
-          value={aspectRatio}
-          onChange={(e) => setAspectRatio(e.target.value)}
-          className="bg-studio-bg border border-studio-border rounded-lg px-2 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
-          title="Aspect ratio"
-        >
-          {ASPECT_RATIOS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-        </select>
-        <div className="w-40">
-          <ModelSelector
-            drivers={imageDrivers}
-            value={selectedStoryboardDriver}
-            onChange={setSelectedStoryboardDriver}
-            compact
-          />
-        </div>
+        {(isFirstShotInScene || busy) && (
+          <span className="text-[9px] text-studio-muted italic">scene DNA: {aspectRatio}{artStyle ? " · styled" : ""}</span>
+        )}
         {isFirstShotInScene && !busy && (
           <span className="text-[10px] text-studio-accent font-medium">
             First shot — auto establishing
@@ -353,24 +512,149 @@ export function ShotCreatePanel({
 
             {/* 3D Widget + controls */}
             <div className="flex gap-2">
+              {/* Live composition preview — the crop IS the frame, see it before committing */}
+              {effectiveRefUrl && (
+                <div className="shrink-0 flex flex-col gap-1" style={{ width: 384 }}>
+                  {/* Passive anchor reference — what the coverage re-renders from */}
+                  <div
+                    className="rounded-lg overflow-hidden border border-studio-border relative bg-black"
+                    style={{ aspectRatio: masterW && masterH ? `${masterW} / ${masterH}` : "16 / 9" }}
+                  >
+                    <img src={effectiveRefUrl} alt="Anchor" className="absolute inset-0 w-full h-full object-contain" />
+                    <div className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded text-[8px] font-bold bg-black/70 text-white/80 pointer-events-none">
+                      ANCHOR — coverage re-renders from this frame
+                    </div>
+                  </div>
+
+                  {/* Composition frame — abstract output space. The dot is where the
+                      subject lands in YOUR frame; language steers the render roughly,
+                      the post-render precision crop nails it exactly. */}
+                  <div
+                    className="rounded-lg overflow-hidden border border-emerald-500/40 relative cursor-crosshair bg-zinc-900"
+                    style={{ aspectRatio: masterW && masterH ? `${masterW} / ${masterH}` : "16 / 9" }}
+                    title="Drag a dot to place that character in your frame"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      const box = e.currentTarget.getBoundingClientRect();
+                      const pos = (ev: { clientX: number; clientY: number }) => ({
+                        x: Math.min(Math.max((ev.clientX - box.left) / box.width, 0), 1),
+                        y: Math.min(Math.max((ev.clientY - box.top) / box.height, 0), 1),
+                      });
+                      // Nearest dot wins the drag — clicking a dot grabs it,
+                      // clicking empty space moves whichever dot is closest.
+                      const start = pos(e);
+                      const nearest = compositionDots.reduce((best, d) => {
+                        const dist = Math.hypot(d.x - start.x, d.y - start.y);
+                        return !best || dist < best.dist ? { id: d.id, dist } : best;
+                      }, null as { id: string; dist: number } | null);
+                      if (!nearest) return;
+                      moveDot(nearest.id, start.x, start.y);
+                      const move = (ev: MouseEvent) => {
+                        const p2 = pos(ev);
+                        moveDot(nearest.id, p2.x, p2.y);
+                      };
+                      const up = () => {
+                        window.removeEventListener("mousemove", move);
+                        window.removeEventListener("mouseup", up);
+                      };
+                      window.addEventListener("mousemove", move);
+                      window.addEventListener("mouseup", up);
+                    }}
+                  >
+                    {/* thirds grid */}
+                    <div className="absolute inset-0 pointer-events-none opacity-25">
+                      <div className="absolute top-0 bottom-0 border-l border-white/80" style={{ left: "33.33%" }} />
+                      <div className="absolute top-0 bottom-0 border-l border-white/80" style={{ left: "66.66%" }} />
+                      <div className="absolute left-0 right-0 border-t border-white/80" style={{ top: "33.33%" }} />
+                      <div className="absolute left-0 right-0 border-t border-white/80" style={{ top: "66.66%" }} />
+                    </div>
+                    {/* subject dots — one per character, labeled, color-coded */}
+                    {compositionDots.map((d) => (
+                      <div
+                        key={d.id}
+                        className="absolute w-5 h-5 rounded-full border-2 flex items-center justify-center pointer-events-none z-10 transition-opacity"
+                        style={{
+                          left: `calc(${d.x * 100}% - 10px)`,
+                          top: `calc(${d.y * 100}% - 10px)`,
+                          borderColor: d.color,
+                          backgroundColor: `${d.color}44`,
+                          boxShadow: d.id === activeDotId ? `0 0 10px ${d.color}` : undefined,
+                          opacity: d.touched ? 1 : 0.45,
+                        }}
+                      >
+                        <span className="text-[8px] font-bold text-white drop-shadow">{d.name.charAt(0).toUpperCase()}</span>
+                      </div>
+                    ))}
+                    <div className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[8px] font-bold bg-black/70 text-emerald-300/90 pointer-events-none">
+                      YOUR FRAME — place {compositionDots.length > 1 ? "the subjects" : "the subject"}
+                    </div>
+                    {compositionDots.some((d) => d.touched) && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setSubjectDots([]); setActiveDotId(null); }}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded text-[8px] font-bold bg-emerald-600/90 text-white"
+                        title="Return to default arrangement"
+                      >
+                        reset ×
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[9px] text-studio-muted">
+                    {compositionDots.some((d) => d.touched)
+                      ? compositionDots.length > 1
+                        ? "✓ Ensemble placed — language arranges, precision crop centers the group"
+                        : "✓ Composition set — render steers roughly, precision crop nails it"
+                      : compositionDots.length > 1
+                        ? "Drag a character's dot to place them — untouched dots are possibilities, not instructions"
+                        : "Centered by default — click the frame to place the subject off-center"}
+                  </p>
+                </div>
+              )}
               <div className="w-96 h-96 shrink-0">
                 <CameraAngleWidget
                   horizontalAngle={camHorizontal}
                   verticalAngle={camVertical}
                   zoom={camZoom}
                   onChange={(h, v, z) => { setCamHorizontal(h); setCamVertical(v); setCamZoom(z); }}
-                  referenceImageUrl={referenceFrameUrl || undefined}
+                  referenceImageUrl={effectiveRefUrl || undefined}
                   previousShots={widgetPreviousShots}
                   actionAxisAngle={actionAxisAngle}
                   isPOV={selectedPresetId === "pov"}
                 />
               </div>
               <div className="w-52 shrink-0 flex flex-col gap-2 px-3 py-3 bg-studio-bg rounded-lg border border-studio-border overflow-y-auto" style={{ maxHeight: 384 }}>
-                {referenceFrameUrl && (
-                  <div className="rounded overflow-hidden border border-studio-border">
-                    <img src={referenceFrameUrl} alt="Reference" className="w-full h-16 object-cover" />
+
+                <div>
+                  <label className="text-[9px] font-semibold text-studio-muted uppercase">Frame Position</label>
+                  <div className="grid grid-cols-3 gap-0.5 mt-0.5 w-20" title="Snap subject placement — or click the composition frame for fine control">
+                    {[0, 1, 2].map((row) =>
+                      [0, 1, 2].map((col) => (
+                        <button key={`${row}-${col}`} type="button"
+                          onClick={() => {
+                            const xf = col === 0 ? 0.333 : col === 2 ? 0.667 : 0.5;
+                            const yf = row === 0 ? 0.333 : row === 2 ? 0.667 : 0.5;
+                            moveDot(activeDotId || compositionDots[0]?.id || "dot-0", xf, yf);
+                          }}
+                          className="aspect-square rounded-sm border border-studio-border hover:border-emerald-400 hover:bg-emerald-600/20 transition-all"
+                        />
+                      ))
+                    )}
                   </div>
-                )}
+                  <p className="text-[8px] text-studio-muted mt-0.5">or click the composition frame</p>
+                </div>
+                <div>
+                  <label className="text-[9px] font-semibold text-studio-muted uppercase">Lens</label>
+                  <select value={lensMm ?? ""} onChange={(e) => setLensMm(e.target.value ? Number(e.target.value) : null)}
+                    className="w-full mt-0.5 bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[9px] text-studio-text focus:border-studio-accent focus:outline-none"
+                    title="Lens character — drives depth of field and bokeh">
+                    <option value="">Auto (zoom)</option>
+                    <option value="35">35mm deep focus</option>
+                    <option value="50">50mm natural</option>
+                    <option value="85">85mm shallow</option>
+                    <option value="100">100mm bokeh</option>
+                  </select>
+                </div>
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center gap-1.5">
                     <label className="text-[9px] font-semibold text-studio-muted uppercase shrink-0 w-8">Horiz</label>
@@ -407,7 +691,7 @@ export function ShotCreatePanel({
                       const vDir = v < -15 ? "low-angle" : v < 15 ? "eye-level" : v < 45 ? "elevated" : "high-angle";
                       const z = camZoom;
                       const dist = z < 1 ? "extreme wide" : z < 2 ? "wide" : z < 4 ? "medium" : z < 7 ? "close-up" : "extreme close-up";
-                      let promptText = `<sks> ${hDir} ${vDir} ${dist}`;
+                      let promptText = `<mva> ${hDir} ${vDir} ${dist}`;
                       const hints: string[] = [];
                       if (hDir === "back view") hints.push("character seen from behind");
                       else if (hDir.includes("back-")) hints.push("partial back view, character turned away");
@@ -520,7 +804,7 @@ export function ShotCreatePanel({
           </p>
 
           {/* LoRAs */}
-          {imageDrivers.find((d) => d.driver_id === selectedStoryboardDriver)?.supports_loras && (
+          {imageDrivers.find((d) => d.driver_id === "qwen_image_edit")?.supports_loras && (
             <div className="mt-3">
               <label className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                 <Layers className="w-3 h-3" />
@@ -545,7 +829,7 @@ export function ShotCreatePanel({
               megapixels={userMegapixels}
               onChange={setUserMegapixels}
               compact
-              disabled={!imageDrivers.find((d) => d.driver_id === selectedStoryboardDriver)?.supports_megapixels}
+              disabled={!imageDrivers.find((d) => d.driver_id === "qwen_image_edit")?.supports_megapixels}
             />
           </div>
         </div>

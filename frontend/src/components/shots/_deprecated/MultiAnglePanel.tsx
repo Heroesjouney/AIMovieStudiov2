@@ -39,7 +39,7 @@ export function MultiAnglePanel({ shot, projectId, prompt, onRefresh }: MultiAng
 
     try {
       const resp = await generateCameraAngles(
-        shot.frame_image_path, selectedAngles, 1024, 1024, undefined, "qwen_multiangle", prompt, boundRefPaths
+        shot.frame_image_path, selectedAngles, 1344, 768, undefined, "qwen_multiangle", prompt, boundRefPaths
       );
       if (resp.status === "failed") {
         poll.setError(resp.error_message || "Camera-angle generation failed");

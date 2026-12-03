@@ -1,0 +1,1 @@
+- Git: user always commits manually — never create commits, even if asked indirectly; leave all changes uncommitted.

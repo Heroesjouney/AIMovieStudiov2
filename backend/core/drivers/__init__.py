@@ -33,7 +33,11 @@ async def close_cached_drivers() -> None:
 
 def get_image_driver(model_id: str) -> Optional[ImageDriver]:
     """Get an image generation driver by model ID."""
-    if model_id in ("qwen_image", "comfy_image", "z_image", "krea2", "flux2", "qwen_image_edit", "qwen_multiangle", "flux2_kontext"):
+    # Legacy ids for the removed first-gen Qwen workflow resolve to Qwen Image 2.1,
+    # which handles both text-to-image and image editing.
+    if model_id in ("qwen_image", "comfy_image"):
+        model_id = "qwen_image_edit"
+    if model_id in ("z_image", "krea2", "flux2", "qwen_image_edit", "qwen_multiangle", "qwen_punchin", "flux2_kontext"):
         if model_id not in _comfy_image_cache:
             from .comfy_image import ComfyImageDriver
             _comfy_image_cache[model_id] = ComfyImageDriver(model_id=model_id)
@@ -121,7 +125,7 @@ def list_image_drivers() -> List[DriverInfo]:
     """List all available image drivers with their metadata."""
     drivers = []
     # Local - ComfyUI
-    for model_id in ("qwen_image", "z_image", "krea2", "flux2"):
+    for model_id in ("z_image", "krea2", "flux2"):
         drivers.append(get_image_driver(model_id).get_info())
     # Storyboard - ComfyUI
     for model_id in ("qwen_image_edit", "qwen_multiangle", "flux2_kontext"):

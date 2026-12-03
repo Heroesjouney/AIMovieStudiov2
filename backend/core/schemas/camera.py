@@ -29,24 +29,26 @@ class CameraAnglePreset(str, Enum):
     MEDIUM_SHOT = "medium_shot"
 
 
-# Qwen Multiangle LoRA prompt format: <sks> {azimuth} {elevation} {distance}
-# Used by ComfyUI-qwenmultiangle + Qwen-Image-Edit-2511-Multiple-Angles-LoRA
+# Qwen Image 2.1 Multiple-Angles LoRA prompt format: <mva> {azimuth}, {elevation}[ close-up]
+# Used with akhaliq/Qwen-Image-2.1-Multiple-Angles-LoRA (v2) chained into the
+# qwen_multiangle workflow. The grammar has no low-angle or wide-shot labels;
+# those are reinforced with natural-language hints where needed.
 QWEN_MULTIANGLE_PROMPTS = {
-    CameraAnglePreset.FRONT: "<sks> front view eye-level shot medium shot",
-    CameraAnglePreset.THREE_QUARTER_LEFT: "<sks> front-left quarter view eye-level shot medium shot",
-    CameraAnglePreset.THREE_QUARTER_RIGHT: "<sks> front-right quarter view eye-level shot medium shot",
-    CameraAnglePreset.SIDE_LEFT: "<sks> left side view eye-level shot medium shot",
-    CameraAnglePreset.SIDE_RIGHT: "<sks> right side view eye-level shot medium shot",
-    CameraAnglePreset.OVERHEAD: "<sks> front view high-angle shot wide shot",
-    CameraAnglePreset.LOW_ANGLE: "<sks> front view low-angle shot medium shot",
-    CameraAnglePreset.HIGH_ANGLE: "<sks> front view high-angle shot medium shot",
-    CameraAnglePreset.BACK: "<sks> back view eye-level shot medium shot",
-    CameraAnglePreset.BACK_LEFT: "<sks> back-left quarter view eye-level shot medium shot",
-    CameraAnglePreset.BACK_RIGHT: "<sks> back-right quarter view eye-level shot medium shot",
-    CameraAnglePreset.DUTCH_TILT: "<sks> front-right quarter view eye-level shot close-up",
-    CameraAnglePreset.CLOSE_UP: "<sks> front view eye-level shot close-up",
-    CameraAnglePreset.WIDE_SHOT: "<sks> front view eye-level shot wide shot",
-    CameraAnglePreset.MEDIUM_SHOT: "<sks> front view eye-level shot medium shot",
+    CameraAnglePreset.FRONT: "<mva> front view, eye-level shot",
+    CameraAnglePreset.THREE_QUARTER_LEFT: "<mva> front-left quarter view, eye-level shot (subject clearly turned away from the camera at a three-quarter angle, asymmetric view)",
+    CameraAnglePreset.THREE_QUARTER_RIGHT: "<mva> front-right quarter view, eye-level shot (subject clearly turned away from the camera at a three-quarter angle, asymmetric view)",
+    CameraAnglePreset.SIDE_LEFT: "<mva> left side view, eye-level shot (subject seen in clear side profile from the left, facing sideways)",
+    CameraAnglePreset.SIDE_RIGHT: "<mva> right side view, eye-level shot (subject seen in clear side profile from the right, facing sideways)",
+    CameraAnglePreset.OVERHEAD: "<mva> front view, top-down shot",
+    CameraAnglePreset.LOW_ANGLE: "<mva> front view, eye-level shot (camera tilted upward, dramatic low perspective)",
+    CameraAnglePreset.HIGH_ANGLE: "<mva> front view, high-angle shot",
+    CameraAnglePreset.BACK: "<mva> back view, eye-level shot (subject seen directly from behind, face hidden)",
+    CameraAnglePreset.BACK_LEFT: "<mva> back-left quarter view, eye-level shot (subject largely turned away from the camera)",
+    CameraAnglePreset.BACK_RIGHT: "<mva> back-right quarter view, eye-level shot (subject largely turned away from the camera)",
+    CameraAnglePreset.DUTCH_TILT: "<mva> front-right quarter view, eye-level shot close-up",
+    CameraAnglePreset.CLOSE_UP: "<mva> front view, eye-level shot close-up",
+    CameraAnglePreset.WIDE_SHOT: "<mva> front view, eye-level shot (wide framing, subject small in frame)",
+    CameraAnglePreset.MEDIUM_SHOT: "<mva> front view, eye-level shot",
 }
 
 
@@ -130,74 +132,67 @@ class CameraDirectionResponse(BaseModel):
     error_message: Optional[str] = None
 
 
-def angles_to_sks_prompt(horizontal_angle: float, vertical_angle: float, zoom: float) -> str:
-    """Convert camera angles to the <sks> prompt format expected by the
-    Qwen-Image-Edit-2511-Multiple-Angles-LoRA.
+def angles_to_mva_prompt(horizontal_angle: float, vertical_angle: float, zoom: float) -> str:
+    """Convert camera angles to the <mva> prompt format expected by the
+    Qwen-Image-2.1 Multiple-Angles LoRA (akhaliq v2).
 
     Single source of truth for angle-to-text mapping. Used by both
     routes_shots.py (shot generation) and routes_generate.py (multi-angle).
+    Grammar: <mva> {azimuth}, {elevation}[ close-up] — 12 azimuths at 30°
+    steps, 4 elevations (eye-level/elevated/high-angle/top-down). The grammar
+    has no low-angle or wide-shot labels, so those are reinforced with
+    natural-language hints, which the instruction-following editor still reads.
     """
+    azimuths = [
+        "front view", "front-right view", "front-right quarter view", "right side view",
+        "back-right quarter view", "back-right view", "back view", "back-left view",
+        "back-left quarter view", "left side view", "front-left quarter view", "front-left view",
+    ]
     h_angle = horizontal_angle % 360
-    if h_angle < 22.5 or h_angle >= 337.5:
-        h_dir = "front view"
-    elif h_angle < 67.5:
-        h_dir = "front-right quarter view"
-    elif h_angle < 112.5:
-        h_dir = "right side view"
-    elif h_angle < 157.5:
-        h_dir = "back-right quarter view"
-    elif h_angle < 202.5:
-        h_dir = "back view"
-    elif h_angle < 247.5:
-        h_dir = "back-left quarter view"
-    elif h_angle < 292.5:
-        h_dir = "left side view"
-    else:
-        h_dir = "front-left quarter view"
+    h_dir = azimuths[int((h_angle + 15) // 30) % 12]
 
     v = vertical_angle
-    if v < -15:
-        v_dir = "low-angle shot"
-    elif v < 15:
+    if v < 15:
         v_dir = "eye-level shot"
     elif v < 45:
         v_dir = "elevated shot"
-    else:
+    elif v < 75:
         v_dir = "high-angle shot"
-
-    if zoom < 1:
-        dist = "extreme wide shot"
-    elif zoom < 2:
-        dist = "wide shot"
-    elif zoom < 4:
-        dist = "medium shot"
-    elif zoom < 7:
-        dist = "close-up"
     else:
-        dist = "extreme close-up"
+        v_dir = "top-down shot"
 
-    sks_prompt = f"<sks> {h_dir} {v_dir} {dist}"
+    mva_prompt = f"<mva> {h_dir}, {v_dir}"
+    if zoom >= 4:
+        mva_prompt += " close-up"
 
-    # Auto-supplementary hints for ranges where the AI struggles.
-    # These reinforce the <sks> tag with descriptive text to help the model
-    # produce better results in problematic angle/distance combinations.
+    # Auto-supplementary hints for framing the grammar cannot express.
+    # Empirically (character turnaround tests, VL-verified): the bare grammar
+    # alone does not rotate real-photo subjects off their reference pose —
+    # explicit natural-language reinforcement is what moves the camera.
     hints = []
-    if "back view" in h_dir:
-        hints.append("character seen from behind")
+    if h_dir == "back view":
+        hints.append("subject seen directly from behind, face hidden")
     elif "back-" in h_dir:
-        hints.append("partial back view, character turned away")
+        hints.append("subject largely turned away from the camera")
+    elif "side view" in h_dir:
+        side = "left" if "left" in h_dir else "right"
+        hints.append(f"subject seen in clear side profile from the {side}, facing sideways")
+    elif "quarter view" in h_dir:
+        hints.append("subject clearly turned away from the camera at a three-quarter angle, asymmetric view")
+    elif h_dir in ("front-right view", "front-left view"):
+        hints.append("subject turned slightly away from the camera")
 
-    if dist == "extreme close-up":
+    if zoom >= 7:
         hints.append("tight framing on facial features, eyes and mouth detail")
-    elif dist == "extreme wide shot":
+    elif zoom < 1:
         hints.append("figures small in frame, environment dominates")
+    elif zoom < 2:
+        hints.append("wide framing, subject small in frame")
 
-    if v_dir == "high-angle shot":
-        hints.append("looking down from above, top-down perspective")
-    elif v_dir == "low-angle shot":
-        hints.append("camera tilted upward, dramatic perspective")
+    if v < -15:
+        hints.append("camera tilted upward, dramatic low perspective")
 
     if hints:
-        sks_prompt += f" ({', '.join(hints)})"
+        mva_prompt += f" ({', '.join(hints)})"
 
-    return sks_prompt
+    return mva_prompt

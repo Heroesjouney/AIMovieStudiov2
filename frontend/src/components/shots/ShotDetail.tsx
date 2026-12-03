@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useStudioStore } from "@/lib/store";
 import {
   type ShotResponse, updateShot, generateShotFrame, checkShotFrameStatus,
-  saveImageFromUrl,
+  saveImageFromUrl, upscaleShotFrame,
 } from "@/lib/api";
 import {
   Plus, Loader2, ImageIcon, Camera,
@@ -19,8 +19,6 @@ import { StepsCfgControl } from "../shared/StepsCfgControl";
 import { MegapixelsControl } from "../shared/MegapixelsControl";
 import { CheckpointOverride } from "../shared/CheckpointOverride";
 import { Lightbox } from "../shared/Lightbox";
-import { MultiAnglePanel } from "./MultiAnglePanel";
-import { VariationPanel } from "./VariationPanel";
 import { RetakePanel } from "./RetakePanel";
 import { useGenerationPolling } from "@/lib/useGenerationPolling";
 
@@ -38,6 +36,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
   const [prompt, setPrompt] = useState(shot.generation_recipe?.params?.prompt_override || (shot.generation_recipe?.params?.user_prompt ?? (shot.description || shot.generation_recipe?.resolved_prompt || "")));
   const [negativePrompt, setNegativePrompt] = useState(shot.generation_recipe?.resolved_negative_prompt || "");
   const [showAssetPicker, setShowAssetPicker] = useState(false);
+  const [polishing, setPolishing] = useState(false);
   const [linkedImagePaths, setLinkedImagePaths] = useState<string[]>(shot.generation_recipe?.params?.linked_reference_paths ?? shot.generation_recipe?.reference_paths ?? []);
   const [showImageLinker, setShowImageLinker] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -53,8 +52,8 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   // Steps & CFG overrides
-  const [userSteps, setUserSteps] = useState<number | null>(shot.generation_recipe?.params?.steps ?? null);
-  const [userCfg, setUserCfg] = useState<number | null>(shot.generation_recipe?.params?.cfg ?? null);
+  const [userSteps, setUserSteps] = useState<number | null>(null);
+  const [userCfg, setUserCfg] = useState<number | null>(null);
   const [userMegapixels, setUserMegapixels] = useState<number | null>(shot.generation_recipe?.params?.megapixels ?? null);
 
   // Sync prompt when navigating between shots
@@ -65,8 +64,8 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
     setLinkedImagePaths(params?.linked_reference_paths ?? shot.generation_recipe?.reference_paths ?? []);
     setLoras(params?.loras ?? []);
     setCheckpointOverride(params?.checkpoint_override ?? "");
-    setUserSteps(params?.steps ?? null);
-    setUserCfg(params?.cfg ?? null);
+    setUserSteps(null);
+    setUserCfg(null);
     setUserMegapixels(params?.megapixels ?? null);
   }, [shot.id]);
 
@@ -229,6 +228,37 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
                 <ImageIcon className="w-10 h-10 mx-auto mb-1.5 opacity-50" />
                 <p className="text-xs">No frame generated yet</p>
               </div>
+            )}
+            {shot.frame_image_path && (
+              <button
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  if (polishing) return;
+                  setPolishing(true);
+                  try {
+                    await upscaleShotFrame(shot.id, projectId);
+                    await onRefresh();
+                  } catch (err) {
+                    console.error("Polish failed", err);
+                  } finally {
+                    setPolishing(false);
+                  }
+                }}
+                className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 text-[10px] font-semibold rounded-lg bg-black/60 backdrop-blur border border-studio-border text-studio-text hover:border-studio-accent/60 opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+                title="Deterministic 4x polish (4x-UltraSharp) — zero consistency risk, original preserved"
+              >
+                {polishing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-studio-accent" />}
+                {polishing ? "Polishing…" : (shot as { upscaled_frame_path?: string }).upscaled_frame_path ? "Re-polish 4x" : "Polish 4x"}
+              </button>
+            )}
+            {(shot as { upscaled_frame_path?: string }).upscaled_frame_path && (
+              <button
+                onClick={(e) => { e.stopPropagation(); setLightboxUrl((shot as { upscaled_frame_path?: string }).upscaled_frame_path as string); }}
+                className="absolute bottom-2 right-2 px-2 py-1 text-[10px] font-semibold rounded-lg bg-studio-accent/80 text-black hover:bg-studio-accent transition-colors cursor-pointer"
+                title="View the 4x polished frame"
+              >
+                View 4K
+              </button>
             )}
           </div>
 
@@ -404,15 +434,6 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
             {poll.error && <p className="mt-2 text-[10px] text-studio-danger bg-studio-danger/10 p-1.5 rounded">{poll.error}</p>}
           </div>
 
-          {/* Multi-angle generation */}
-          {shot.frame_image_path && (
-            <MultiAnglePanel shot={shot} projectId={projectId} prompt={prompt} onRefresh={onRefresh} />
-          )}
-
-          {/* Shot Variation */}
-          {shot.frame_image_path && (
-            <VariationPanel shot={shot} projectId={projectId} onRefresh={onRefresh} />
-          )}
 
           {/* Last frame continuity */}
           {shot.last_frame_path && (

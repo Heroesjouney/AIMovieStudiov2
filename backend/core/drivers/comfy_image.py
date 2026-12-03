@@ -14,6 +14,7 @@ import hashlib
 import json
 import uuid
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import List, Optional, Dict, Any
@@ -37,16 +38,6 @@ class ComfyImageDriver(ImageDriver):
     """
 
     MODEL_INFO = {
-        "qwen_image": {
-            "name": "Qwen Image (ComfyUI)",
-            "workflow_t2i": "qwen_image",
-            "workflow_i2i": "qwen_image",
-        },
-        "comfy_image": {
-            "name": "Qwen Image (ComfyUI)",
-            "workflow_t2i": "qwen_image",
-            "workflow_i2i": "qwen_image",
-        },
         "z_image": {
             "name": "Z-Image (ComfyUI)",
             "workflow_t2i": "z_image",
@@ -63,14 +54,19 @@ class ComfyImageDriver(ImageDriver):
             "workflow_i2i": "flux2",
         },
         "qwen_image_edit": {
-            "name": "Qwen Image Edit (ComfyUI)",
+            "name": "Qwen Image Edit 2.1 (ComfyUI)",
             "workflow_t2i": "qwen_image_edit",
             "workflow_i2i": "qwen_image_edit",
         },
         "qwen_multiangle": {
-            "name": "Qwen Multiangle (ComfyUI)",
+            "name": "Qwen Multiangle 2.1 (ComfyUI)",
             "workflow_t2i": "qwen_multiangle",
             "workflow_i2i": "qwen_multiangle",
+        },
+        "qwen_punchin": {
+            "name": "Qwen Punch-In 2.1 (ComfyUI)",
+            "workflow_t2i": "qwen_punchin",
+            "workflow_i2i": "qwen_punchin",
         },
         "flux2_kontext": {
             "name": "Flux 2 Kontext (ComfyUI)",
@@ -81,12 +77,12 @@ class ComfyImageDriver(ImageDriver):
 
     def __init__(
         self,
-        model_id: str = "qwen_image",
+        model_id: str = "qwen_image_edit",
         comfy_url: Optional[str] = None,
         output_dir: Optional[str] = None,
     ):
         self._model_id = model_id
-        info = self.MODEL_INFO.get(model_id, self.MODEL_INFO["qwen_image"])
+        info = self.MODEL_INFO.get(model_id, self.MODEL_INFO["qwen_image_edit"])
         self._model_name = info["name"]
         self._workflow_t2i = info["workflow_t2i"]
         self._workflow_i2i = info["workflow_i2i"]
@@ -95,6 +91,7 @@ class ComfyImageDriver(ImageDriver):
         self.output_dir = output_dir or os.getenv("COMFY_OUTPUT_DIR", "")
         self._jobs: Dict[str, dict] = {}
         self._workflows: Dict[str, dict] = {}
+        self._workflow_mtimes: Dict[str, float] = {}
         self._session: Optional[aiohttp.ClientSession] = None
 
     def _get_session(self) -> SharedSessionContext:
@@ -113,14 +110,21 @@ class ComfyImageDriver(ImageDriver):
         self._session = None
 
     def _load_workflow(self, name: str) -> dict:
-        """Load a workflow JSON template from the workflows directory."""
-        if name in self._workflows:
-            return self._workflows[name]
+        """Load a workflow JSON template from the workflows directory.
+
+        Cached in memory, but invalidated when the file changes on disk so
+        workflow edits take effect without restarting the backend.
+        """
         workflow_path = Path(__file__).parent.parent / "workflows" / f"{name}.json"
         if workflow_path.exists():
+            mtime = workflow_path.stat().st_mtime
+            cached = self._workflows.get(name)
+            if cached is not None and self._workflow_mtimes.get(name) == mtime:
+                return cached
             with open(workflow_path, "r", encoding="utf-8") as f:
                 wf = json.load(f)
                 self._workflows[name] = wf
+                self._workflow_mtimes[name] = mtime
                 return wf
         return {}
 
@@ -134,6 +138,24 @@ class ComfyImageDriver(ImageDriver):
         elif Path(image_url).exists():
             return image_url
         return None
+
+    @staticmethod
+    def _downscale_reference(image_path: str, max_edge: int = 640) -> str:
+        """Resize a reference image so its longest edge is at most max_edge,
+        writing a temp copy. Returns the original path when already small enough."""
+        try:
+            with PILImage.open(image_path) as img:
+                w, h = img.size
+                if max(w, h) <= max_edge:
+                    return image_path
+                scale = max_edge / max(w, h)
+                resized = img.convert("RGB").resize((max(1, round(w * scale)), max(1, round(h * scale))), PILImage.LANCZOS)
+                tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+                resized.save(tmp.name, "PNG")
+                tmp.close()
+                return tmp.name
+        except OSError:
+            return image_path
 
     async def _upload_to_comfy(self, session: aiohttp.ClientSession, image_path: str) -> str:
         """Upload an image to ComfyUI's /upload endpoint so LoadImage can access it."""
@@ -170,13 +192,18 @@ class ComfyImageDriver(ImageDriver):
                 elif "PROMPT_PLACEHOLDER" in text or "{prompt}" in text or "__PROMPT__" in text:
                     inputs["text"] = prompt
 
-            # Prompt injection — handle TextEncodeQwenImageEdit and TextEncodeQwenImageEditPlus
-            elif ct in ("TextEncodeQwenImageEdit", "TextEncodeQwenImageEditPlus"):
+            # Prompt injection — handle Qwen edit encoders (2511) and Qwen Image 2.1
+            elif ct in ("TextEncodeQwenImageEdit", "TextEncodeQwenImageEditPlus", "TextEncodeQwenImage21"):
                 p = inputs.get("prompt", "")
                 if "{prompt}" in p or "__PROMPT__" in p:
                     inputs["prompt"] = prompt
                 elif "{negative_prompt}" in p or "__NEGATIVE__" in p:
                     inputs["prompt"] = negative or ""
+                # Qwen Image 2.1 carries the negative prompt as its own input on
+                # the same encode node (single node emits positive + negative).
+                np = inputs.get("negative_prompt")
+                if isinstance(np, str) and ("{negative_prompt}" in np or "__NEGATIVE__" in np):
+                    inputs["negative_prompt"] = negative or ""
 
             # Width/height — handle all latent image node types
             elif ct in ("EmptyLatentImage", "EmptySD3LatentImage", "EmptyFlux2LatentImage"):
@@ -189,16 +216,17 @@ class ComfyImageDriver(ImageDriver):
                 if "denoise" in inputs:
                     dv = inputs["denoise"]
                     if isinstance(dv, str) and ("{denoise}" in dv or "__DENOISE__" in dv):
-                        # qwen_image_edit with TextEncodeQwenImageEditPlus uses references
-                        # as visual context via Qwen VL encoder, not as a base latent to edit.
-                        # denoise=1.0 generates from noise using all images as references.
-                        # Lower values (0.55) just reproduce image1 with light edits.
-                        if self._model_id == "qwen_image_edit":
-                            inputs["denoise"] = denoise if denoise is not None else 1.0
+                        # qwen_image_edit uses references as visual context via the Qwen
+                        # VL encoder, not as a base latent to edit. denoise must stay 1.0:
+                        # partial denoise starts sampling mid-trajectory, which the turbo
+                        # distilled LoRA cannot handle — the output collapses into dense
+                        # noise textures regardless of the reference.
+                        if self._model_id in ("qwen_image_edit", "qwen_multiangle"):
+                            inputs["denoise"] = 1.0
                         else:
                             inputs["denoise"] = denoise if denoise is not None else (0.55 if ref_paths else 1.0)
                     elif denoise is not None:
-                        inputs["denoise"] = denoise
+                        inputs["denoise"] = 1.0 if self._model_id in ("qwen_image_edit", "qwen_multiangle") else denoise
                 # qwen_image_edit: use workflow defaults (cfg=1, steps=4) which
                 # are tuned for the Lightning + multi-angles LoRA combo.
                 # Only override if user explicitly provides values.
@@ -245,6 +273,23 @@ class ComfyImageDriver(ImageDriver):
                 if is_placeholder:
                     load_image_nodes.append((node_id, img_val))
 
+            # Depth-of-field node: crop-relative focus + strength flow with crop_rect
+            elif ct == "DepthOfFieldPro":
+                crop = getattr(self, "_pending_crop_rect", None) or {}
+                for key, ph, default in (("focus_x", "{focus_x}", 0.5), ("focus_y", "{focus_y}", 0.5), ("max_blur", "{dof_max_blur}", 0.0)):
+                    if isinstance(inputs.get(key), str) and ph in inputs[key]:
+                        inputs[key] = float(crop.get(key.replace("focus_", "focus_out_") if key.startswith("focus_") else "dof_max_blur", default))
+                # fully disable when strength is zero: bypass cost + any artifacts
+                if inputs.get("max_blur") == 0.0:
+                    inputs["max_blur"] = 0.0
+
+            # Crop region for punch-in — values arrive via extra_params crop_rect
+            elif ct == "ImageCrop":
+                crop = getattr(self, "_pending_crop_rect", None)
+                for key, ph in (("x", "{crop_x}"), ("y", "{crop_y}"), ("width", "{crop_w}"), ("height", "{crop_h}")):
+                    if isinstance(inputs.get(key), str) and ph in inputs[key]:
+                        inputs[key] = int(crop[key]) if crop and key in crop else 0 if key in ("x", "y") else 512
+
             # Resize first image to target aspect ratio — it determines the VAE latent size
             elif ct == "ImageScale" and inputs.get("width") == "{width}":
                 inputs["width"] = width // 8 * 8
@@ -261,35 +306,41 @@ class ComfyImageDriver(ImageDriver):
 
         # Inject reference images into LoadImage nodes
         if ref_paths:
+            import re as _re_inj
             for node_id, img_val in load_image_nodes:
-                if "{reference_image_1}" in img_val or "{input_image}" in img_val or "__IMAGE__" in img_val:
-                    if len(ref_paths) > 0:
-                        wf[node_id]["inputs"]["image"] = ref_paths[0]
-                elif "{reference_image_2}" in img_val or "{input_image2}" in img_val:
-                    if len(ref_paths) > 1:
-                        wf[node_id]["inputs"]["image"] = ref_paths[1]
-                elif "{reference_image_3}" in img_val or "{input_image3}" in img_val:
-                    if len(ref_paths) > 2:
-                        wf[node_id]["inputs"]["image"] = ref_paths[2]
-                elif "{reference_image_4}" in img_val:
-                    if len(ref_paths) > 3:
-                        wf[node_id]["inputs"]["image"] = ref_paths[3]
-                elif "{reference_image_path}" in img_val:
-                    wf[node_id]["inputs"]["image"] = ref_paths[0]
+                # Generic slot mapping: {input_image}=1, {input_imageN}=N,
+                # {reference_image_N}=N — the workflow declares how many slots
+                # exist; refs fill them in priority order.
+                slot_idx = None
+                if "__IMAGE__" in img_val or "{reference_image_path}" in img_val:
+                    slot_idx = 0
+                else:
+                    m = _re_inj.search(r"\{input_image(\d*)\}", img_val)
+                    if m is not None:
+                        slot_idx = int(m.group(1)) - 1 if m.group(1) else 0
+                    else:
+                        m = _re_inj.search(r"\{reference_image_(\d+)\}", img_val)
+                        if m is not None:
+                            slot_idx = int(m.group(1)) - 1
+                if slot_idx is not None and len(ref_paths) > slot_idx:
+                    wf[node_id]["inputs"]["image"] = ref_paths[slot_idx]
 
             # When only 1 ref available, disconnect image2/image3 from the
-            # TextEncodeQwenImageEditPlus nodes so the VL encoder doesn't see
-            # the same image 3 times (over-constrains generation).
-            # Also remove LoadImage nodes with unresolved placeholders to
-            # prevent ComfyUI errors from invalid filenames.
+            # TextEncodeQwenImageEditPlus / TextEncodeQwenImage21 nodes so the
+            # VL encoder doesn't see the same image 3 times (over-constrains
+            # generation). Also remove LoadImage nodes with unresolved
+            # placeholders to prevent ComfyUI errors from invalid filenames.
             nodes_to_remove = []
             for nid, node in wf.items():
-                if node.get("class_type") in ("TextEncodeQwenImageEdit", "TextEncodeQwenImageEditPlus"):
+                if node.get("class_type") in ("TextEncodeQwenImageEdit", "TextEncodeQwenImageEditPlus", "TextEncodeQwenImage21"):
                     inputs = node.get("inputs", {})
-                    if len(ref_paths) < 2 and "image2" in inputs:
-                        del inputs["image2"]
-                    if len(ref_paths) < 3 and "image3" in inputs:
-                        del inputs["image3"]
+                    # Disconnect every reference slot beyond the refs actually
+                    # supplied — empty slots would error or worse, duplicate the
+                    # same image into multiple vision slots (over-constraining).
+                    for _slot in range(2, 17):
+                        if len(ref_paths) < _slot:
+                            inputs.pop(f"image{_slot}", None)
+                            inputs.pop(f"images.image_{_slot}", None)
                 elif node.get("class_type") == "LoadImage":
                     img_val = str(node.get("inputs", {}).get("image", ""))
                     # Check if it still has an unresolved placeholder
@@ -317,6 +368,62 @@ class ComfyImageDriver(ImageDriver):
                                 del wf[nid]
                 if len(wf) == node_count:
                     break
+        else:
+            # No references — strip every reference input so no unresolved
+            # placeholders reach ComfyUI.
+            for nid, node in wf.items():
+                if node.get("class_type") in ("TextEncodeQwenImageEdit", "TextEncodeQwenImageEditPlus", "TextEncodeQwenImage21"):
+                    inputs = node.get("inputs", {})
+                    for key in list(inputs):
+                        if key.startswith("images.image_") or key in ("image2", "image3"):
+                            inputs.pop(key, None)
+            nodes_to_remove = [
+                nid for nid, node in wf.items()
+                if node.get("class_type") == "LoadImage"
+                and str(node.get("inputs", {}).get("image", "")).startswith("{")
+            ]
+            for nid in nodes_to_remove:
+                del wf[nid]
+
+            # TextEncodeQwenImage21 sizes its latent output from the first
+            # reference image (square fallback when there are none). For
+            # text-to-image, drop the dead reference chain and feed the
+            # sampler a driver-sized latent from EmptyImage + VAEEncode
+            # instead. At denoise=1.0 the sampler fully noises the latent,
+            # so the encoded blank content is irrelevant — only the shape
+            # matters, and the real VAE guarantees the correct format.
+            if any(node.get("class_type") == "TextEncodeQwenImage21" for node in wf.values()):
+                output_types = ("SaveImage", "PreviewImage")
+                while True:
+                    consumed = set()
+                    for node in wf.values():
+                        for v in node.get("inputs", {}).values():
+                            if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str):
+                                consumed.add(v[0])
+                    dead = [nid for nid, node in wf.items()
+                            if nid not in consumed and node.get("class_type") not in output_types]
+                    if not dead:
+                        break
+                    for nid in dead:
+                        del wf[nid]
+                sampler_nids = [nid for nid, node in wf.items() if node.get("class_type") == "KSampler"]
+                vae_nids = [nid for nid, node in wf.items() if node.get("class_type") == "VAELoader"]
+                if sampler_nids and vae_nids:
+                    w32 = max(32, round(width / 32) * 32)
+                    h32 = max(32, round(height / 32) * 32)
+                    base = max((int(n) for n in wf if str(n).isdigit()), default=0) + 1
+                    empty_id, encode_id = str(base), str(base + 1)
+                    wf[empty_id] = {
+                        "inputs": {"width": w32, "height": h32, "batch_size": 1, "color": 0},
+                        "class_type": "EmptyImage",
+                        "_meta": {"title": "T2I Canvas"},
+                    }
+                    wf[encode_id] = {
+                        "inputs": {"pixels": [empty_id, 0], "vae": [vae_nids[0], 0]},
+                        "class_type": "VAEEncode",
+                        "_meta": {"title": "T2I Latent"},
+                    }
+                    wf[sampler_nids[0]]["inputs"]["latent_image"] = [encode_id, 0]
 
         return wf
 
@@ -344,8 +451,8 @@ class ComfyImageDriver(ImageDriver):
                            if isinstance(value, list) and len(value) == 2 and isinstance(value[0], str))
         placeholders = {
             "{input_image}": 0, "{reference_image_path}": 0, "__IMAGE__": 0,
-            "{input_image2}": 1, "{input_image3}": 2,
-            **{f"{{reference_image_{i + 1}}}": i for i in range(4)},
+            **{f"{{input_image{i}}}": i - 1 for i in range(2, 17)},
+            **{f"{{reference_image_{i + 1}}}": i for i in range(16)},
         }
         return {index for nid in reachable if workflow[nid].get("class_type") == "LoadImage"
                 for marker, index in placeholders.items()
@@ -353,7 +460,7 @@ class ComfyImageDriver(ImageDriver):
 
     @property
     def supported_features(self) -> List[str]:
-        features = ["text_to_image"] if self._model_id in ("qwen_image", "comfy_image", "z_image", "krea2", "flux2") else []
+        features = ["text_to_image"] if self._model_id in ("z_image", "krea2", "flux2", "qwen_image_edit", "qwen_multiangle") else []
         slots = self._reference_slots(self._load_workflow(self._workflow_i2i))
         if slots:
             features.append("image_to_image")
@@ -370,13 +477,6 @@ class ComfyImageDriver(ImageDriver):
 
         print(f"[ComfyImageDriver] generate: model={self._model_id}, prompt={request.prompt[:80]}..., refs={request.reference_image_paths}")
 
-        # qwen_image_edit requires a reference image; never silently switch models
-        if self._model_id == "qwen_image_edit" and not request.reference_image_paths:
-            return ImageGenerationResponse(
-                job_id=job_id, status=GenerationStatus.FAILED,
-                error_message="Qwen Image Edit requires a reference image. Add a recipe asset or linked image, "
-                              "or explicitly select a text-to-image model such as Z-Image.",
-            )
         if self._model_id == "qwen_image_edit":
             shot_type = request.extra_params.get("shot_type")
             if shot_type == "establishing":
@@ -397,7 +497,11 @@ class ComfyImageDriver(ImageDriver):
         # Resolve and upload each reference image separately (up to 3 for multi-reference workflows)
         uploaded_refs: List[str] = []
         slots = self._reference_slots(workflow)
-        if slots and not request.reference_image_paths:
+        # TextEncodeQwenImage21 workflows run text-to-image with zero references
+        # (the injection step strips the reference chain and sizes the latent
+        # from width/height instead). Other workflows still hard-require refs.
+        supports_t2i = any(node.get("class_type") == "TextEncodeQwenImage21" for node in workflow.values())
+        if slots and not request.reference_image_paths and not supports_t2i:
             return ImageGenerationResponse(
                 job_id=job_id, status=GenerationStatus.FAILED,
                 error_message=f"Workflow '{workflow_name}' requires a reference image. "
@@ -418,12 +522,21 @@ class ComfyImageDriver(ImageDriver):
                 local_paths.append(local_path)
             if local_paths:
                 async with self._get_session() as session:
-                    for local_path in local_paths:
+                    for ref_index, local_path in enumerate(local_paths):
+                        # References after the first go into the encoder unscaled —
+                        # full-resolution sheets multiply the token count (and VRAM
+                        # pressure) of every diffusion step. The first reference is
+                        # exempt: the workflow already scales it to output dimensions,
+                        # so its token cost is fixed regardless of source size.
+                        # 640px carries ample identity detail for a character sheet.
+                        if ref_index >= 1:
+                            local_path = self._downscale_reference(local_path)
                         uploaded_refs.append(await self._upload_to_comfy(session, local_path))
         except (OSError, ValueError, aiohttp.ClientError) as exc:
             return ImageGenerationResponse(job_id=job_id, status=GenerationStatus.FAILED, error_message=str(exc))
         print(f"[ComfyImageDriver]   workflow={workflow_name}, uploaded_refs={uploaded_refs}")
 
+        self._pending_crop_rect = request.extra_params.get("crop_rect")
         wf = self._inject_params(
             workflow,
             prompt=request.prompt,
@@ -438,8 +551,20 @@ class ComfyImageDriver(ImageDriver):
             user_megapixels=request.extra_params.get("megapixels"),
         )
 
-        # Inject LoRAs if provided
+        # Inject LoRAs if provided — but never double-apply one already baked
+        # into the workflow graph (e.g. the multiple-angles LoRA in qwen_multiangle).
+        # Stacking it would double the effective strength.
         loras = request.extra_params.get("loras", [])
+        if loras:
+            baked = {
+                node.get("inputs", {}).get("lora_name")
+                for node in wf.values()
+                if node.get("class_type") in ("LoraLoader", "LoraLoaderModelOnly")
+            }
+            skip = [l for l in loras if l.get("name") in baked]
+            loras = [l for l in loras if l.get("name") not in baked]
+            for skipped in skip:
+                print(f"[ComfyImageDriver]   skipping LoRA '{skipped.get('name')}' — already loaded by the workflow")
         if loras:
             wf = inject_loras(wf, loras)
 
@@ -628,12 +753,21 @@ class ComfyImageDriver(ImageDriver):
             metadata={"prompt_id": prompt_id, "workflow": "character_sheet"},
         )
 
+    # Camera-control grammar for the Multiple-Angles LoRA chained into the
+    # character_turnaround_view workflow. The trigger must lead each prompt;
+    # identity constraints follow. close-up attaches directly to the
+    # elevation term per the grammar (<mva> {azimuth}, {elevation}[ close-up]).
+    # Verified empirically: the bare grammar alone does not rotate real-photo
+    # characters off their reference pose — the explicit natural-language
+    # reinforcement after the description is what actually moves the camera
+    # (measured via VL angle estimates: front ~0, 3/4 ~30, side ~90, back ~175).
+    _TA_FRAME = "full body standing pose, head to toe visible, same outfit and art style, pure white background"
     TURNAROUND_VIEWS = [
-        ("front", "front view of {desc}, full body character, head to toe visible, standing pose, facing camera, same character, same outfit, same art style, character turnaround sheet, pure white background, isolated on white, no background, clean design sheet"),
-        ("side", "side profile view of {desc}, full body character, head to toe visible, standing pose, facing left, same character, same outfit, same art style, character turnaround sheet, pure white background, isolated on white, no background, clean design sheet"),
-        ("back", "back view of {desc}, full body character, head to toe visible, standing pose, seen from behind, same character, same outfit, same art style, character turnaround sheet, pure white background, isolated on white, no background, clean design sheet"),
-        ("three_quarter", "three-quarter view of {desc}, full body character, head to toe visible, standing pose, angled 45 degrees, same character, same outfit, same art style, character turnaround sheet, pure white background, isolated on white, no background, clean design sheet"),
-        ("face_closeup", "extreme close-up portrait of {desc}, face only, head and shoulders, detailed facial features, looking at camera, neutral expression, same character, same art style, character turnaround sheet, pure white background, isolated on white, no background, clean design sheet"),
+        ("front", "<mva> front view, eye-level shot of the same character as the reference image, {desc}. The person faces the camera directly in a full frontal pose. " + _TA_FRAME),
+        ("side", "<mva> left side view, eye-level shot of the same character as the reference image, {desc}. The person is seen exactly from their left side in perfect profile, facing toward the left edge of the frame, only the left half of their face visible. " + _TA_FRAME),
+        ("back", "<mva> back view, eye-level shot of the same character as the reference image, {desc}. The person is seen directly from behind, back of the head and back fully visible, face completely hidden. " + _TA_FRAME),
+        ("three_quarter", "<mva> front-right view, eye-level shot of the same character as the reference image, {desc}. The person is clearly turned away from the camera at a forty-five degree angle, their nose pointing toward the right edge of the frame, one ear partially visible, strongly asymmetric three-quarter pose. " + _TA_FRAME),
+        ("face_closeup", "<mva> front view, eye-level shot close-up of the same character as the reference image, {desc}. The person faces the camera directly, face and shoulders only, detailed facial features, neutral expression. same art style, pure white background"),
     ]
 
     async def generate_turnaround_sheet(
@@ -643,6 +777,7 @@ class ComfyImageDriver(ImageDriver):
         prompt: str = "",
         negative_prompt: str = "",
         seed: Optional[int] = None,
+        asset_name: str = "",
     ) -> ImageGenerationResponse:
         """Generate a 4-view turnaround sheet by submitting 4 separate view generations and compositing them."""
         job_id = str(uuid.uuid4())
@@ -722,6 +857,7 @@ class ComfyImageDriver(ImageDriver):
             "output_images": [],
             "view_images": [],
             "seed": actual_seed,
+            "asset_name": asset_name,
         }
 
         return ImageGenerationResponse(
@@ -735,74 +871,66 @@ class ComfyImageDriver(ImageDriver):
             },
         )
 
-    def _composite_turnaround_views(self, image_paths: List[str], labels: List[str]) -> str:
-        """Composite individual view images into a poster-style turnaround sheet."""
+    def _composite_turnaround_views(self, image_paths: List[str], labels: List[str], title: str = "") -> str:
+        """Composite individual view images into a clean studio-style sheet.
+
+        Light background, views in a single horizontal strip with small
+        captions underneath, asset name as the title — the generations
+        already have white backgrounds, so they blend seamlessly.
+        """
         images = [PILImage.open(p).convert("RGB") for p in image_paths]
         n = len(images)
 
-        # Poster-style layout matching reference: dark bg, large views
-        view_w = 1000
-        view_h = 1000
-        gap = 10
-        header_h = 80
-        footer_h = 40
-        padding = 30
+        view = 880          # square cell per view
+        gap = 56            # space between views
+        margin = 64         # outer margin
+        title_h = 150        # title band
+        caption_h = 80       # caption band under each view
 
-        # Grid: 3 columns, 2 rows
-        cols = 3
-        rows = (n + cols - 1) // cols
-        grid_w = view_w * cols + gap * (cols - 1)
-        grid_h = (view_h + 30) * rows + gap * (rows - 1)  # 30px label per view
-        total_w = grid_w + padding * 2
-        total_h = grid_h + header_h + footer_h + padding * 2
+        total_w = margin * 2 + n * view + (n - 1) * gap
+        total_h = margin + title_h + view + caption_h + margin
 
-        canvas = PILImage.new("RGB", (total_w, total_h), (17, 17, 17))
+        # Warm near-white, like a printed design sheet
+        canvas = PILImage.new("RGB", (total_w, total_h), (247, 247, 245))
 
         from PIL import ImageDraw, ImageFont
         draw = ImageDraw.Draw(canvas)
 
-        # Try to load fonts
         try:
-            title_font = ImageFont.truetype("arial.ttf", 36)
-            label_font = ImageFont.truetype("arialbd.ttf", 20)
+            title_font = ImageFont.truetype("arialbd.ttf", 58)
+            caption_font = ImageFont.truetype("arial.ttf", 30)
         except Exception:
             try:
-                title_font = ImageFont.truetype("arial.ttf", 36)
-                label_font = ImageFont.truetype("arial.ttf", 20)
+                title_font = ImageFont.truetype("arial.ttf", 58)
+                caption_font = ImageFont.truetype("arial.ttf", 30)
             except Exception:
                 title_font = ImageFont.load_default()
-                label_font = ImageFont.load_default()
+                caption_font = ImageFont.load_default()
 
-        # Header
-        title_text = "CHARACTER TURNAROUND SHEET"
+        # Title — asset name, letter-spaced caps, with a hairline rule below
+        title_text = (title.upper() if title else "CHARACTER TURNAROUND SHEET")
         title_bbox = draw.textbbox((0, 0), title_text, font=title_font)
         title_w = title_bbox[2] - title_bbox[0]
-        draw.text(
-            ((total_w - title_w) // 2, padding),
-            title_text,
-            fill=(220, 220, 220),
-            font=title_font,
-        )
+        draw.text(((total_w - title_w) // 2, margin), title_text, fill=(27, 29, 28), font=title_font)
+        rule_y = margin + title_h - 46
+        draw.line([(margin, rule_y), (total_w - margin, rule_y)], fill=(210, 210, 208), width=2)
 
-        # Place views in grid
+        # Views in one horizontal strip
         for i, (img, label) in enumerate(zip(images, labels)):
-            row = i // cols
-            col = i % cols
-            x = padding + col * (view_w + gap)
-            y = padding + header_h + row * (view_h + 30 + gap)
-
-            img_resized = img.resize((view_w, view_h), PILImage.LANCZOS)
+            x = margin + i * (view + gap)
+            y = margin + title_h
+            img_resized = img.resize((view, view), PILImage.LANCZOS)
             canvas.paste(img_resized, (x, y))
 
-            # Label below each view
-            label_clean = label.replace("_", " ").upper()
-            label_bbox = draw.textbbox((0, 0), label_clean, font=label_font)
-            label_w = label_bbox[2] - label_bbox[0]
+            # Small caption centered under each view
+            caption = label.replace("_", " ").upper()
+            cap_bbox = draw.textbbox((0, 0), caption, font=caption_font)
+            cap_w = cap_bbox[2] - cap_bbox[0]
             draw.text(
-                (x + (view_w - label_w) // 2, y + view_h + 5),
-                label_clean,
-                fill=(180, 180, 180),
-                font=label_font,
+                (x + (view - cap_w) // 2, y + view + 18),
+                caption,
+                fill=(130, 130, 128),
+                font=caption_font,
             )
 
         vault_dir = Path(__file__).parent.parent.parent / "assets" / "generated"
@@ -899,7 +1027,9 @@ class ComfyImageDriver(ImageDriver):
                         local_image_paths = [child_results[pid] for pid in child_prompt_ids if child_results[pid] not in (None, "FAILED")]
                         successful_labels = [view_labels[i] for i, pid in enumerate(child_prompt_ids) if child_results[pid] not in (None, "FAILED")]
                         # PIL compositing is CPU-bound — run off the event loop
-                        composite_path = await asyncio.to_thread(self._composite_turnaround_views, local_image_paths, successful_labels)
+                        composite_path = await asyncio.to_thread(
+                            self._composite_turnaround_views, local_image_paths, successful_labels, job.get("asset_name", "")
+                        )
                         composite_filename = Path(composite_path).name
                         composite_url = f"/assets/generated/{composite_filename}"
                         job["status"] = GenerationStatus.COMPLETED
@@ -926,7 +1056,15 @@ class ComfyImageDriver(ImageDriver):
                         return ImageGenerationResponse(
                             job_id=job_id,
                             status=GenerationStatus.PROCESSING,
-                            metadata={"views": view_labels, "completed_views": completed_count, "total_views": len(child_prompt_ids), "failed_views": failed_count},
+                            metadata={
+                                "views": view_labels,
+                                "completed_views": completed_count,
+                                "total_views": len(child_prompt_ids),
+                                "failed_views": failed_count,
+                                # Finished view previews, in completion order —
+                                # the UI shows these while the rest render.
+                                "view_images": list(job.get("view_images", [])),
+                            },
                         )
             except Exception as e:
                 job["status"] = GenerationStatus.FAILED

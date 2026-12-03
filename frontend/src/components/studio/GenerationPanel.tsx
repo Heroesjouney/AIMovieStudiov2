@@ -9,7 +9,7 @@ import { MegapixelsControl } from "@/components/shared/MegapixelsControl";
 import { CheckpointOverride } from "@/components/shared/CheckpointOverride";
 import {
   Sparkles, Loader2, Save, Download, Check, RotateCcw,
-  Dices, ChevronDown, Settings, Clock, X, Layers,
+  Dices, ChevronDown, Settings, Clock, X, Layers, ImagePlus,
 } from "lucide-react";
 
 // =============================================================================
@@ -75,7 +75,6 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     setSelectedImageDriver,
     assets,
     setAssets,
-    selectedAssetId,
     activeImageJob, setActiveImageJob,
   } = useStudioStore();
 
@@ -99,6 +98,10 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
   // LoRA selections
   const [loras, setLoras] = useState<LoRASelection[]>([]);
   const [checkpointOverride, setCheckpointOverride] = useState("");
+
+  // Reference images for image-to-image (up to 3, the qwen_image_edit workflow limit)
+  const [referenceAssetIds, setReferenceAssetIds] = useState<string[]>([]);
+  const [showRefPicker, setShowRefPicker] = useState(false);
 
   // Steps & CFG overrides
   const [userSteps, setUserSteps] = useState<number | null>(null);
@@ -130,8 +133,21 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
   // Lightbox
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-  const selectedAsset = assets.find((a) => a.id === selectedAssetId);
   const activePresets = PROMPT_PRESETS_BY_TYPE[assetType] || [];
+  const referenceAssets = referenceAssetIds
+    .map((id) => assets.find((a) => a.id === id))
+    .filter((a): a is (typeof assets)[number] => !!a?.primary_image);
+
+  // The stock negative prompt suppresses backgrounds/environments — correct for
+  // isolated character/prop cutouts, destructive for locations. Swap it when the
+  // type changes, unless the user has customized the text.
+  useEffect(() => {
+    setNegativePrompt((cur) => {
+      if (assetType === "location" && cur === DEFAULT_NEG_PROMPT) return "";
+      if (assetType !== "location" && cur === "") return DEFAULT_NEG_PROMPT;
+      return cur;
+    });
+  }, [assetType]);
 
   const refreshAssets = useCallback(async () => {
     try {
@@ -139,6 +155,22 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       setAssets(fresh);
     } catch {}
   }, [projectId, setAssets]);
+
+  // Snap output dimensions to the first reference's aspect ratio at ~1MP.
+  // Without this the workflow scales the reference into a mismatched canvas,
+  // and the model fills the extra space with empty margins.
+  const snapDimsToReference = useCallback((imageUrl: string) => {
+    const img = new Image();
+    img.onload = () => {
+      const ar = img.naturalWidth / img.naturalHeight;
+      if (!isFinite(ar) || ar <= 0) return;
+      const w = Math.round(Math.sqrt(1_000_000 * ar) / 16) * 16;
+      const h = Math.round(w / ar / 16) * 16;
+      setWidth(w);
+      setHeight(h);
+    };
+    img.src = imageUrl;
+  }, []);
 
   const stopElapsedTimer = () => {
     if (elapsedRef.current) {
@@ -242,7 +274,9 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     startElapsedTimer();
 
     try {
-      const refPaths = selectedAsset?.primary_image ? [selectedAsset.primary_image] : [];
+      const refPaths = referenceAssets
+        .map((a) => a.primary_image)
+        .filter((p): p is string => !!p);
       const bgSuffix = assetType !== "location"
         ? ", pure white background, isolated on white, no background"
         : "";
@@ -361,6 +395,8 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     setLoras([]);
     setUserSteps(null);
     setUserCfg(null);
+    setReferenceAssetIds([]);
+    setShowRefPicker(false);
   };
 
   const handleSaveOne = async (index: number, imageUrl: string) => {
@@ -460,26 +496,82 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
         )}
       </div>
 
-      {/* Reference image */}
-      {selectedAsset && (
-        <div className="mb-3 p-2 bg-studio-panel rounded-lg border border-studio-border">
-          <div className="flex items-center gap-2">
-            {selectedAsset.primary_image && (
-              <img src={selectedAsset.primary_image} alt="ref" className="w-10 h-10 object-cover rounded-md shrink-0" />
-            )}
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">Reference Asset</p>
-              <p className="text-xs font-medium mt-0.5 truncate">{selectedAsset.name}</p>
+      {/* Reference images — image-to-image mode */}
+      <div className="mb-3">
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">
+            Reference Images
+            <span className="normal-case opacity-50 ml-1.5">
+              {referenceAssets.length > 0
+                ? `image-to-image · ${referenceAssets.length}/3`
+                : "none — text-to-image"}
+            </span>
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {referenceAssets.map((asset) => (
+            <div key={asset.id} className="relative group w-14 h-14 rounded-lg overflow-hidden border border-studio-border">
+              <img src={asset.primary_image ?? undefined} alt={asset.name} className="w-full h-full object-cover" />
+              <button
+                onClick={() => setReferenceAssetIds((prev) => prev.filter((id) => id !== asset.id))}
+                className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/70 text-white opacity-0 group-hover:opacity-100 hover:bg-studio-danger transition-all"
+                title="Remove reference"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+              <div className="absolute bottom-0 left-0 right-0 px-0.5 bg-gradient-to-t from-black/80 to-transparent">
+                <p className="text-[8px] text-white truncate">{asset.name}</p>
+              </div>
             </div>
-          </div>
-          {selectedAsset.generation_prompt && (
-            <div className="mt-1.5 pt-1.5 border-t border-studio-border/50">
-              <p className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-0.5">Original Prompt</p>
-              <p className="text-[11px] text-studio-text/70 leading-relaxed">{selectedAsset.generation_prompt}</p>
+          ))}
+          {referenceAssets.length < 3 && (
+            <div className="relative">
+              <button
+                onClick={() => setShowRefPicker(!showRefPicker)}
+                className="w-14 h-14 rounded-lg border border-dashed border-studio-border hover:border-studio-accent text-studio-muted hover:text-studio-accent flex flex-col items-center justify-center gap-0.5 transition-all"
+                title="Add reference image from library"
+              >
+                <ImagePlus className="w-4 h-4" />
+                <span className="text-[8px]">Add ref</span>
+              </button>
+              {showRefPicker && (
+                <div className="absolute left-0 top-full mt-1 z-20 w-72 max-h-64 overflow-y-auto bg-studio-panel border border-studio-border rounded-lg shadow-xl p-2">
+                  <div className="flex items-center justify-between mb-1.5 px-0.5">
+                    <p className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">Pick from Library</p>
+                    <button onClick={() => setShowRefPicker(false)} className="text-studio-muted hover:text-studio-text">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {assets
+                      .filter((a) => a.primary_image && !referenceAssetIds.includes(a.id))
+                      .map((asset) => (
+                        <button
+                          key={asset.id}
+                          onClick={() => {
+                            if (referenceAssetIds.length === 0 && asset.primary_image) snapDimsToReference(asset.primary_image);
+                            setReferenceAssetIds((prev) => [...prev, asset.id]);
+                            setShowRefPicker(false);
+                          }}
+                          className="relative aspect-square rounded-lg overflow-hidden border border-transparent hover:border-studio-accent transition-all"
+                          title={asset.name}
+                        >
+                          <img src={asset.primary_image ?? undefined} alt={asset.name} className="w-full h-full object-cover" />
+                          <div className="absolute bottom-0 left-0 right-0 px-0.5 bg-gradient-to-t from-black/80 to-transparent">
+                            <p className="text-[8px] text-white truncate">{asset.name}</p>
+                          </div>
+                        </button>
+                      ))}
+                  </div>
+                  {assets.filter((a) => a.primary_image && !referenceAssetIds.includes(a.id)).length === 0 && (
+                    <p className="text-[10px] text-studio-muted/60 px-1 py-2">No more library assets with images</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+      </div>
 
       {/* Prompt */}
       <div className="mb-3">
@@ -667,6 +759,9 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
               onStepsChange={setUserSteps}
               onCfgChange={setUserCfg}
             />
+            <p className="text-[10px] text-studio-muted/70 -mt-1">
+              Negative prompt only takes effect at CFG above 1.0 — at the default CFG 1.0 it is ignored.
+            </p>
 
             {/* Resolution (megapixels) */}
             <MegapixelsControl

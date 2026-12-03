@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 class RenderDefaults(BaseModel):
     """Default render settings for the project."""
-    engine: str = Field(default="qwen_image")
+    engine: str = Field(default="qwen_image_edit")
     steps: int = Field(default=20)
     guidance: float = Field(default=7.0)
     width: int = Field(default=1024)

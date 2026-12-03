@@ -63,6 +63,7 @@ export interface GenerationResponse {
   audio_url?: string;
   audio_path?: string;
   error_message?: string;
+  resolved_model_id?: string;
   metadata?: any;
   sub_jobs?: { angle: string; sub_job_id: string; status?: string; error_message?: string | null }[];
 }
@@ -169,6 +170,16 @@ export interface SceneResponse {
 // =============================================================================
 
 // Drivers
+export async function upscaleShotFrame(shotId: string, projectId: string): Promise<{ status: string; upscaled_frame_path: string }> {
+  const resp = await fetch(`${API_BASE}/shots/upscale`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ shot_id: shotId, project_id: projectId }),
+  });
+  if (!resp.ok) throw new Error(await resp.text());
+  return resp.json();
+}
+
 export async function getDrivers(): Promise<DriversList> {
   const resp = await fetch(`${API_BASE}/generate/drivers`);
   return resp.json();
@@ -490,7 +501,7 @@ export async function generateImage(
   if (height) params.set("height", String(height));
   if (seed !== undefined) params.set("seed", String(seed));
   if (referenceImagePaths?.length) {
-    params.set("reference_image_paths", referenceImagePaths.join(","));
+    for (const p of referenceImagePaths) params.append("reference_image_paths", p);
   }
   if (extraParams && Object.keys(extraParams).length > 0) {
     params.set("extra_params", JSON.stringify(extraParams));
@@ -955,11 +966,11 @@ export async function fetchScenes(projectId: string): Promise<SceneResponse[]> {
   return resp.json();
 }
 
-export async function createScene(projectId: string, name: string, description?: string): Promise<SceneResponse> {
+export async function createScene(projectId: string, name: string, description?: string, defaults?: Record<string, any>): Promise<SceneResponse> {
   const resp = await fetch(`${API_BASE}/scenes/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_id: projectId, name, description }),
+    body: JSON.stringify({ project_id: projectId, name, description, ...(defaults ? { defaults } : {}) }),
   });
   return resp.json();
 }

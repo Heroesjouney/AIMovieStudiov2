@@ -8,7 +8,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Query
 from pydantic import BaseModel
 from typing import Optional, List
 
@@ -312,7 +312,7 @@ async def upload_model_to_subdir(subdirectory: str, file: UploadFile = File(...)
 
 class GenerateImageRequest(BaseModel):
     prompt: str
-    model_id: str = "qwen_image"
+    model_id: str = "qwen_image_edit"
     negative_prompt: Optional[str] = None
     width: int = 1024
     height: int = 1024
@@ -324,12 +324,12 @@ class GenerateImageRequest(BaseModel):
 @router.post("/image")
 async def generate_image(
     prompt: str,
-    model_id: str = "qwen_image",
+    model_id: str = "qwen_image_edit",
     negative_prompt: Optional[str] = None,
     width: int = 1024,
     height: int = 1024,
     seed: Optional[int] = None,
-    reference_image_paths: List[str] = None,
+    reference_image_paths: Optional[List[str]] = Query(None),
     extra_params: Optional[str] = None,
 ):
     """Generate an image using the selected driver.
@@ -347,6 +347,7 @@ async def generate_image(
         except (json.JSONDecodeError, TypeError):
             parsed_extra = {}
 
+    ds = parsed_extra.pop("denoise_strength", None)
     req = ImageGenerationRequest(
         prompt=prompt,
         negative_prompt=negative_prompt,
@@ -354,6 +355,7 @@ async def generate_image(
         height=height,
         seed=seed,
         reference_image_paths=reference_image_paths or [],
+        denoise_strength=ds,
         extra_params=parsed_extra,
     )
     response = await driver.generate(req)
@@ -361,7 +363,7 @@ async def generate_image(
 
 
 @router.get("/status/{job_id}")
-async def check_status(job_id: str, model_id: str = "qwen_image"):
+async def check_status(job_id: str, model_id: str = "qwen_image_edit"):
     """Check generation status."""
     driver = get_image_driver(model_id)
     if not driver:
@@ -387,7 +389,7 @@ async def generate_asset_sheet(req: AssetSheetRequest):
     if not assets_path.exists():
         raise HTTPException(status_code=404, detail=f"No assets found for project: {req.project_id}")
 
-    with open(assets_path, "r") as f:
+    with open(assets_path, "r", encoding="utf-8") as f:
         assets = json.load(f)
 
     asset = next((a for a in assets if a["id"] == req.asset_id), None)
@@ -455,7 +457,7 @@ async def generate_turnaround_sheet(req: TurnaroundSheetRequest):
     if not assets_path.exists():
         raise HTTPException(status_code=404, detail=f"No assets found for project: {req.project_id}")
 
-    with open(assets_path, "r") as f:
+    with open(assets_path, "r", encoding="utf-8") as f:
         assets = json.load(f)
 
     asset = next((a for a in assets if a["id"] == req.asset_id), None)
@@ -475,6 +477,7 @@ async def generate_turnaround_sheet(req: TurnaroundSheetRequest):
         prompt=req.prompt or "",
         negative_prompt=req.negative_prompt or "",
         seed=req.seed,
+        asset_name=asset.get("name", ""),
     )
     return response.model_dump()
 
@@ -495,7 +498,7 @@ async def analyze_character(req: AnalyzeCharacterRequest):
     if not assets_path.exists():
         raise HTTPException(status_code=404, detail=f"No assets found for project: {req.project_id}")
 
-    with open(assets_path, "r") as f:
+    with open(assets_path, "r", encoding="utf-8") as f:
         assets = json.load(f)
 
     asset = next((a for a in assets if a["id"] == req.asset_id), None)

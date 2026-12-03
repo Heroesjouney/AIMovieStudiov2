@@ -59,6 +59,7 @@ class SceneAssetRef(BaseModel):
 class SceneDefaults(BaseModel):
     """Baseline parameters applied to new shots in this scene."""
     aspect_ratio: str = Field(default="16:9")
+    art_style: Optional[str] = Field(default=None, description="Scene DNA — style tokens inherited by every frame")
     composition_preset: Optional[str] = None
     lighting_mood: Optional[str] = None
     hero_cast_id: Optional[str] = None

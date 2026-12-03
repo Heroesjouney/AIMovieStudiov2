@@ -1,3 +1,126 @@
+
+## [IN PROGRESS] Coverage-system build — approved full build, blueprint ready
+
+## Pre-Upscale Chain: Punch-In Sharpness Fix
+- Root-caused coverage pixelation: crops (192-309px) were stretched 4-7x by pure Lanczos
+  interpolation before diffusion — zero detail added, softness inherited by the render.
+- Fix wired into qwen_punchin workflow: crop -> 4x-UltraSharp AI upscale -> Lanczos
+  remainder -> img2img. The AI upscaler hallucinates real edge/texture detail into the
+  input, so diffusion starts from rich pixels instead of interpolated mush.
+- Validated: facial detail, hair strands, skin texture clearly resolved at zoom 7 — the
+  uniform-softness ceiling broken. DoF contrast now readable (sharp subject, melted
+  foreground/background) because a sharp plane finally exists.
+- Scene DNA: style/aspect moved to scene recipe (create + inline editors on selected
+  scene); shot creation never asks — master inherits scene, coverage inherits master,
+  backend carries style tokens into coverage prompts automatically.
+- Orbit tuning: angles LoRA 0.9 -> 1.1, rotation reinforcement + frozen-moment pose
+  pinning + master scene-state carry-over in coverage prompts.
+
+
+## Direct-Manipulation Framing
+- Crop rectangle is draggable in the composition preview: frame placement is now a direct
+  spatial decision, independent of focus. Thirds buttons become quick-snaps, not the only
+  option. 'free frame x' reset returns to subject-aimed framing. Backend accepts explicit
+  frame_cx/frame_cy overriding focus-derived composition; DoF focal plane stays on the
+  focus point regardless — framing and focus are independent decisions, as in real
+  cinematography.
+- Vertical composition (Headroom control): upper/middle/lower thirds — tight headroom =
+  intensity, low subject = isolation.
+
+
+## Filmstrip Redesign + Derive-From-Any-Shot
+- Storyboard is now a horizontal filmstrip: sprocket rails, master pinned at position zero
+  (wider, amber-ringed), coverage in sequence, dashed + card for creation, skeleton/spinner
+  states on rendering cards. Coverage batch bar merged away — presets in the creation drawer
+  already covered the same ground in craft form.
+- Creation drawer is visual-first: live composition preview (same size as camera widget)
+  showing the exact crop rectangle, rule-of-thirds gridlines, dimmed out-of-frame area,
+  click-to-override focus, ORBIT badge when the angle leaves crop territory. The crop IS
+  the frame — visible before the 80s render commits.
+- Derive-from-any-shot: every frame card has a branch action — derive coverage from ANY
+  existing frame, not just the master. Essential for angle coverage (the master can't
+  supply pixels for angles it doesn't contain). Backend anchor_frame override routes
+  punch-in crop, refs, orbit baseline and VL auto-focus off the anchor; scene-level
+  inheritance unchanged.
+
+
+## Coverage Surface Convergence
+- Scene Coverage panel moved out of ShotDetail and into ShotComposer, anchored to the
+  scene master — batch coverage operations (ladder/orbits/action beats) are master-level
+  operations and now live where the master lives. ShotDetail no longer carries creation
+  surfaces; it's inspection + regenerate only.
+- ShotCreatePanel: composition + lens controls added beside the focus picker; style/aspect
+  dropdowns hidden for coverage shots (they were mechanically inert inheritance traps) —
+  replaced with 'inherits master aspect & style' note. Focus warning demoted: auto-aim is
+  default, click is override.
+- Orbit blind side closed: coverage shots 60°+ off the master azimuth now include the
+  character turnaround as a second reference — the far side of a character is unrenderable
+  from a front-view master alone.
+- Design rule now enforced in UI: master = scene DNA (aspect/style set once); per-shot
+  controls are only genuinely per-shot (angle, zoom, focus, composition, lens, action).
+
+
+## Composition + Lens Controls for Coverage
+- Composition param: center / left_third / right_third — pure crop geometry placing the
+  subject on the rule-of-thirds line; the DoF focus transform follows automatically
+  (validated: focus_out_x=0.67 exactly on the right third, subject framed with negative space).
+- Lens override (35/50/85/100mm or auto-zoom-laddered): drives prompt lens grammar AND
+  decouples DoF strength from zoom — 100mm forces max bokeh even at moderate zooms.
+- CoveragePanel: composition segmented control + lens dropdown in the punch-in section;
+  focus hint updated (auto-aim default, click = override).
+- DoF focus_range 0.15 -> 0.10 (0.15 swallowed the office's compressed depth range).
+- Known ceiling: punch-in sharpness is bounded by crop-upscale input softness
+  (309px -> 1344px before diffusion); de-quant switch + Polish 4x are the sharpness levers.
+
+
+## Auto-Focus: VL-Aimed Punch-Ins (Zero-Click Framing)
+- Punch-ins now auto-aim at the scene's subject: on first use per master, the backend
+  queries Qwen2.5-VL (bbox grounding prompt) for the main person's bounding box,
+  normalizes pixel coords, aims at upper-body third (face/chest), and caches the
+  result per master frame. Manual focus clicks remain as override.
+- Root-caused three parse/cascade bugs: VL point-estimates too imprecise (switched to
+  trained bbox grounding), coords are absolute pixels not 0-1000 (per-axis divide by
+  real image dims), and the digit in `bbox_2d` poisoned naive number extraction
+  (bracket-scoped regex).
+- Validated end-to-end: crop x=594 exactly on subject vs x=517 dead-center before;
+  subject centered in frame with zero clicks.
+- DoF focus_range widened 0.08 -> 0.15 (uniform-softness fix — focal band too narrow).
+
+
+**Status: NOT STARTED (blueprint complete, zero code written). Session ended at context limit.**
+
+### Completed in prior session (audits + fixes, all verified tsc/syntax clean)
+- ShotComposer/ShotDetail: stopped pinning legacy recipe steps/cfg on regeneration (turbo-era trap)
+- CameraAngleWidget: stale drag-plane closure fixed (positionRef), zoom slider max 10, previous-shot marker drop-lines fixed
+- MultiAnglePanel: 1024x1024 -> 1344x768 (was center-cropping the master via workflow node 142 ImageScale crop:center!)
+- backend `QWEN_MULTIANGLE_PROMPTS` (core/schemas/camera.py): added rotation reinforcement hints to all 7 rotation presets (was bare grammar, empirically insufficient per angles_to_mva_prompt docstring)
+- routes_shots.py /angles endpoint: strips <mva> segments from base_prompt before prepending preset (double-trigger guard)
+
+### BUILD BLUEPRINT — execute in this order
+
+**1. `backend/core/workflows/qwen_punchin.json`** (copy loader nodes 37/38/39/67/126/142/79/80 structure from qwen_image_edit.json):
+- Keep TextEncodeQwenImage21 (node 126) for text+reference conditioning; image_1 = FULL master resized to {width}x{height} via node 142 ImageScale
+- NEW chain for the latent: LoadImage master -> ImageCrop {crop_x},{crop_y},{crop_w},{crop_h} -> ImageScale to {width}x{height} lanczos -> VAEEncode -> wire into KSampler latent_image INSTEAD of 126 output 2
+- KSampler: copy edit workflow exactly (euler/simple, steps 8, cfg 1, turbo LoRA chain fine — no rotation needed so turbo harmless), denoise {denoise} default 0.6
+- output VAEDecode -> SaveImage prefix qwen_punchin
+- KSampler model input chain: 37 UNET -> 89 turbo -> 67 QwenImage21Cache -> KSampler (match edit workflow exactly; check whether edit workflow chains 143 angles LoRA — if yes, OMIT it in punchin, no rotation wanted)
+
+**2. Driver (comfy_image.py)**: register `qwen_punchin` model id; extend param injection for crop_x/crop_y/crop_w/crop_h. Crop geometry v1: center-crop derived from zoom factor — zoom z => crop fraction f = 1/(1+z*0.45) ish (calibrate: medium z~3 => crop ~45% of width; close-up z~5-6 => ~30%; XCU z~8 => ~20%), centered horizontally, vertically biased to upper-middle (subject heads). Focus-point override later.
+
+**3. Routing in `/frame` (routes_shots.py)**: when model resolves to qwen_multiangle AND a master exists AND |requested_h - master_h| < 30 deg AND zoom INCREASES vs master => redirect to qwen_punchin with computed crop; else orbit path unchanged. Master h/zoom read from establishing shot's generation_recipe.
+
+**4. Coverage endpoint**: POST /projects/{pid}/shots/{shot_id}/coverage — body: list of coverage items {kind: punchin|orbit, preset: medium|close_up|xcu|side_l|side_r|3q_l|3q_r|back}. Creates real shot records (shot_type correct, sequence_order after master, scene inherited), queues generation per item with correct mechanism. Returns job ids per shot.
+
+**5. Frontend `CoveragePanel.tsx`** (replaces MultiAnglePanel+VariationPanel inside ShotDetail): two sections — PUNCH-INS [Medium][Close-up][Extreme CU] and ORBITS [3/4 L][3/4 R][Side L][Side R][Back] — multi-select + "Build Coverage" button, results poll and auto-refresh; NO vault round-trip. Delete VariationPanel.tsx and its import; remove MultiAnglePanel or repurpose internals.
+
+**6. Validate against live ComfyUI (127.0.0.1:8188): submit punchin graph JSON validation first, then one real render on master `/assets/default/images/494639f6-...qwen_edit_02626_.png` (in backend assets dir), compare with proven experiment output.**
+
+### Key facts
+- qwen_image_edit.json nodes: 37 UNET, 38 CLIP, 39 VAE, 89 turbo LoRA, 126 TextEncodeQwenImage21 outputs [positive, negative, latent], 67 QwenImage21Cache wraps model (67 input model <- 143 in multiangle; CHECK edit), 3 KSampler inputs: model<-67, positive<-126:0, negative<-126:1, latent<-126:2
+- Proven experiment: crop+img2img denoise 0.6, ~60-90s, zero compositing — crop IS the camera
+- Punch-in rule: same-direction zoom (|dAz|<30) = crop geometry; orbit = angles LoRA at 0.9, 20 steps, NO turbo
+- ImageCrop is core ComfyUI (x,y,width,height static ints — must be injected as params)
+
 # Changelog
 
 All notable changes to AI Movie Studio 2 will be documented in this file.
@@ -321,3 +444,147 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Previous Releases]
 
 Prior version history was not tracked in this changelog. See git history for details on earlier changes.
+
+## [In Progress] Punch-In Routing Build — precise state for continuation
+
+**Design approved by user: full streamlining, backend first.** Two-step UX target:
+(1) build scene from references -> wide master; (2) coverage (punch-in ladder + orbits) as real shots.
+Routing brain: dAzimuth < 30 deg + zoom-in vs master -> punch-in path; >= 30 deg -> orbit path (angles LoRA); action change -> chained refs.
+
+### DONE this session
+- `backend/core/workflows/qwen_punchin.json` created: crop chain ImageCrop(150, params {crop_x},{crop_y},{crop_w},{crop_h}) -> ImageScale(142, to output, crop disabled) -> VAEEncode(151) -> KSampler latent. TextEncodeQwenImage21(126) still encodes text + receives crop as image_1 ref. No angles LoRA (model chain 37->67 direct). denoise parameterized (must stay 0.6-ish; driver does NOT force 1.0 for qwen_punchin since it is not in the qwen_image_edit/qwen_multiangle force-list).
+- `qwen_punchin` registered in MODEL_INFO in comfy_image.py.
+- ImageCrop node verified present on live ComfyUI.
+- Frontend audit fixes: ShotComposer/ShotDetail no longer pin legacy steps/cfg on regenerate (workflow owns defaults); CameraAngleWidget stale-drag-plane closure fixed (positionRef), zoom slider max 10, previous-shot drop-lines fixed; MultiAnglePanel 1024x1024 -> 1344x768 (was center-cropping the master reference!); QWEN_MULTIANGLE_PROMPTS entries now carry rotation reinforcement hints matching angles_to_mva_prompt; angles endpoint strips `<mva>` segments from base_prompt.
+
+### TODO next (in order)
+1. ~~Crop plumbing~~ DONE: no schema change needed — crop_rect dict {x,y,width,height} flows via extra_params; generate() sets self._pending_crop_rect, injector fills ImageCrop node placeholders (defaults 0,0,512,512 if absent).
+2. ~~Routing in routes_shots.py~~ DONE: punch-in resolution in /frame after has_action detection. Conditions: establishing_frame exists AND horizontal_angle set AND no action verbs AND preset not pov/ots AND dh<30 AND dv<15 AND target_zoom > master_zoom+0.5. Master camera read from master shot's generation_recipe. Crop scale = tan(halfAngle(target))/tan(halfAngle(master)) [NOTE: NOT inverted — target/master], halfAngle(z)=lerp(0.55,0.18,z/10), clamped [0.1,1.0], center-crop v1. Punch-in: sks_tag=plain framing prose (no mva), refs=[master] only, denoise 0.6, extra_params crop_rect + shot_type=punch_in, recipe records crop_rect.
+2b. CRITICAL BUG FIXED: get_image_driver factory whitelist in core/drivers/__init__.py missing qwen_punchin — would have silently fallen back to multiangle driver. Added + verified.
+2c. VALIDATED end-to-end: direct driver test with office master (1344x768), zoom 1->6 crop 813x465 center, denoise 0.6 -> clean medium punch-in, zero compositing, geometrically perfect, identity intact. Output: assets/generated/4f601bd3-...qwen_punchin_00003_.png compare requested horizontal_angle/zoom vs the scene establishing master's recipe params. If coverage shot AND angular delta < 30 AND target zoom > master zoom: use driver qwen_punchin with master frame as reference_image_paths[0], denoise 0.6, crop geometry from zoom ratio. Crop factor mapping consistent with widget FOV: halfAngle(z) = lerp(0.55, 0.18, z/10); crop_scale = tan(halfAngle(z_master))/tan(halfAngle(z_target)), clamped min frame dimension/8*8 aligned. v1 crop center = frame center (focus-point UI later). mva grammar NOT used in punch-in prompt; use scene/character descriptions + framing prose.
+3. ~~Validate end-to-end~~ DONE (see 2c). Remaining validation: real UI test through /frame endpoint with the office scene.
+4. ~~Frontend coverage panel~~ DONE: CoveragePanel.tsx created — three sections matching the three routing paths: Punch-In Ladder (one click: medium zoom+2.5 + close-up zoom+5, same master azimuth), Orbit Coverage (azimuth presets 45-315, auto-filters angles within 30deg of master as degenerate), Action Beat (custom prompt box). Children created via createShot + generateShotFrame with correct camera params — routing picks the mechanism server-side. Wired into ShotDetail REPLACING MultiAnglePanel and VariationPanel usage (files still on disk, unused). Master lookup: shot whose frame_image_path == scene.establishing_frame_path, falls back to current shot.
+5. ~~Widget path awareness~~ DONE: CameraAngleWidget computes routePath from previousShots[0] (master) — PUNCH-IN pill (emerald) when dh<30 + zooming in, ORBIT pill (amber) when dh>=30, shown in AngleReadout. Geometry-only hint.
+6. Commit everything (nothing is committed to git yet!).
+
+### Key cautions
+- Do NOT add qwen_punchin to the denoise force-1.0 list in comfy_image.py — img2img needs 0.6.
+- Angles LoRA baked-only in multiangle; punchin has no LoRA.
+- Turbo LoRA stays removed everywhere (rotation killer).
+
+## Streamlining Batch 1 — master first-classing + master candidates (DONE)
+
+- **Master candidates**: first shot in a scene now fires 3 seeds, user picks the best frame in a candidate grid ( ShotCreatePanel ). Picking saves to vault + updateShot -> establishing frame auto-set (backend wide-type logic). Discard & retry supported. Cost: ~4.5min serial render per scene master (3x90s).
+- **Master visual hierarchy**: master card gets amber border + MASTER badge in ShotComposer filmstrip (master = shot whose frame_image_path == scene.establishing_frame_path).
+- **Master regen warning**: regenerating the master confirms with coverage count ("N coverage shots derive from this frame").
+- **Quality fixes (same session)**: punchin workflow VL encoder now sees FULL master (node 78) instead of crop — fixed pose hallucination (staring-at-camera); coverage shots at zoom<3 now get anti-close-up negatives ("close-up shot, tight framing, cropped environment") — fixed orbit blow-up to giant close-ups. Validated by controlled experiments (cfg4 vs cfg1: kept cfg1, cfg4 broke pose consistency).
+- RetakePanel is VIDEO retake — not storyboard scope, untouched.
+
+## Punch-in calibration + focus aiming (DONE, user-reported bugs)
+
+- **Zoom curve recalibrated**: widget's tan/FOV curve was too shallow (zoom 8 = only 46% crop = medium-wide). Replaced with cinematic table: z3.5~0.55, z5~0.36, z6~0.28, z8~0.19 of frame. Close-ups are now actual close-ups.
+- **Aspect inheritance**: ShotCreatePanel coverage shots now use the scene master's width/height (was defaulting 16:9 — master was 2.39:1, causing stretched crop geometry). CoveragePanel already inherited correctly.
+- **Focus aiming end-to-end**: center-crop missed off-center subjects entirely at tight zooms (validated failure: empty chairs close-up). Now: extra_params focus_x/focus_y (normalized 0-1) centers the crop, clamped to frame. Click-to-set focus pickers in ShotCreatePanel (on reference frame thumbnail) and CoveragePanel (on master thumbnail, in punch-in section).
+- Validated: focus(0.32,0.5) zoom-8-level crop = true close-up, subject centered in profile, sharp, zero compositing (qwen_punchin_00010).
+- Lesson recorded: estimating focus coords blind is unreliable — the picker exists because even 0.07 normalized offset breaks tight framing.
+
+## Session: lens-aware punch-in + upscale polish tool (continuation)
+
+### Lens-aware punch-in (routes_shots.py)
+User correctly diagnosed that crop+img2img alone is optically just a zoom
+from the same position — deep DoF, wide-lens character inherited. Fix:
+- Zoom ladder injects lens grammar into punch-in prompts: z3.5-5 50mm
+  natural perspective, z5-7 85mm portrait shallow-DoF bokeh, z7+ 100mm
+  telephoto very shallow DoF creamy bokeh compressed perspective.
+- Matching negative for z>=5: deep depth of field / everything in focus /
+  flat focus / wide-angle distortion prepended.
+- Denoise now ladders with zoom (was fixed 0.6): z<3.5 -> 0.6,
+  3.5-5 -> 0.65, 5-7 -> 0.72, 7+ -> 0.78. Rationale: tight crops need
+  more re-imagination freedom so the model synthesizes optical character
+  instead of locking to inherited deep-focus detail. UNVALIDATED beyond
+  baseline — watch consistency at 0.78 (validation render fired at z8).
+- Cinematic truth: crop = zoom lens at fixed position, NOT camera
+  translation. Perspective change per se is unreachable by punch-in;
+  shallow DoF / compression character is promptable detail-level info.
+
+### Upscale polish tool — BUILT + VALIDATED
+- 4x-UltraSharp.pth downloaded into ComfyUI upscale_models.
+- POST /api/shots/upscale {project_id, shot_id, model?}: uploads frame,
+  runs trivial workflow (LoadImage, UpscaleModelLoader,
+  ImageUpscaleWithModel, SaveImage), saves sibling frame_upscaled.png in
+  the shot vault folder, records shot.upscaled_frame_path. Original never
+  overwritten. Deterministic = zero consistency risk by design.
+- Validated: 1344x560 punch-in -> 5376x2240, visibly crisper hair/brow.
+  Cannot invent detail absent from source (soft source = soft upscale).
+- Frontend: api.ts upscaleShotFrame(); ShotDetail frame preview gets
+  hover Polish-4x button (top-right) + View-4K badge when
+  upscaled_frame_path exists. tsc clean.
+
+### Research verdicts this session
+- Qwen-Image 2.1 IS competitive at photorealism (won Cynxio blind bench
+  vs FLUX.2 Klein on portraits); user already runs it locally. The waxy
+  look was blow-up artifact + int8 quant + turbo steps, not the model.
+  Real fidelity lever: de-quantize (int8 to fp8/bf16) + more steps.
+- Upscalers: SUPIR best quality but non-commercial + heavy;
+  4x-UltraSharp best deterministic (CC BY-NC-SA, fine personally);
+  4x-Remacri alt for skin; Topaz commercial pro answer.
+- Higgsfield/Nano Banana comparison validated our architecture:
+  master-anchored coverage is industry best practice; pixel-inheritance
+  punch-ins are uniquely strong; orbits are re-render for everyone.
+
+### Open threads
+- Validate zoom-8 lens-aware render — check bokeh synthesis and
+  consistency at denoise 0.78.
+- Consider fp8/bf16 qwen weights + higher-step final-pass switch.
+- SUPIR tier-2 hero-frame polish optional (24GB just fits).
+- Batch 2 filmstrip redesign pending; master flow user validation pending.
+- User commits manually — never commit.
+
+## Depth-driven synthetic DoF build (in progress, validating)
+
+Root-caused user complaint: zoom-8 punch-in framing off + no shallow DoF.
+- Framing: focus point never reached backend in user's test (center-crop
+  math evident in logs). Plumbing exists in ShotCreatePanel/CoveragePanel
+  but picker was visually invisible — now amber pulsing warning hint.
+- No-DoF root cause: mechanical, not prompting. 255x109 crop upscaled is
+  uniformly low-detail; img2img re-render sharpens UNIFORMLY — no signal
+  for what should stay soft. Lens grammar insufficient; cfg-1 negatives
+  are nearly dead weight. Industry answer: depth-estimate + graded lens
+  blur post-process (smartphone portrait mode approach).
+
+Build:
+- Installed kijai/ComfyUI-DepthAnythingV2 (auto-downloads vitb_fp16
+  ~195MB to models/depthanything; NOTE: first run also grabbed vitl_fp32
+  1.3GB via snapshot_download — wasted disk, harmless).
+- WROTE custom node depth_of_field_pro.py (ComfyUI custom_nodes root):
+  DepthOfFieldPro — per-pixel graded gaussian blur driven by depth map,
+  focal plane auto-sampled at focus point (median of small patch),
+  multi-band linear-interp blur (partition-of-unity hat weights — first
+  version had double-count bug at integer boundaries, fixed before ship).
+  max_blur=0 bypasses.
+- qwen_punchin.json: added nodes 200 (depth loader), 201 (inference on
+  VAEDecode out), 202 (DepthOfFieldPro) -> SaveImage now reads 202.
+  Placeholders {focus_x} {focus_y} {dof_max_blur}.
+- routes_shots.py: punch-in crop dict now carries focus_out_x/focus_out_y
+  — focus transformed from master-normalized to CROP-RELATIVE coords
+  (output frame spans only the crop — critical correctness) — plus
+  dof_max_blur zoom ladder: z<3.5=0 (off), 3.5-5=6, 5-7=11, 7+=16.
+- comfy_image.py injector fills DepthOfFieldPro placeholders from
+  _pending_crop_rect.
+- PATCHED kijai nodes.py normalize: manual broadcasting (torchvision
+  in-place sub_ crashed: tensor a(4) vs b(3) dim1 — non-contiguous
+  permuted tensor issue). If error recurs, inspect actual input shape.
+- ComfyUI restarted twice (custom nodes need restart). User runs it via
+  python_embeded; relaunched with same flags in background.
+
+VALIDATION IN FLIGHT: zoom-8 render focus 0.32/0.4 on shot
+34a24dd4-faef-4541-8ce1-f87a8ef2b9a4 — check output for: (1) depth node
+survives, (2) bokeh visible in background with sharp subject, (3)
+framing centers on subject via focus, (4) invert_depth correctness —
+DepthAnything output may be disparity (near=bright); if blur lands on
+subject instead of background, flip invert_depth to true in workflow.
+
+Open: zoom-cap routing decision (punch-in z>6 to reference path) —
+reevaluate AFTER seeing if DoF pass rescues tight punch-ins.
+Batch-2 filmstrip still pending. User commits manually.
+

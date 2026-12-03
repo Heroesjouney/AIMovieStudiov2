@@ -11,6 +11,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 
 from core.schemas.scene import Scene, SceneCreateRequest, SceneAssetRef
+from core.logic.vault_io import backup_before_write
 
 router = APIRouter()
 VAULT_DIR = Path(__file__).parent.parent / "assets"
@@ -71,25 +72,27 @@ def _scenes_index(project_id: str) -> Path:
 def _load_scenes(project_id: str) -> List[dict]:
     idx = _scenes_index(project_id)
     if idx.exists():
-        with open(idx, "r") as f:
+        with open(idx, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
 
 def _save_scenes(project_id: str, scenes: List[dict]):
-    with open(_scenes_index(project_id), "w") as f:
+    backup_before_write(_scenes_index(project_id))
+    with open(_scenes_index(project_id), "w", encoding="utf-8") as f:
         json.dump(scenes, f, indent=2, default=str)
 
 
 def _save_shots_file(project_id: str, shots: List[dict]):
-    with open(_project_dir(project_id) / "shots.json", "w") as f:
+    backup_before_write(_project_dir(project_id) / "shots.json")
+    with open(_project_dir(project_id) / "shots.json", "w", encoding="utf-8") as f:
         json.dump(shots, f, indent=2, default=str)
 
 
 def _load_assets(project_id: str) -> List[dict]:
     idx = _project_dir(project_id) / "assets.json"
     if idx.exists():
-        with open(idx, "r") as f:
+        with open(idx, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
@@ -167,7 +170,7 @@ async def delete_all_scenes(project_id: str):
     deleted_shot_count = 0
     preserved_videos = 0
     if shots_path.exists():
-        with open(shots_path, "r") as f:
+        with open(shots_path, "r", encoding="utf-8") as f:
             all_shots = json.load(f)
         deleted_shot_count = len(all_shots)
 
@@ -208,7 +211,7 @@ async def delete_scene(project_id: str, scene_id: str):
     import shutil
     shots_path = _project_dir(project_id) / "shots.json"
     if shots_path.exists():
-        with open(shots_path, "r") as f:
+        with open(shots_path, "r", encoding="utf-8") as f:
             all_shots = json.load(f)
         scene_shots = [s for s in all_shots if s.get("scene_id") == scene_id]
         remaining_shots = [s for s in all_shots if s.get("scene_id") != scene_id]
@@ -329,7 +332,7 @@ async def sync_recipe_to_shots(project_id: str, scene_id: str):
     shots_path = _project_dir(project_id) / "shots.json"
     shots = []
     if shots_path.exists():
-        with open(shots_path, "r") as f:
+        with open(shots_path, "r", encoding="utf-8") as f:
             shots = json.load(f)
 
     updated_count = 0

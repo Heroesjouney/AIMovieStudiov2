@@ -70,8 +70,16 @@ def retention_enrichment_flat(name: str, role: str, retention: str) -> str:
 
 def character_name_matches(name: str, prompt: str) -> bool:
     name = name.strip()
-    return bool(name) and any(re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", prompt, re.IGNORECASE)
-                              for term in (name, name.split()[0]))
+    if not name:
+        return False
+    terms = [name]
+    words = name.split()
+    # First-word matching only for real short names — when the "name" is a prose
+    # description, the first word is usually "The"/"A", which matches every
+    # English prompt and false-triggers character focus mode.
+    if len(words) <= 4 and len(words[0]) > 3 and words[0].lower() not in ("the", "a", "an"):
+        terms.append(words[0])
+    return any(re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", prompt, re.IGNORECASE) for term in terms)
 
 
 def build_qwen_reference_prompt(
@@ -79,25 +87,76 @@ def build_qwen_reference_prompt(
     reference_paths: List[str], scene_frame: Optional[str] = None,
 ) -> str:
     instructions = []
+    char_names: List[str] = []
+    env_pictures: List[str] = []
     for index, path in enumerate(reference_paths, 1):
         picture = f"Picture {index}"
         if path == scene_frame:
-            instructions.append(f"{picture} provides the environment and composition reference.")
+            instructions.append(f"{picture} shows the environment — the same room, its furniture, lighting and layout; the new shot is a different view of this room, not a copy of this framing.")
+            env_pictures.append(picture)
         for asset in shot_assets:
             record = asset_map.get(asset.get("asset_id"), {})
             image = record.get("primary_image") or asset.get("image_path")
             if image != path:
                 continue
             name = record.get("name") or asset.get("asset_name") or "subject"
-            role = asset.get("role", asset.get("asset_type", "subject"))
+            # The library record's type is authoritative — shot entries have
+            # stored incorrect roles for non-character assets.
+            role = record.get("type") or asset.get("role") or asset.get("asset_type", "subject")
             retention = asset.get("retention", "fully_preserved")
-            instructions.append(f"{picture} defines the {role} {name}; {retention_note(name, retention, role)}")
+            if role == "location":
+                instructions.append(f"{picture} defines the environment, the location {name}; {retention_note(name, retention, role)}")
+                env_pictures.append(picture)
+            else:
+                instructions.append(f"{picture} defines the {role} {name}; {retention_note(name, retention, role)}")
+                if role == "character":
+                    char_names.append(name)
             description = record.get("description") or ""
             if description:
                 instructions.append(f"{name}: {description[:400]}")
             if role == "character" and retention == "fully_preserved" and path != scene_frame:
                 instructions.append(f"When depicting {name}, use their appearance from {picture}, not the appearance of a person in the environment reference.")
-    return "\n".join([*instructions, prompt]) if instructions else prompt
+    # Without an explicit composite instruction the model renders the subjects
+    # in isolation and ignores the environment reference entirely.
+    if char_names and env_pictures:
+        instructions.append(
+            f"The scene takes place inside the environment shown in {' and '.join(env_pictures)} — {', '.join(char_names)} photographed from within the same room. "
+            "The room surrounds the subject and fills the frame as it appears from the new camera position, naturally blurred by depth of field in tight framings."
+        )
+    if not instructions:
+        return prompt
+    # The header above already carries each character's full prose description, but
+    # the flat body repeats it verbatim in "featuring ..." / "focus on ..." enrichments.
+    # Strip those exact occurrences so the long prose appears once — repetition dilutes
+    # attention away from the environment tokens.
+    body = prompt
+    for asset in shot_assets:
+        record = asset_map.get(asset.get("asset_id"), {})
+        role = record.get("type") or asset.get("role") or asset.get("asset_type", "")
+        if role != "character":
+            continue
+        name = record.get("name") or asset.get("asset_name") or ""
+        desc = (record.get("description") or "").strip()
+        if not desc or len(desc) < 60 or "generated" not in name.lower():
+            continue
+        for pat in (f"featuring {desc}, ", f"featuring {desc}", f"focus on {desc}, ", f", focus on {desc}", f"focus on {desc}"):
+            body = body.replace(pat, "")
+    body = re.sub(r",\s*,", ",", body)
+    body = re.sub(r"\s{2,}", " ", body)
+    # The <mva> camera spec must be the first token of the prompt — the angles
+    # LoRA was trained with the trigger at position zero ("every prompt starts
+    # with it"). The Picture instructions header would otherwise bury it deep
+    # in the text, where it never activates and the run degrades to plain
+    # reference blending. Hoist it ahead of the header.
+    camera_tag = ""
+    mva_match = re.match(
+        r"^(<mva>\s+[^,]+,\s*(?:eye-level|elevated|high-angle|top-down) shot(?: close-up)?(?:\s+\([^)]*\))?)[\s,]*",
+        body,
+    )
+    if mva_match:
+        camera_tag = mva_match.group(1)
+        body = body[mva_match.end():].strip()
+    return "\n".join([*([camera_tag] if camera_tag else []), *instructions, body])
 
 
 def build_flat_prompt(

@@ -2,74 +2,105 @@
   "3": {
     "inputs": {
       "seed": "{seed}",
-      "steps": 4,
+      "steps": 8,
       "cfg": 1,
       "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": "{denoise}",
-      "model": ["75", 0],
-      "positive": ["123", 0],
-      "negative": ["122", 0],
-      "latent_image": ["137", 0]
+      "model": [
+        "67",
+        0
+      ],
+      "positive": [
+        "126",
+        0
+      ],
+      "negative": [
+        "126",
+        1
+      ],
+      "latent_image": [
+        "126",
+        2
+      ]
     },
     "class_type": "KSampler",
-    "_meta": {"title": "KSampler"}
+    "_meta": {
+      "title": "KSampler"
+    }
   },
   "8": {
     "inputs": {
-      "samples": ["3", 0],
-      "vae": ["39", 0]
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
     },
     "class_type": "VAEDecode",
-    "_meta": {"title": "VAE Decode"}
+    "_meta": {
+      "title": "VAE Decode"
+    }
   },
   "37": {
     "inputs": {
-      "unet_name": "qwen_image_edit_2511_bf16.safetensors",
+      "unet_name": "qwen_image_2.1_bf16.safetensors",
       "weight_dtype": "default"
     },
     "class_type": "UNETLoader",
-    "_meta": {"title": "Load Diffusion Model"}
+    "_meta": {
+      "title": "Load Diffusion Model (Qwen Image 2.1)"
+    }
   },
   "38": {
     "inputs": {
-      "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
       "type": "qwen_image",
       "device": "default"
     },
     "class_type": "CLIPLoader",
-    "_meta": {"title": "Load CLIP"}
+    "_meta": {
+      "title": "Load CLIP (Qwen3VL 8B)"
+    }
   },
   "39": {
     "inputs": {
-      "vae_name": "qwen_image_vae.safetensors"
+      "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
     },
     "class_type": "VAELoader",
-    "_meta": {"title": "Load VAE"}
+    "_meta": {
+      "title": "Load VAE"
+    }
   },
   "60": {
     "inputs": {
       "filename_prefix": "qwen_edit",
-      "images": ["8", 0]
+      "images": [
+        "8",
+        0
+      ]
     },
     "class_type": "SaveImage",
-    "_meta": {"title": "Save Image"}
+    "_meta": {
+      "title": "Save Image"
+    }
   },
-  "66": {
+  "67": {
     "inputs": {
-      "shift": 3.1,
-      "model": ["90", 0]
+      "model": [
+        "143",
+        0
+      ],
+      "device": "auto",
+      "dtype": "default"
     },
-    "class_type": "ModelSamplingAuraFlow",
-    "_meta": {"title": "ModelSamplingAuraFlow"}
-  },
-  "75": {
-    "inputs": {
-      "strength": 1,
-      "model": ["66", 0]
-    },
-    "class_type": "CFGNorm",
-    "_meta": {"title": "CFGNorm"}
+    "class_type": "QwenImage21Cache",
+    "_meta": {
+      "title": "Qwen Image 2.1 Model Cache"
+    }
   },
   "78": {
     "inputs": {
@@ -77,7 +108,9 @@
       "upload": "image"
     },
     "class_type": "LoadImage",
-    "_meta": {"title": "Load Image 1 (Location)"}
+    "_meta": {
+      "title": "Load Image 1 (Location)"
+    }
   },
   "79": {
     "inputs": {
@@ -85,7 +118,9 @@
       "upload": "image"
     },
     "class_type": "LoadImage",
-    "_meta": {"title": "Load Image 2 (Character 1)"}
+    "_meta": {
+      "title": "Load Image 2 (Character 1)"
+    }
   },
   "80": {
     "inputs": {
@@ -93,83 +128,83 @@
       "upload": "image"
     },
     "class_type": "LoadImage",
-    "_meta": {"title": "Load Image 3 (Character 2 / Prop)"}
+    "_meta": {
+      "title": "Load Image 3 (Character 2 / Prop)"
+    }
   },
   "89": {
     "inputs": {
-      "lora_name": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+      "lora_name": "qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors",
       "strength_model": 1,
-      "model": ["37", 0]
+      "model": [
+        "37",
+        0
+      ]
     },
     "class_type": "LoraLoaderModelOnly",
-    "_meta": {"title": "Lightning LoRA"}
-  },
-  "90": {
-    "inputs": {
-      "lora_name": "qwen-image-edit-2511-multiple-angles-lora.safetensors",
-      "strength_model": 0.6,
-      "model": ["89", 0]
-    },
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {"title": "Multi-Angles LoRA (establishing)"}
-  },
-  "122": {
-    "inputs": {
-      "reference_latents_method": "index_timestep_zero",
-      "conditioning": ["124", 0]
-    },
-    "class_type": "FluxKontextMultiReferenceLatentMethod",
-    "_meta": {"title": "Edit Model Reference Method (Negative)"}
-  },
-  "123": {
-    "inputs": {
-      "reference_latents_method": "index_timestep_zero",
-      "conditioning": ["126", 0]
-    },
-    "class_type": "FluxKontextMultiReferenceLatentMethod",
-    "_meta": {"title": "Edit Model Reference Method (Positive)"}
-  },
-  "124": {
-    "inputs": {
-      "prompt": "{negative_prompt}",
-      "clip": ["38", 0],
-      "vae": ["39", 0],
-      "image1": ["78", 0],
-      "image2": ["79", 0],
-      "image3": ["80", 0]
-    },
-    "class_type": "TextEncodeQwenImageEditPlus",
-    "_meta": {"title": "TextEncodeQwenImageEditPlus (Negative)"}
+    "_meta": {
+      "title": "Qwen 2.1 Turbo LoRA (8 steps, cfg 1)"
+    }
   },
   "126": {
     "inputs": {
       "prompt": "{prompt}",
-      "clip": ["38", 0],
-      "vae": ["39", 0],
-      "image1": ["78", 0],
-      "image2": ["79", 0],
-      "image3": ["80", 0]
+      "negative_prompt": "{negative_prompt}",
+      "resolution": 0,
+      "clip": [
+        "38",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ],
+      "images.image_1": [
+        "142",
+        0
+      ],
+      "images.image_2": [
+        "79",
+        0
+      ],
+      "images.image_3": [
+        "80",
+        0
+      ]
     },
-    "class_type": "TextEncodeQwenImageEditPlus",
-    "_meta": {"title": "TextEncodeQwenImageEditPlus (Positive)"}
-  },
-  "137": {
-    "inputs": {
-      "pixels": ["142", 0],
-      "vae": ["39", 0]
-    },
-    "class_type": "VAEEncode",
-    "_meta": {"title": "VAE Encode (from Image 1)"}
+    "class_type": "TextEncodeQwenImage21",
+    "_meta": {
+      "title": "TextEncodeQwenImage21 (Positive + Negative + Latent)"
+    }
   },
   "142": {
     "inputs": {
-      "image": ["78", 0],
+      "image": [
+        "78",
+        0
+      ],
       "upscale_method": "lanczos",
       "width": "{width}",
       "height": "{height}",
       "crop": "center"
     },
     "class_type": "ImageScale",
-    "_meta": {"title": "Output Canvas Size"}
+    "_meta": {
+      "title": "Output Canvas Size"
+    }
+  },
+  "143": {
+    "inputs": {
+      "lora_name": "qwen21_multiple_angles_v2.safetensors",
+      "strength_model": 1.0,
+      "model": [
+        "89",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Multiple-Angles LoRA v2 (<mva> camera control)"
+    }
   }
 }

@@ -29,7 +29,7 @@ export const CINEMATIC_PRESETS: CinematicPreset[] = [
     icon: "▬",
     horizontalAngle: 0,
     verticalAngle: 0,
-    zoom: 5,
+    zoom: 3,
     prompt: "medium shot, waist-up framing",
     description: "Waist-up, standard dialogue framing",
     category: "basic",

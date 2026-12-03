@@ -6,6 +6,7 @@ generation recipe for reproducibility.
 """
 
 import asyncio
+import os
 import json
 import uuid
 import random
@@ -30,11 +31,12 @@ from core.schemas.shot import (
 from core.schemas.camera import (
     CameraParams, CameraMovement, CameraAnglePreset,
     MultiAngleRequest, QWEN_MULTIANGLE_PROMPTS,
-    angles_to_sks_prompt,
+    angles_to_mva_prompt,
 )
 from core.drivers import get_image_driver, get_video_driver
 from core.drivers.base import VideoGenerationRequest, VideoGenerationMode, AspectRatio, GenerationStatus
 from core.logic.prompt_builder import build_prompt, parse_dialogue_tags, build_qwen_reference_prompt, character_name_matches
+from core.logic.vault_io import backup_before_write
 
 router = APIRouter()
 VAULT_DIR = Path(__file__).parent.parent / "assets"
@@ -53,13 +55,14 @@ def _shots_index(project_id: str) -> Path:
 def _load_shots(project_id: str) -> List[dict]:
     idx = _shots_index(project_id)
     if idx.exists():
-        with open(idx, "r") as f:
+        with open(idx, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
 
 def _save_shots(project_id: str, shots: List[dict]):
-    with open(_shots_index(project_id), "w") as f:
+    backup_before_write(_shots_index(project_id))
+    with open(_shots_index(project_id), "w", encoding="utf-8") as f:
         json.dump(shots, f, indent=2, default=str)
 
 
@@ -83,7 +86,7 @@ def _find_shot_global(shot_id: str) -> tuple[Optional[dict], Optional[str]]:
         if not shots_idx.exists():
             continue
         try:
-            with open(shots_idx, "r") as f:
+            with open(shots_idx, "r", encoding="utf-8") as f:
                 shots = json.load(f)
             for s in shots:
                 if s.get("id") == shot_id:
@@ -131,14 +134,14 @@ async def _download_image_to_vault(project_id: str, shot_id: str, image_url: str
 def _load_scenes(project_id: str) -> List[dict]:
     idx = _project_dir(project_id) / "scenes.json"
     if idx.exists():
-        with open(idx, "r") as f:
+        with open(idx, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
 
 def _save_scenes(project_id: str, scenes: List[dict]):
     idx = _project_dir(project_id) / "scenes.json"
-    with open(idx, "w") as f:
+    with open(idx, "w", encoding="utf-8") as f:
         json.dump(scenes, f, indent=2, default=str)
 
 
@@ -229,7 +232,7 @@ def _build_scene_context_prefix(shot: dict, scene_obj: dict, prompt: str) -> str
 def _load_assets(project_id: str) -> List[dict]:
     idx = _project_dir(project_id) / "assets.json"
     if idx.exists():
-        with open(idx, "r") as f:
+        with open(idx, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
@@ -326,10 +329,23 @@ def _shot_reference_paths(
     reference_limit: Optional[int] = None,
 ) -> List[str]:
     required = [establishing_frame] if establishing_frame else []
+    def _asset_role(asset: dict) -> str:
+        record = asset_map.get(asset.get("asset_id"), {})
+        return record.get("type") or asset.get("role") or asset.get("asset_type", "subject")
+    has_character = any(_asset_role(a) == "character" for a in shot_assets)
+    # The establishing frame already depicts the location with the characters
+    # inside it, so the location reference adds little beyond tripling the KV
+    # cache cost (3-ref runs take 5-10x longer than 2-ref runs). Drop it when
+    # a character reference is present to carry identity detail; keep it for
+    # location-only shots where it is the sole environment source.
+    drop_location = bool(establishing_frame) and has_character
     for asset in sorted(shot_assets, key=lambda a: a.get("role", a.get("asset_type")) != "location"):
         image = asset_map.get(asset.get("asset_id"), {}).get("primary_image") or asset.get("image_path")
         if not image:
             raise HTTPException(status_code=400, detail=f"Recipe asset '{asset.get('asset_name') or asset.get('asset_id')}' has no reference image. Assign an image or remove it from the shot.")
+        if drop_location and _asset_role(asset) == "location":
+            print(f"[routes_shots] dropping redundant location ref '{asset.get('asset_name') or asset.get('asset_id')}' (establishing frame anchors the environment)")
+            continue
         if image not in required:
             required.append(image)
     for image in explicit_paths or []:
@@ -350,9 +366,257 @@ def _shot_reference_paths(
     return required
 
 
+# Auto-focus cache: master frame path -> (fx, fy) normalized subject position.
+# One VL query per master (~30-60s first time, cached forever after) replaces
+# the mandatory manual focus click — punch-ins aim at the person by default.
+_focus_cache: dict = {}
+
+async def _vl_detect_subject_position(frame_path: str, driver) -> tuple:
+    """Ask QwenVL where the main person is in the master frame. Returns (fx, fy)
+    normalized 0-1, or None on any failure (caller falls back to center)."""
+    if frame_path in _focus_cache:
+        return _focus_cache[frame_path]
+    result = None
+    try:
+        import re as _re
+        resp = await driver.analyze_character(frame_path)
+        if resp.status == GenerationStatus.FAILED:
+            return None
+        # override the VL custom_prompt with a coordinate-extraction query:
+        # reuse the submitted workflow but swap the prompt text before it's sent.
+        # NOTE: analyze_character submits immediately, so instead we patch after
+        # the fact is impossible — see direct implementation below.
+    except Exception:
+        return None
+    return result
+
+
+async def _vl_run_query(image_path: str, custom_prompt: str, driver, max_tokens: int = 60) -> Optional[str]:
+    """Generic VL query: upload image, run qwen_vl_caption with a custom prompt,
+    poll for the text reply. Returns raw reply text or None."""
+    try:
+        workflow = driver._load_workflow("qwen_vl_caption")
+        if not workflow:
+            return None
+        local = driver._resolve_local_path(image_path)
+        if not local:
+            return None
+        async with driver._get_session() as session:
+            comfy_name = await driver._upload_to_comfy(session, local)
+            wf = json.loads(json.dumps(workflow))
+            fpfx = f"qwen_vlq_{uuid.uuid4().hex[:8]}"
+            for node_id, node in wf.items():
+                ct = node.get("class_type")
+                if ct == "LoadImage" and "{input_image}" in str(node["inputs"].get("image", "")):
+                    wf[node_id]["inputs"]["image"] = comfy_name
+                elif ct == "AILab_QwenVL":
+                    wf[node_id]["inputs"]["custom_prompt"] = custom_prompt
+                    wf[node_id]["inputs"]["max_tokens"] = max_tokens
+                elif ct == "SaveStringKJ":
+                    wf[node_id]["inputs"]["filename_prefix"] = fpfx
+            async with session.post(f"{driver.comfy_url}/prompt", json={"prompt": wf}) as resp:
+                if resp.status != 200:
+                    return None
+            for _ in range(90):
+                await asyncio.sleep(2)
+                try:
+                    txt = driver._read_save_string_output(fpfx) if hasattr(driver, "_read_save_string_output") else None
+                except Exception:
+                    txt = None
+                if txt is None:
+                    for cand in [
+                        Path("D:/AI_Master/ComfyUI-Easy-Install/ComfyUI-Easy-Install/ComfyUI/output"),
+                    ]:
+                        matches = sorted(cand.glob(f"{fpfx}*.txt"), key=lambda x: x.stat().st_mtime if x.exists() else 0)
+                        if matches:
+                            try:
+                                txt = matches[-1].read_text(encoding="utf-8", errors="replace")
+                            except Exception:
+                                pass
+                            break
+                if txt:
+                    return txt
+            return None
+    except Exception as e:
+        print(f"[routes_shots] VL query failed: {e}")
+    return None
+
+
+async def _vl_detect_subject_position_direct(frame_path: str, driver) -> tuple:
+    """Direct VL coordinate query: bbox of the main person, normalized."""
+    if frame_path in _focus_cache:
+        return _focus_cache[frame_path]
+    try:
+        import re as _re
+        local = driver._resolve_local_path(frame_path)
+        if not local:
+            return None
+        coord_prompt = (
+            "Detect the main person in this image. Output ONLY their bounding box as "
+            "JSON in this exact format: {\"bbox_2d\": [x1, y1, x2, y2]} where x1,y1 is "
+            "the top-left corner and x2,y2 the bottom-right corner, all normalized "
+            "between 0 and 1 relative to image width and height. No other text."
+        )
+        txt = await _vl_run_query(frame_path, coord_prompt, driver, max_tokens=60)
+        if txt:
+            _arr = _re.search(r"\[([\d.,\s]+)\]", txt)
+            nums = [float(n) for n in _re.findall(r"\d*\.\d+|\d+", _arr.group(1) if _arr else txt)][:4]
+            if len(nums) == 4:
+                x1, y1, x2, y2 = nums
+                if max(nums) > 1.5:
+                    # Qwen2.5-VL outputs absolute pixel coords of the input image
+                    try:
+                        from PIL import Image as _Img
+                        with _Img.open(local) as _im:
+                            iw, ih = _im.size
+                    except Exception:
+                        iw, ih = 1344.0, 576.0
+                    x1, y1, x2, y2 = x1/iw, y1/ih, x2/iw, y2/ih
+                fx, fy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+                if 0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0 and x2 > x1 and y2 > y1:
+                    fy = y1 + (y2 - y1) * 0.35
+                    _focus_cache[frame_path] = (fx, fy)
+                    print(f"[routes_shots] auto-focus: subject bbox focus ({fx:.2f},{fy:.2f}) from VL: {txt[:60]}")
+                    return (fx, fy)
+            print(f"[routes_shots] auto-focus: VL reply unparseable: {txt[:80]}")
+            return None
+    except Exception as e:
+        print(f"[routes_shots] auto-focus failed: {e}")
+    return None
+
+
+async def _vl_detect_all_people(frame_path: str, driver) -> Optional[tuple]:
+    """Detect ALL people in the frame, return the cluster center (normalized).
+    Multi-subject composition targets the group arrangement, not an individual —
+    the precision crop centers the ensemble where the director placed it."""
+    try:
+        import re as _re
+        prompt = (
+            "Detect every person in this image. Output ONLY their bounding boxes as a JSON "
+            "array in this exact format: [[x1, y1, x2, y2], [x1, y1, x2, y2]] — one entry per "
+            "person, all values normalized between 0 and 1. No other text."
+        )
+        txt = await _vl_run_query(frame_path, prompt, driver, max_tokens=200)
+        if not txt:
+            return None
+        quads = _re.findall(r"\[\s*([\d.,\s]+?)\s*\]", txt)
+        centers = []
+        for q in quads:
+            nums = [float(n) for n in _re.findall(r"\d*\.\d+|\d+", q)][:4]
+            if len(nums) == 4:
+                x1, y1, x2, y2 = nums
+                if max(nums) > 1.5:
+                    try:
+                        from PIL import Image as _Img
+                        local = driver._resolve_local_path(frame_path)
+                        with _Img.open(local) as _im:
+                            iw, ih = _im.size
+                    except Exception:
+                        iw, ih = 1344.0, 576.0
+                    x1, y1, x2, y2 = x1 / iw, y1 / ih, x2 / iw, y2 / ih
+                if x2 > x1 and y2 > y1:
+                    centers.append(((x1 + x2) / 2.0, y1 + (y2 - y1) * 0.35))
+        if not centers:
+            print(f"[routes_shots] multi-detect: no people parsed from VL reply: {txt[:80]}")
+            return None
+        cx = sum(c[0] for c in centers) / len(centers)
+        cy = sum(c[1] for c in centers) / len(centers)
+        print(f"[routes_shots] multi-detect: {len(centers)} people, cluster center ({cx:.2f},{cy:.2f})")
+        return (cx, cy)
+    except Exception as e:
+        print(f"[routes_shots] multi-detect failed: {e}")
+    return None
+
+
+async def _vl_identity_check(frame_path: str, sheet_paths: List[str], driver) -> Optional[dict]:
+    """Identity verification: composite the coverage frame beside the character
+    sheet(s) into one image and ask the VL model whether the main person matches.
+    Converts silent identity drift into a visible verdict on the shot. Returns
+    {"verdict": "same"|"different"|"uncertain", "detail": str} or None on failure."""
+    if not sheet_paths:
+        return None
+    try:
+        from PIL import Image
+        vault_dir = Path(__file__).parent.parent / "assets"
+
+        def _local(path):
+            if path.startswith("/assets/"):
+                lp = vault_dir / path[len("/assets/"):]
+            else:
+                lp = Path(path)
+            return lp if lp.exists() else None
+
+        frame_local = _local(frame_path)
+        if not frame_local:
+            return None
+        # Normalize heights and concatenate horizontally: [frame | sheet A | sheet B]
+        imgs = []
+        target_h = 512
+        for lp in [frame_local] + [_local(sp) for sp in sheet_paths[:2]]:
+            if lp is None:
+                continue
+            try:
+                with Image.open(lp) as im:
+                    im = im.convert("RGB")
+                    w, h = im.size
+                    nw = max(1, int(w * target_h / h))
+                    imgs.append(im.resize((nw, target_h), Image.LANCZOS))
+            except Exception:
+                continue
+        if len(imgs) < 2:
+            return None
+        total_w = sum(i.width for i in imgs) + 8 * (len(imgs) - 1)
+        comp = Image.new("RGB", (total_w, target_h), (0, 0, 0))
+        x = 0
+        for i, im in enumerate(imgs):
+            comp.paste(im, (x, 0))
+            x += im.width + 8
+        comp_local = vault_dir / "generated" / f"identity_check_{uuid.uuid4().hex[:8]}.png"
+        comp_local.parent.mkdir(parents=True, exist_ok=True)
+        comp.save(comp_local, "PNG")
+        comp_url = "/assets/" + comp_local.relative_to(vault_dir).as_posix()
+
+        n_sheets = len(imgs) - 1
+        prompt = (
+            f"This is a side-by-side comparison. The leftmost image is a film frame. "
+            f"The other {'image is a character reference sheet' if n_sheets == 1 else 'images are character reference sheets'}. "
+            "Compare the main person in the film frame with the person in the reference sheet(s): "
+            "facial structure, hair, age, build. Is the person in the frame the SAME individual as a reference character? "
+            "Answer with exactly one word: SAME, DIFFERENT, or UNCERTAIN."
+        )
+        txt = await _vl_run_query(comp_url, prompt, driver, max_tokens=20)
+        try:
+            comp_local.unlink(missing_ok=True)
+        except Exception:
+            pass
+        if not txt:
+            return None
+        low = txt.strip().lower()
+        verdict = "same" if "same" in low and "different" not in low else "different" if "different" in low else "uncertain"
+        print(f"[identity] coverage identity check: {verdict} — VL: {txt[:60]}")
+        return {"verdict": verdict, "detail": txt.strip()[:120]}
+    except Exception as e:
+        print(f"[identity] check failed: {e}")
+        return None
+
+
+def _auto_select_qwen_workflow(model_id: str, horizontal_angle, composition_preset) -> str:
+    """Pick the qwen workflow mechanically: the angle LoRA is required iff the
+    shot carries camera angles and is not POV. Both qwen ids are the same base
+    model — this is not a user decision."""
+    if model_id not in ("auto", "qwen_image_edit", "qwen_multiangle"):
+        return model_id
+    needs_angle_lora = horizontal_angle is not None and (composition_preset or "") != "pov"
+    selected = "qwen_multiangle" if needs_angle_lora else "qwen_image_edit"
+    if selected != model_id or model_id == "auto":
+        print(f"[routes_shots] workflow auto-selected: {selected} (angle_lora={needs_angle_lora})")
+    return selected
+
+
 @router.post("/frame")
 async def generate_shot_frame(req: ShotFrameGenerateRequest):
     """Generate a storyboard frame for a shot using the selected image driver."""
+    req.model_id = _auto_select_qwen_workflow(req.model_id, req.horizontal_angle, req.composition_preset)
     driver = get_image_driver(req.model_id)
     if not driver:
         raise HTTPException(status_code=400, detail=f"Unknown model: {req.model_id}")
@@ -398,13 +662,13 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
                         desc_words = loc_desc.replace(".", "").split(",")
                         cleaned = [w.strip() for w in desc_words if w.strip().lower() not in style_keywords]
                         loc_desc = ", ".join(cleaned) if cleaned else loc_desc
-                    # Prefer description if name looks auto-generated
-                    if loc_desc and ("generated" in loc_name.lower() or not loc_name):
+                    # The description is the curated visual language — always prefer it.
+                    # Names like "lps-desks-concinnity-9" are auto-imported filenames that
+                    # carry zero visual meaning even though they lack the substring "generated".
+                    if loc_desc:
                         parts.append(f"at {loc_desc}")
-                    elif loc_name and "generated" not in loc_name.lower():
+                    elif loc_name:
                         parts.append(f"at {loc_name}")
-                    elif loc_desc:
-                        parts.append(f"at {loc_desc}")
                     break
             # Always include time of day — even "day" provides useful context
             tod = scene_obj.get("time_of_day", "")
@@ -452,6 +716,11 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
             if parts:
                 scene_context = ", ".join(parts)
             establishing_frame = scene_obj.get("establishing_frame_path")
+            if establishing_frame and shot.get("frame_image_path") == establishing_frame:
+                # Regenerating the master shot itself: treat as an establishing shot
+                # (location + character refs), never conditioned on its own prior output.
+                establishing_frame = None
+                print(f"[routes_shots] shot is the scene master — regenerating as establishing shot")
             if establishing_frame:
                 print(f"[routes_shots] scene has establishing frame: {establishing_frame}")
 
@@ -523,6 +792,35 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
     # For subsequent shots: continuity prefix + context first, user's composition
     # instruction last (strongest position for the model).
     is_establishing = not establishing_frame
+    # Master DNA persistence: the style/aspect chosen at master creation are the
+    # scene's visual truth — write them into scene defaults so every coverage shot
+    # inherits them by recipe rather than by re-asking.
+    if is_establishing and scene_obj is not None:
+        _dna_changed = False
+        _style = (req.extra_params or {}).get("art_style")
+        if _style and (scene_obj.get("defaults") or {}).get("art_style") != _style:
+            scene_obj.setdefault("defaults", {})["art_style"] = _style
+            _dna_changed = True
+        _aspect_val = f"{req.width}x{req.height}" if req.width and req.height else None
+        if _aspect_val and (scene_obj.get("defaults") or {}).get("aspect") != _aspect_val:
+            scene_obj.setdefault("defaults", {})["aspect"] = _aspect_val
+            _dna_changed = True
+        if _dna_changed:
+            scenes = _load_scenes(shot_project_id)
+            for sc in scenes:
+                if sc["id"] == scene_obj["id"]:
+                    sc["defaults"] = scene_obj["defaults"]
+                    break
+            _save_scenes(shot_project_id, scenes)
+            print(f"[routes_shots] scene DNA saved: {scene_obj['defaults']}")
+    # Derive-from-any-shot: coverage may anchor to any existing frame, not just the
+    # master. Essential for angle coverage — the master physically cannot supply
+    # pixels for an angle it doesn't contain. Quality ceiling note: each derivation
+    # level compounds reinterpretation drift, master remains the best source when
+    # it contains the angle.
+    anchor_frame = (req.extra_params.get("anchor_frame") if req.extra_params else None) or establishing_frame
+    if anchor_frame != establishing_frame:
+        print(f"[routes_shots] deriving from non-master anchor: {anchor_frame}")
 
     # Detect action verbs in the user's prompt and amplify them.
     # The VL encoder sees static character portraits, which biases the model
@@ -542,13 +840,153 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
     if has_action:
         action_prefix = "dynamic action, characters in motion"
 
+    # ---- Punch-in routing ---------------------------------------------------
+    _comp_lang = ""
+
+    def _zone_language(xf, yf):
+        """Translate output-frame subject position (0-1) into composition language.
+        Granular rather than third-bucketed — the language only needs to steer the
+        render roughly toward the intent; the post-render precision crop corrects
+        the rest. Center/middle is the model's default — only off-center placement
+        needs saying."""
+        def _axis(v, lo_far, lo, lo_near, hi_near, hi, hi_far):
+            if v < 0.25: return lo_far
+            if v < 0.42: return lo
+            if v < 0.47: return lo_near
+            if v <= 0.53: return ""
+            if v <= 0.58: return hi_near
+            if v <= 0.75: return hi
+            return hi_far
+        parts = []
+        xw = _axis(xf, "on the far left of the frame", "on the left third of the frame", "slightly left of center",
+                   "slightly right of center", "on the right third of the frame", "on the far right of the frame")
+        yw = _axis(yf, "in the top of the frame", "in the upper third of the frame", "slightly above center",
+                   "slightly below center", "in the lower third of the frame", "in the bottom of the frame")
+        for w in (xw, yw):
+            if w:
+                parts.append(w)
+        if parts:
+            return "subject positioned " + ", ".join(parts)
+        return ""
+    # --- Composition intent ---------------------------------------------------
+    # Extraction is retired: coverage is always re-rendered, never cropped from
+    # the master. The frame drag/snap therefore means "the subject belongs THERE
+    # in my output frame" and compiles to two channels:
+    #   1. steering language in the prompt — approximate, diffusion obeys
+    #      composition directionally
+    #   2. a pending post-render precision crop: the shot renders one zoom step
+    #      wider than requested, the subject is VL-detected in the full-
+    #      resolution render, and the frame is cropped so the subject lands
+    #      exactly where directed. Language steers roughly, the crop nails it —
+    #      real pixels at full resolution, zero invention.
+    pending_composition = None
+    effective_lang_zoom = req.zoom if req.zoom is not None else 3.0
+    _comp_lang = ""
+    if anchor_frame and not is_establishing and req.horizontal_angle is not None and (req.composition_preset or "") != "pov":
+        target_zoom = req.zoom if req.zoom is not None else 3.0
+        # Calibrated cinematic scale table — same cinematographic targets the
+        # extraction path used, now repurposed: the RATIO between adjacent zoom
+        # steps is how much the post-render crop re-tightens the wider render.
+        _CROP_SCALE_TABLE = [
+            (1.0, 1.0), (2.0, 0.75), (3.0, 0.62), (4.0, 0.47),
+            (5.0, 0.36), (6.0, 0.28), (7.0, 0.23), (8.0, 0.19),
+            (9.0, 0.16), (10.0, 0.13),
+        ]
+        def _crop_scale(z):
+            z = min(max(z, 1.0), 10.0)
+            for i in range(len(_CROP_SCALE_TABLE) - 1):
+                z0, s0 = _CROP_SCALE_TABLE[i]
+                z1, s1 = _CROP_SCALE_TABLE[i + 1]
+                if z0 <= z <= z1:
+                    t = (z - z0) / (z1 - z0)
+                    return s0 + (s1 - s0) * t
+            return _CROP_SCALE_TABLE[-1][1]
+
+        frame_cx = (req.extra_params or {}).get("frame_cx")
+        frame_cy = (req.extra_params or {}).get("frame_cy")
+        _comp = ((req.extra_params or {}).get("composition") or "center").lower()
+        _compv = ((req.extra_params or {}).get("composition_v") or "middle").lower()
+
+        # Where the subject(s) sit in the output frame (0-1). Default center.
+        # Computed at any zoom — placement intent is meaningful on wide shots
+        # too; only the render-wide widening is zoom-gated below.
+        # Multi-subject: the composer sends a subjects array — one entry per
+        # placed character, names included. Positions compile individually into
+        # language; the precision crop targets the group midpoint.
+        placed_subjects = []
+        for _ps in (req.extra_params or {}).get("subjects") or []:
+            try:
+                placed_subjects.append({
+                    "name": str(_ps.get("name") or "").strip(),
+                    "x": min(max(float(_ps.get("x")), 0.0), 1.0),
+                    "y": min(max(float(_ps.get("y")), 0.0), 1.0),
+                })
+            except (TypeError, ValueError):
+                continue
+        subj_x, subj_y = 0.5, 0.5
+        if placed_subjects:
+            subj_x = sum(p["x"] for p in placed_subjects) / len(placed_subjects)
+            subj_y = sum(p["y"] for p in placed_subjects) / len(placed_subjects)
+        elif frame_cx is not None:
+            # Direct output-space placement: the composer UI's subject dot IS the
+            # output-frame position — no transform, no inference. What you place
+            # is what the precision crop targets.
+            subj_x = min(max(float(frame_cx), 0.0), 1.0)
+            subj_y = min(max(float(frame_cy if frame_cy is not None else 0.5), 0.0), 1.0)
+        else:
+            subj_x = 0.333 if "left" in _comp else 0.667 if "right" in _comp else 0.5
+            subj_y = 0.333 if "upper" in _compv else 0.667 if "lower" in _compv else 0.5
+        has_explicit_placement = bool(placed_subjects) or frame_cx is not None
+
+        # Render-wide-then-crop: one zoom step wider in the framing language,
+        # re-tightened by the precision crop on the full-resolution render.
+        # Zoom-gated: below ~2.5 the frame is already wide — a crop would
+        # sacrifice environment the wide shot exists to show, and framing
+        # scale correction matters less. Language steers alone down there.
+        wide_zoom = max(target_zoom - 1.0, 1.0)
+        crop_ratio = _crop_scale(target_zoom) / max(_crop_scale(wide_zoom), 1e-3)
+        # Zoom gate: default coverage crops at z>=2.5. Explicit placement lowers
+        # the gate to z>=2 — a director who drags dots on a wide shot is stating
+        # deliberate composition intent, and honoring it outweighs the small
+        # environment cost of the crop.
+        _zoom_gate = 2.0 if has_explicit_placement else 2.5
+        if target_zoom >= _zoom_gate and crop_ratio < 0.92:
+            effective_lang_zoom = wide_zoom
+            pending_composition = {
+                "subject_x": round(subj_x, 4),
+                "subject_y": round(subj_y, 4),
+                "crop_scale": round(crop_ratio, 4),
+                "multi_subject": len(placed_subjects) > 1,
+            }
+            print(f"[routes_shots] composition: render-wide z{effective_lang_zoom:.1f} then precision-crop {crop_ratio:.2f} — subject target ({subj_x:.2f}, {subj_y:.2f})")
+
+        # Composition language: per-character named positions when the ensemble
+        # is placed, single-subject zone language otherwise.
+        if len(placed_subjects) > 1:
+            _named = []
+            for _p in placed_subjects:
+                _zl = _zone_language(_p["x"], _p["y"])
+                if _zl:
+                    # replace generic "subject" with the character name so the
+                    # model can bind position to identity through the Picture refs
+                    _zl = _zl.replace("subject positioned", f"{_p['name'] or 'subject'} positioned", 1)
+                    _named.append(_zl)
+            _comp_lang = ", ".join(_named)
+            if _comp_lang:
+                print(f"[routes_shots] multi-subject composition compiled: {_comp_lang}")
+        elif placed_subjects:
+            _comp_lang = _zone_language(placed_subjects[0]["x"], placed_subjects[0]["y"])
+        else:
+            _comp_lang = _zone_language(subj_x, subj_y)
+
     if is_establishing:
-        # Establishing shot: now uses <sks> camera angle prompt when angles are
+
+        # Establishing shot: now uses <mva> camera angle prompt when angles are
         # provided (front/eye/wide by default from frontend), plus scene context.
-        # The Multi-Angles LoRA (strength 0.6) guides framing while the VL encoder
+        # The Multiple-Angles LoRA guides framing while the VL encoder
         # sees all 3 reference images (location + characters).
         if req.horizontal_angle is not None:
-            sks_tag = angles_to_sks_prompt(
+            sks_tag = angles_to_mva_prompt(
                 req.horizontal_angle, req.vertical_angle or 0, req.zoom if req.zoom is not None else 1.0
             )
         else:
@@ -568,21 +1006,45 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
     else:
         # Subsequent shot: use camera angle controls if provided, otherwise
         # send the user's prompt directly. The multi-angles LoRA expects
-        # prompts in the format "<sks> {h_direction} {v_direction} {distance}".
+        # prompts in the format "<mva> {azimuth}, {elevation}[ close-up]".
         preset = req.composition_preset or ""
         is_pov = preset == "pov"
         is_ots = preset in ("ots_left", "ots_right", "dirty_ots_left", "dirty_ots_right")
 
         if req.horizontal_angle is not None and not is_pov:
-            # For OTS: reverse the horizontal angle 180° so the <sks> tag
+            # For OTS: reverse the horizontal angle 180° so the <mva> tag
             # describes the subject facing the camera, not the character
             # whose shoulder we're behind.
             sks_h = req.horizontal_angle
             if is_ots:
                 sks_h = (sks_h + 180) % 360
-            sks_tag = angles_to_sks_prompt(
-                sks_h, req.vertical_angle or 0, req.zoom if req.zoom is not None else 5.0
+            sks_tag = angles_to_mva_prompt(
+                sks_h, req.vertical_angle or 0, effective_lang_zoom
             )
+            # Composition compile: frame placement arrives as _comp_lang from
+            # the intent math above. Language steers the render roughly; the
+            # pending post-render crop (pending_composition) nails it exactly.
+            if _comp_lang:
+                sks_tag = sks_tag.rstrip() + ", " + _comp_lang
+                print(f"[routes_shots] composition compiled to language: {_comp_lang}")
+            # Orbit reinforcement: the VL reference anchors composition semantically
+            # and the model happily reproduces the master instead of rotating.
+            # Explicit change-of-viewpoint language backs the LoRA's rotation signal.
+            if anchor_frame and req.horizontal_angle is not None:
+                _ah = 0.0
+                for ms in _load_shots(shot_project_id):
+                    if ms.get("frame_image_path") == anchor_frame:
+                        _ah = ((ms.get("generation_recipe") or {}).get("params") or {}).get("horizontal_angle") or 0.0
+                        break
+                _dh = abs(((req.horizontal_angle - _ah + 180) % 360) - 180)
+                if _dh >= 30:
+                    _dir = "right" if 0 < ((req.horizontal_angle - _ah) % 360) < 180 else "left"
+                    sks_tag = sks_tag.rstrip() + (
+                        f", camera orbited {_dh:.0f} degrees to the {_dir} around the subject,"
+                        f" completely different viewpoint from the reference, subject rotated in frame,"
+                        f" exact same pose and body position as the reference image, frozen moment in time,"
+                        f" only the camera has moved, subject has not moved"
+                    )
             effective_prompt = build_prompt(
                 model_id=req.model_id,
                 scene_context=scene_context,
@@ -598,7 +1060,7 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
             print(f"[routes_shots] camera angles: h={req.horizontal_angle}, v={req.vertical_angle}, zoom={req.zoom}, preset={preset}")
         elif is_pov:
             # POV: the Multi-Angles LoRA cannot handle first-person perspective.
-            # Skip the <sks> tag entirely and use only descriptive text.
+            # Skip the <mva> tag entirely and use only descriptive text.
             effective_prompt = build_prompt(
                 model_id=req.model_id,
                 scene_context=scene_context,
@@ -650,13 +1112,38 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
     #   provides scene/character identity; the previous shot frame provides
     #   action continuity (e.g. character pose from the prior angle).
     ref_paths = []
-    if establishing_frame:
-        ref_paths.append(establishing_frame)
-        if prev_frame_image and prev_frame_image != establishing_frame:
-            ref_paths.append(prev_frame_image)
-            print(f"[routes_shots] ref_paths (subsequent): establishing + prev shot frame")
+    if anchor_frame:
+        ref_paths.append(anchor_frame)
+        # Identity consistency: the master shows characters small — face and
+        # wardrobe detail live in the character sheets. EVERY scene character's
+        # sheet rides as a reference, not just the first: with only the master
+        # as anchor, a second character's identity drifts freely. Identity
+        # outranks pose chaining when the 3 slots are scarce — a wrong pose is
+        # a note, a wrong face is a reshoot.
+        # The encoder accepts up to 16 reference images; the workflow wires 6.
+        # Restraint still applies — every reference dilutes attention — but
+        # multi-character identity is exactly what the slots are for: master +
+        # up to 3 character sheets + pose chaining when action demands it.
+        MAX_REFS = 6
+        for ci in character_images[:3]:
+            if ci not in ref_paths and len(ref_paths) < MAX_REFS:
+                ref_paths.append(ci)
+        if len(character_images) > 1:
+            print(f"[routes_shots] multi-character scene: {min(len(character_images), 3)} character sheets added as identity references")
+        elif character_images:
+            print(f"[routes_shots] character sheet added as identity reference")
+        # Chain the previous shot's frame only when the action progresses — pose
+        # continuity across a sequence — and only while slots remain. Pure
+        # coverage anchors to the master alone: chaining a reinterpreted frame
+        # compounds drift away from the master.
+        if prev_frame_image and prev_frame_image != establishing_frame and has_action:
+            if len(ref_paths) < MAX_REFS:
+                ref_paths.append(prev_frame_image)
+                print(f"[routes_shots] ref_paths: prev shot frame chained (action continuity)")
+            else:
+                print(f"[routes_shots] ref_paths: pose chaining dropped — identity references win the slots")
         else:
-            print(f"[routes_shots] ref_paths (subsequent): establishing frame only")
+            print(f"[routes_shots] ref_paths (subsequent): establishing frame + character sheets (coverage anchors to master)")
     else:
         if location_image:
             ref_paths.append(location_image)
@@ -676,7 +1163,33 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         shot_assets, asset_map, ref_paths, establishing_frame, req.reference_image_paths, req.model_id,
         reference_limit=driver.get_info().max_reference_images,
     )
-    if req.model_id == "qwen_image_edit" and not (req.prompt_override and req.prompt_override.strip()):
+    # Lens character applies to ALL coverage, extraction or re-render: optical
+    # language (compression, bokeh, DoF) is how a close-up stops looking like a
+    # magnified wide. Zoom ladder mirrors cinematography unless overridden.
+    _LENS_TABLE = {
+        35:  ("shot on a 35mm wide-angle lens, deep depth of field, expansive perspective, environmental context", 3.0),
+        50:  ("shot on a 50mm lens, natural perspective, moderate depth of field", 6.0),
+        85:  ("shot on an 85mm portrait lens, shallow depth of field, soft bokeh background, sharp focus on the subject", 11.0),
+        100: ("shot on a 100mm telephoto portrait lens, very shallow depth of field, creamy bokeh background, compressed perspective, razor-sharp focus on the subject", 16.0),
+    }
+    lens_text = ""
+    _lens_mm = (req.extra_params or {}).get("lens_mm")
+    if _lens_mm:
+        _mm = min((35, 50, 85, 100), key=lambda m: abs(m - int(_lens_mm)))
+        lens_text = _LENS_TABLE[_mm][0]
+    else:
+        _z = req.zoom if req.zoom is not None else 3.0
+        if not is_establishing:
+            if _z >= 7.0:
+                lens_text = _LENS_TABLE[100][0]
+            elif _z >= 5.0:
+                lens_text = _LENS_TABLE[85][0]
+            elif _z >= 3.5:
+                lens_text = _LENS_TABLE[50][0]
+    if lens_text and lens_text not in effective_prompt and not is_establishing:
+        effective_prompt = effective_prompt.rstrip() + ", " + lens_text
+        print(f"[routes_shots] lens character compiled into re-render prompt: '{lens_text[:45]}'")
+    if req.model_id in ("qwen_image_edit", "qwen_multiangle") and not (req.prompt_override and req.prompt_override.strip()):
         effective_prompt = build_qwen_reference_prompt(effective_prompt, shot_assets, asset_map, ref_paths, establishing_frame)
     if len(effective_prompt) > 4000:
         raise HTTPException(status_code=400, detail="The combined shot prompt and recipe instructions exceed 4000 characters. Shorten the prompt or asset descriptions.")
@@ -692,6 +1205,17 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         base_negative = "static pose, standing still, " + base_negative
     if is_establishing:
         base_negative = "close-up shot, cropped environment, " + base_negative
+    elif (req.zoom if req.zoom is not None else 3.0) < 3:
+        # Wide/medium coverage: the angles LoRA is subject-centric by training —
+        # without an explicit negative the orbit blows up to a close-up even
+        # though the framing hints say wide.
+        base_negative = "close-up shot, tight framing, cropped environment, " + base_negative
+    if not req.negative_prompt and not is_establishing:
+        # Coverage re-renders generate their own optics from the lens language —
+        # suppress the wide shot's deep-focus statistical prior at close-up zooms.
+        _z = req.zoom if req.zoom is not None else 3.0
+        if _z >= 5.0:
+            base_negative = "deep depth of field, everything in focus, flat focus, wide-angle distortion, " + base_negative
     effective_negative = req.negative_prompt or base_negative
     print(f"[routes_shots] effective_negative={effective_negative}")
 
@@ -700,7 +1224,20 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
     # consistency via reference images. Lower denoise locks the latent and
     # produces near-identical copies of the establishing frame.
     denoise = None
-    if req.model_id == "qwen_image_edit":
+    if req.model_id == "qwen_punchin":
+        # img2img: the cropped latent carries the scene, the sampler re-renders
+        # detail at the new resolution. Denoise ladders with zoom: tight crops
+        # need MORE re-imagination freedom so the model can synthesize lens
+        # character (bokeh, compression) instead of being locked to the wide
+        # shot's deep-focus detail; loose crops inherit maximally. 0.6 remains
+        # the validated baseline for mediums.
+        if req.denoise is not None:
+            denoise = req.denoise
+        else:
+            _z = req.zoom if req.zoom is not None else 3.0
+            denoise = 0.78 if _z >= 7.0 else 0.72 if _z >= 5.0 else 0.65 if _z >= 3.5 else 0.6
+        print(f"[routes_shots] punch-in denoise={denoise} (zoom={req.zoom})")
+    elif req.model_id == "qwen_image_edit":
         if req.denoise is not None:
             denoise = req.denoise
         elif establishing_frame:
@@ -714,6 +1251,31 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         else:
             denoise = 1.0
         print(f"[routes_shots] using denoise={denoise} (action={has_action}, establishing={not bool(establishing_frame)})")
+
+    # Scene DNA inheritance: coverage prompts carry the master's style tokens —
+    # consistency is recipe-driven, not memory-driven.
+    if not is_establishing and scene_obj is not None:
+        _dna_style = (scene_obj.get("defaults") or {}).get("art_style")
+        if _dna_style and _dna_style not in effective_prompt:
+            effective_prompt = effective_prompt.rstrip() + ", " + _dna_style
+            print(f"[routes_shots] scene DNA: inherited art_style into coverage prompt")
+
+    # Scene-state carry-over: the master shot's original description holds the subject's
+    # pose and activity ("seated at the desk, working"). Coverage re-renders without it
+    # improvise posture from statistics — the standing-man-in-office failure. Carry the
+    # master's user prompt as scene-state context (framing words stripped).
+    if not is_establishing and establishing_frame and not has_action:
+        for ms in _load_shots(shot_project_id):
+            if ms.get("frame_image_path") == establishing_frame:
+                _mp = ((ms.get("generation_recipe") or {}).get("params") or {}).get("user_prompt") or ""
+                if _mp:
+                    import re as _re2
+                    _state = _re2.sub(r"(?i)(wide|establishing|medium|close-up|extreme close-up)\s+(shot|view|angle)s?", "", _mp).strip(" ,.")
+                    _state = _re2.sub(r"(?i)^(cinematic film still|photorealistic)[^,.]*,?\s*", "", _state).strip(" ,.")
+                    if _state and _state.lower() not in effective_prompt.lower():
+                        effective_prompt = effective_prompt.rstrip() + f", subject exactly as in the master: {_state}"
+                        print(f"[routes_shots] scene-state carried from master: '{_state[:70]}'")
+                break
 
     from core.drivers.base import ImageGenerationRequest
     # Seed: for subsequent shots, use a DIFFERENT seed than the establishing shot.
@@ -736,6 +1298,13 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         extra_params["cfg"] = req.cfg
     if req.steps is not None:
         extra_params["steps"] = req.steps
+    elif is_establishing:
+        # Masters are the resolution/detail ceiling for the whole scene — every
+        # crop, orbit reference and img2img anchor inherits their pixels. The
+        # workflow default of 8 steps is a draft setting that leaves masters
+        # cartoony-smooth; photoreal micro-texture only emerges in later steps.
+        extra_params["steps"] = 28
+        print("[routes_shots] establishing shot: quality steps=28 (overriding draft default of 8)")
     extra_params["shot_type"] = "establishing" if is_establishing else "subsequent"
     if req.composition_preset:
         extra_params["composition_preset"] = req.composition_preset
@@ -788,6 +1357,13 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         )
         shot["generation_recipe"] = recipe.model_dump()
         shot["status"] = ShotStatus.PLANNED.value
+        if pending_composition:
+            # Precision crop pending: when the frame lands, the composition
+            # finalize pass VL-detects the subject in the full-resolution render
+            # and crops so it lands exactly at the directed position.
+            shot["pending_composition"] = pending_composition
+        else:
+            shot.pop("pending_composition", None)
         shots = _load_shots(shot_project_id)
         for s in shots:
             if s["id"] == req.shot_id:
@@ -795,12 +1371,158 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
                 break
         _save_shots(shot_project_id, shots)
 
-    return response.model_dump()
+    out = response.model_dump()
+    out["resolved_model_id"] = req.model_id
+    return out
+
+
+async def _finalize_composition_crop(project_id: str, shot: dict, frame_path: str, driver) -> str:
+    """Post-render precision crop: the shot was rendered one zoom step wider than
+    requested; crop the full-resolution render so the VL-detected subject lands
+    exactly at the directed output-frame position. Lossless — the render produced
+    real pixels at this scale, unlike extraction's crop of the master. Returns the
+    cropped frame's /assets/ path, or the original on any failure."""
+    comp = shot.get("pending_composition")
+    if not comp:
+        return frame_path
+    try:
+        from PIL import Image
+        vault_dir = Path(__file__).parent.parent / "assets"
+        local = vault_dir / frame_path[len("/assets/"):] if frame_path.startswith("/assets/") else Path(frame_path)
+        if not local.exists():
+            print(f"[compose] frame not found locally, skipping precision crop: {frame_path}")
+            return frame_path
+        if comp.get("multi_subject"):
+            # Ensemble placement: crop centers the group, not an individual.
+            det = await _vl_detect_all_people(frame_path, driver)
+        else:
+            det = await _vl_detect_subject_position_direct(frame_path, driver)
+        with Image.open(local) as im:
+            W, H = im.size
+            scale = float(comp.get("crop_scale") or 1.0)
+            scale = min(max(scale, 0.2), 1.0)
+            crop_w = max(8, int(W * scale))
+            crop_h = max(8, int(H * scale))
+            if det:
+                sx, sy = det
+            else:
+                # VL detection failed — assume the steering language landed the
+                # subject near center; the crop still corrects framing scale.
+                sx, sy = 0.5, 0.5
+                print("[compose] VL subject detection failed — center-assumption crop")
+            cx = float(comp.get("subject_x", 0.5))
+            cy = float(comp.get("subject_y", 0.5))
+            x = int(min(max(sx * W - cx * crop_w, 0), max(W - crop_w, 0)))
+            y = int(min(max(sy * H - cy * crop_h, 0), max(H - crop_h, 0)))
+            # Near-edge clamping shifts the subject off the exact intent — physics,
+            # not a bug: the frame can't extend beyond the render.
+            cropped = im.crop((x, y, x + crop_w, y + crop_h))
+            # Resize back to the render dimensions — frames in a scene keep uniform
+            # size (downstream video pipelines expect it), and a ~1.3x upscale of
+            # real rendered detail is benign. The crop exists for composition
+            # precision, not resolution.
+            if (crop_w, crop_h) != (W, H):
+                cropped = cropped.resize((W, H), Image.LANCZOS)
+            out_local = local.with_name(local.stem + "_composed.png")
+            cropped.save(out_local, "PNG")
+        out_url = "/assets/" + out_local.relative_to(vault_dir).as_posix()
+        print(f"[compose] precision crop applied: subject detected at ({sx:.2f},{sy:.2f}) → target ({cx:.2f},{cy:.2f}), crop {crop_w}x{crop_h}+({x},{y}) of {W}x{H} → {out_url}")
+        return out_url
+    except Exception as e:
+        print(f"[compose] precision crop failed, keeping uncropped render: {e}")
+        return frame_path
+
+
+@router.post("/upscale")
+async def upscale_shot_frame(req: dict):
+    """Polish tool: deterministic 4x upscale of a shot's frame via ESRGAN-class
+    model. Deterministic = zero consistency risk (pure function of validated
+    pixels — no re-hallucination, unlike generative upscalers). Original frame
+    is never overwritten; result saves as a sibling 'frame_upscaled.png' and is
+    recorded on the shot as upscaled_frame_path."""
+    project_id = req.get("project_id")
+    shot_id = req.get("shot_id")
+    model_name = req.get("model") or "4x-UltraSharp.pth"
+    if not project_id or not shot_id:
+        raise HTTPException(status_code=400, detail="project_id and shot_id required")
+    shot = _find_shot(project_id, shot_id)
+    if not shot:
+        raise HTTPException(status_code=404, detail="Shot not found")
+    frame = shot.get("frame_image_path")
+    if not frame:
+        raise HTTPException(status_code=400, detail="Shot has no frame to upscale")
+
+    # Resolve vault path on disk
+    vault_dir = Path(__file__).parent.parent / "assets"
+    if frame.startswith("/assets/"):
+        local = vault_dir / frame[len("/assets/"):]
+    else:
+        local = Path(frame)
+    if not local.exists():
+        raise HTTPException(status_code=404, detail=f"Frame file missing: {frame}")
+
+    comfy_url = os.getenv("COMFY_URL", "http://127.0.0.1:8188")
+    async with httpx.AsyncClient(timeout=300.0) as client:
+        # 1. Upload the frame to ComfyUI's input folder
+        with open(local, "rb") as f:
+            files = {"image": (local.name, f, "image/png")}
+            up = await client.post(f"{comfy_url}/upload/image", files=files)
+        if up.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"ComfyUI upload failed: {up.status_code}")
+        comfy_name = up.json().get("name", local.name)
+
+        # 2. Submit the trivial upscale workflow
+        workflow = {
+            "1": {"class_type": "LoadImage", "inputs": {"image": comfy_name}},
+            "2": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": model_name}},
+            "3": {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["2", 0], "image": ["1", 0]}},
+            "4": {"class_type": "SaveImage", "inputs": {"filename_prefix": "polish", "images": ["3", 0]}},
+        }
+        sub = await client.post(f"{comfy_url}/prompt", json={"prompt": workflow})
+        if sub.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"ComfyUI submit failed: {sub.text[:200]}")
+        prompt_id = sub.json()["prompt_id"]
+
+        # 3. Poll history until done (ESRGAN is seconds, but be patient)
+        outputs = None
+        for _ in range(120):
+            await asyncio.sleep(2)
+            hist = await client.get(f"{comfy_url}/history/{prompt_id}")
+            if hist.status_code == 200 and hist.json():
+                entry = hist.json().get(prompt_id, {})
+                outputs = (entry.get("outputs") or {}).get("4", {}).get("images")
+                if outputs:
+                    break
+        if not outputs:
+            raise HTTPException(status_code=504, detail="Upscale timed out in ComfyUI")
+
+        # 4. Fetch result and save to vault as sibling of the original frame
+        img = outputs[0]
+        view = await client.get(f"{comfy_url}/view?filename={img['filename']}&subfolder={img.get('subfolder','')}&type={img.get('type','output')}")
+        if view.status_code != 200:
+            raise HTTPException(status_code=502, detail="Failed to fetch upscaled result")
+        out_name = "frame_upscaled.png"
+        out_path = _shot_dir(project_id, shot_id) / out_name
+        await asyncio.to_thread(out_path.write_bytes, view.content)
+
+    vault_path = f"/assets/{project_id}/shots/{shot_id}/{out_name}"
+    shot["upscaled_frame_path"] = vault_path
+    shot["updated_at"] = datetime.utcnow().isoformat()
+    shots = _load_shots(project_id)
+    for s in shots:
+        if s["id"] == shot_id:
+            s.update(shot)
+            break
+    _save_shots(project_id, shots)
+    print(f"[routes_shots] upscale complete: {vault_path} (model={model_name})")
+    return {"status": "ok", "upscaled_frame_path": vault_path, "model": model_name}
 
 
 @router.get("/status/{job_id}")
 async def check_generation_status(job_id: str, model_id: str = "qwen_image_edit"):
     """Check the status of a generation job."""
+    if model_id == "auto":
+        model_id = "qwen_image_edit"
     driver = get_image_driver(model_id)
     if not driver:
         raise HTTPException(status_code=400, detail=f"Unknown model: {model_id}")
@@ -844,6 +1566,21 @@ async def update_shot(project_id: str, shot_id: str, updates: dict):
             s["updated_at"] = datetime.utcnow().isoformat()
             _save_shots(project_id, shots)
 
+            # Precision composition crop: coverage rendered one zoom step wide
+            # gets cropped here, at full resolution, so the subject lands exactly
+            # where the director placed it. Runs before anything downstream reads
+            # the frame path — the cropped image becomes the shot's frame.
+            if updates.get("frame_image_path") and s.get("pending_composition"):
+                _driver = get_image_driver("qwen_image_edit")
+                if _driver:
+                    _cropped = await _finalize_composition_crop(project_id, s, updates["frame_image_path"], _driver)
+                    if _cropped != updates["frame_image_path"]:
+                        s["uncropped_frame_path"] = updates["frame_image_path"]
+                        updates["frame_image_path"] = _cropped
+                        s["frame_image_path"] = _cropped
+                    s.pop("pending_composition", None)
+                    _save_shots(project_id, shots)
+
             # Auto-save establishing frame for the scene
             # - If no establishing frame exists yet, set it
             # - If this shot IS an establishing shot, update it (regenerated)
@@ -854,8 +1591,14 @@ async def update_shot(project_id: str, shot_id: str, updates: dict):
                 scenes = _load_scenes(project_id)
                 for sc in scenes:
                     if sc["id"] == scene_id:
+                        is_wide_type = shot_type in ("establishing", "wide")
+                        is_tight_type = shot_type in ("close_up", "insert", "extreme_closeup")
                         should_update = False
-                        if not sc.get("establishing_frame_path"):
+                        if is_wide_type:
+                            # A wide/establishing shot IS the master — regeneration updates it.
+                            should_update = sc.get("establishing_frame_path") != frame_path
+                        elif not sc.get("establishing_frame_path") and not is_tight_type:
+                            # Fallback: first non-tight frame in the scene anchors coverage.
                             should_update = True
                         if should_update:
                             sc["establishing_frame_path"] = frame_path
@@ -863,6 +1606,32 @@ async def update_shot(project_id: str, shot_id: str, updates: dict):
                             _save_scenes(project_id, scenes)
                             print(f"[routes_shots] auto-saved establishing frame for scene {scene_id}: {frame_path}")
                         break
+
+                # Identity verification: score coverage frames against the character
+                # sheets. Silent drift is the worst kind — the frame looks plausible
+                # until you compare. Masters are exempt: they ARE the reference truth.
+                _sc_obj = next((sc for sc in scenes if sc["id"] == scene_id), None)
+                _is_master_frame = _sc_obj and frame_path == _sc_obj.get("establishing_frame_path")
+                if not _is_master_frame and not s.get("identity_check"):
+                    _assets = _load_assets(project_id)
+                    _amap = {a["id"]: a for a in _assets}
+                    _sheets = []
+                    for a in s.get("assets", []):
+                        if (a.get("role") or a.get("asset_type")) != "character":
+                            continue
+                        _rec = _amap.get(a.get("asset_id"), {})
+                        _img = _rec.get("primary_image") or a.get("image_path")
+                        if _img and _img not in _sheets:
+                            _sheets.append(_img)
+                    if _sheets:
+                        _driver2 = get_image_driver("qwen_image_edit")
+                        if _driver2:
+                            _check = await _vl_identity_check(frame_path, _sheets, _driver2)
+                            if _check:
+                                s["identity_check"] = _check
+                                _save_shots(project_id, shots)
+                                if _check.get("verdict") == "different":
+                                    print(f"[identity] ⚠ DRIFT: shot {shot_id} person does not match character sheet — flagged on the shot")
 
             return s
     raise HTTPException(status_code=404, detail="Shot not found")
@@ -1004,7 +1773,9 @@ async def generate_shot_variation(req: ShotVariationRequest):
 
     source_recipe = source_shot.get("generation_recipe") or {}
     source_params = source_recipe.get("params") or {}
-    same_model = source_recipe.get("model_id") == req.model_id
+    req.model_id = _auto_select_qwen_workflow(req.model_id, None, None)
+    _family = lambda m: "qwen" if m in ("qwen_image_edit", "qwen_multiangle") else m
+    same_model = _family(source_recipe.get("model_id")) == _family(req.model_id)
     linked_paths = req.reference_image_paths
     if linked_paths is None:
         linked_paths = source_params.get("linked_reference_paths") or []
@@ -1019,7 +1790,7 @@ async def generate_shot_variation(req: ShotVariationRequest):
         reference_limit=driver.get_info().max_reference_images,
     )
     effective_prompt = req.prompt
-    if req.model_id == "qwen_image_edit":
+    if req.model_id in ("qwen_image_edit", "qwen_multiangle"):
         effective_prompt = build_qwen_reference_prompt(req.prompt, inherited_assets, asset_map, ref_paths, source_shot["frame_image_path"])
     if len(effective_prompt) > 4000:
         raise HTTPException(status_code=400, detail="The variation prompt and recipe instructions exceed 4000 characters.")
@@ -1087,12 +1858,12 @@ async def generate_camera_angles(req: MultiAngleRequest):
     """Generate multiple camera angles from a reference frame.
 
     Supports two methods:
-    - qwen_multiangle: Uses Qwen Image Edit + Multiple-Angles-LoRA with <sks> prompt format
+    - qwen_multiangle: Uses Qwen Image 2.1 + Multiple-Angles LoRA with <mva> prompt format
     - 3d_camera: Uses depth-based 3D camera reconstruction
     """
     if req.method == "qwen_multiangle":
         # Use ComfyImageDriver with qwen_multiangle workflow
-        # Each angle gets its own <sks> prompt appended to base_prompt
+        # Each angle gets its own <mva> prompt prepended to base_prompt
         driver = get_image_driver("qwen_multiangle")
         if not driver:
             raise HTTPException(status_code=400, detail="Qwen Multiangle driver not available")
@@ -1105,9 +1876,15 @@ async def generate_camera_angles(req: MultiAngleRequest):
         parent_job_id = str(_uuid.uuid4())
         sub_jobs = []
 
+        import re as _re
+        # Strip any <mva>...</mva> segments or leading <mva> grammar from the
+        # base prompt: the per-angle preset owns camera direction here, and a
+        # second trigger or leftover camera language conflicts with it.
+        base_clean = _re.sub(r"<mva>[^.)]*[.)]?", "", req.base_prompt or "").strip()
+
         for angle in req.angles:
             angle_prompt = QWEN_MULTIANGLE_PROMPTS.get(angle, "")
-            full_prompt = f"{req.base_prompt or ''} {angle_prompt}".strip()
+            full_prompt = f"{angle_prompt} {base_clean}".strip()
 
             from core.drivers.base import ImageGenerationRequest
             gen_req = ImageGenerationRequest(
@@ -1983,7 +2760,7 @@ async def generate_long_take(req: LongTakeRequest):
     t2i_needed = [i for i in range(n_keyframes) if not kf_paths[i]]
     if t2i_needed:
         # Check that an image driver is available before starting the job
-        image_driver = get_image_driver("flux2") or get_image_driver("qwen_image")
+        image_driver = get_image_driver("flux2") or get_image_driver("qwen_image_edit")
         if not image_driver:
             raise HTTPException(status_code=500, detail="No image driver available to generate keyframe images for prompt-only keyframes")
 
@@ -2257,7 +3034,7 @@ async def check_long_take_status(job_id: str):
         print(f"[long-take] generating T2I image for keyframe {kf_idx}: {gen_prompt[:80]}...")
 
         try:
-            image_driver = get_image_driver("flux2") or get_image_driver("qwen_image")
+            image_driver = get_image_driver("flux2") or get_image_driver("qwen_image_edit")
             if not image_driver:
                 job["status"] = "failed"
                 job["error"] = "No image driver available for T2I keyframe generation"

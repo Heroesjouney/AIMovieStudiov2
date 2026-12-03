@@ -117,7 +117,7 @@ class ShotFrameGenerateRequest(BaseModel):
     shot_id: str
     prompt: str
     negative_prompt: Optional[str] = None
-    model_id: str = Field(default="qwen_image")
+    model_id: str = Field(default="qwen_image_edit")
     width: int = Field(default=1024)
     height: int = Field(default=1024)
     seed: Optional[int] = None

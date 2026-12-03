@@ -34,13 +34,13 @@ def _scenes_index(project_id: str) -> Path:
 def _load_scenes(project_id: str) -> List[dict]:
     idx = _scenes_index(project_id)
     if idx.exists():
-        with open(idx, "r") as f:
+        with open(idx, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 
 
 def _save_scenes(project_id: str, scenes: List[dict]):
-    with open(_scenes_index(project_id), "w") as f:
+    with open(_scenes_index(project_id), "w", encoding="utf-8") as f:
         json.dump(scenes, f, indent=2, default=str)
 
 

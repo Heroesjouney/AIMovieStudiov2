@@ -178,6 +178,8 @@ function CameraMarker({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const dragging = useRef(false);
+  const positionRef = useRef(position);
+  positionRef.current = position;
   const { camera, raycaster, pointer, gl } = useThree();
   const dragPlane = useRef(new THREE.Plane());
   const color = isPOV ? "#06b6d4" : "#f59e0b";
@@ -220,7 +222,7 @@ function CameraMarker({
       raycaster.setFromCamera(pointer, camera);
       const hit = new THREE.Vector3();
       const subjectPos = new THREE.Vector3(0, SUBJECT_Y, 0);
-      const dir = position.clone().sub(subjectPos).normalize();
+      const dir = positionRef.current.clone().sub(subjectPos).normalize();
       dragPlane.current.setFromNormalAndCoplanarPoint(dir, subjectPos);
 
       if (raycaster.ray.intersectPlane(dragPlane.current, hit)) {
@@ -295,11 +297,13 @@ function AngleReadout({
   verticalAngle,
   zoom,
   crossesLine,
+  routePath,
 }: {
   horizontalAngle: number;
   verticalAngle: number;
   zoom: number;
   crossesLine?: boolean;
+  routePath?: "punch_in" | "orbit" | null;
 }) {
   const hDir = useMemo(() => {
     const h = horizontalAngle % 360;
@@ -363,6 +367,16 @@ function AngleReadout({
           {hasWarning && (
             <span className="text-[8px] font-bold text-orange-400 bg-orange-500/15 px-1 py-0.5 rounded">
               ⚠
+            </span>
+          )}
+          {routePath === "punch_in" && (
+            <span className="text-[8px] font-bold text-emerald-400 bg-emerald-500/15 px-1 py-0.5 rounded">
+              PUNCH-IN
+            </span>
+          )}
+          {routePath === "orbit" && (
+            <span className="text-[8px] font-bold text-amber-400 bg-amber-500/15 px-1 py-0.5 rounded">
+              ORBIT
             </span>
           )}
         </div>
@@ -484,7 +498,7 @@ function PreviousShotMarker({ shot }: { shot: PreviousShotAngle }) {
         />
       </mesh>
       <Line
-        points={[[0, 0, 0], [0, SUBJECT_Y - pos.y, 0]] as [number, number, number][]}
+        points={[[0, 0, 0], [0, -pos.y, 0]] as [number, number, number][]}
         color="#6b7280"
         lineWidth={0.5}
         transparent
@@ -532,6 +546,19 @@ export function CameraAngleWidget({
     [onChange]
   );
 
+  // Camera-path hint mirroring the backend routing: same-direction zoom-in vs
+  // the scene master punches in (exact crop); azimuth change orbits (re-render).
+  // Geometry-only hint — action prompts and POV also influence the real routing.
+  const routePath = useMemo(() => {
+    const master = previousShots?.[0];
+    if (!master || isPOV) return null;
+    const dh = Math.abs(((horizontalAngle - master.horizontalAngle + 180) % 360) - 180);
+    const zoomingIn = zoom > master.zoom + 0.5;
+    if (dh < 30 && zoomingIn) return "punch_in" as const;
+    if (dh >= 30) return "orbit" as const;
+    return null;
+  }, [previousShots, horizontalAngle, zoom, isPOV]);
+
   return (
     <div className="w-full h-full rounded-lg overflow-hidden border border-studio-border bg-gradient-to-b from-studio-bg to-studio-panel">
       <WebGLErrorBoundary
@@ -557,7 +584,7 @@ export function CameraAngleWidget({
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-[9px] text-studio-muted w-8">Zoom</label>
-                <input type="range" min={0} max={12} step={0.5} value={zoom}
+                <input type="range" min={0} max={10} step={0.5} value={zoom}
                   onChange={(e) => onChange(horizontalAngle, verticalAngle, parseFloat(e.target.value))}
                   className="flex-1 accent-studio-accent" />
                 <span className="text-[9px] text-studio-muted w-8 text-right tabular-nums">{zoom.toFixed(1)}</span>
@@ -594,6 +621,7 @@ export function CameraAngleWidget({
             actionAxisAngle != null &&
             Math.abs(((horizontalAngle - ((actionAxisAngle + 180) % 360) + 540) % 360) - 180) < 20
           }
+          routePath={routePath}
         />
         {referenceImageUrl && <ReferenceImagePanel url={referenceImageUrl} />}
 

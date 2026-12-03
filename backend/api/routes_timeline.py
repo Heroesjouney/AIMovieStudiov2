@@ -34,7 +34,7 @@ async def get_timeline(project_id: str):
     """Get the timeline state for a project."""
     tl_path = _timeline_path(project_id)
     if tl_path.exists():
-        with open(tl_path, "r") as f:
+        with open(tl_path, "r", encoding="utf-8") as f:
             return json.load(f)
     return {
         "projectId": project_id,
@@ -50,7 +50,7 @@ async def save_timeline(project_id: str, timeline: dict):
     """Save the timeline state for a project."""
     tl_path = _timeline_path(project_id)
     tl_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(tl_path, "w") as f:
+    with open(tl_path, "w", encoding="utf-8") as f:
         json.dump(timeline, f, indent=2)
     return timeline
 
@@ -298,7 +298,7 @@ async def render_timeline(project_id: str, background_tasks: BackgroundTasks, pr
     if not tl_path.exists():
         raise HTTPException(status_code=404, detail="No timeline found. Save the timeline first.")
 
-    with open(tl_path, "r") as f:
+    with open(tl_path, "r", encoding="utf-8") as f:
         timeline = json.load(f)
 
     video_clip_count = sum(len(t.get("clips", [])) for t in timeline.get("videoTracks", []))

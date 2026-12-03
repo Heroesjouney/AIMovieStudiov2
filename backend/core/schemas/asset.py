@@ -106,7 +106,7 @@ class AssetGenerateRequest(BaseModel):
     name: str
     prompt: str
     negative_prompt: Optional[str] = None
-    model_id: str = Field(default="qwen_image", description="Which image driver to use")
+    model_id: str = Field(default="qwen_image_edit", description="Which image driver to use")
     width: int = Field(default=1024, ge=256, le=4096)
     height: int = Field(default=1024, ge=256, le=4096)
     seed: Optional[int] = None
