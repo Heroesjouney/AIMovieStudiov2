@@ -133,7 +133,7 @@ class _Transition:
             return None
         kind = value.get("type")
         seconds = _nonnegative_seconds(value.get("durationSeconds"))
-        if kind in ("fade_black", "fade_white", "wipe_left", "wipe_right") and seconds:
+        if kind in ("fade_black", "fade_white", "wipe_left", "wipe_right", "dissolve") and seconds:
             return cls(kind, seconds)
         return None
 
@@ -172,10 +172,16 @@ def _apply_picture_transitions(
 ) -> str:
     """Add clip-edge mattes, measured from the original clip rather than the visible span."""
     edges = []
-    if clip.transition_in and (start - clip.start) / fps < clip.transition_in.seconds:
+    if (
+        clip.transition_in and clip.transition_in.kind != "dissolve"
+        and (start - clip.start) / fps < clip.transition_in.seconds
+    ):
         edges.append((clip.transition_in, f"t+{(start - clip.start) / fps}"))
     # The final frame is sampled one frame interval before the span ends.
-    if clip.transition_out and (clip.end - end + 1) / fps < clip.transition_out.seconds:
+    if (
+        clip.transition_out and clip.transition_out.kind != "dissolve"
+        and (clip.end - end + 1) / fps < clip.transition_out.seconds
+    ):
         edges.append((clip.transition_out, f"{(clip.end - start) / fps}-t"))
 
     # The preview checks fades before wipes, and checks the in edge first for each type.
@@ -206,6 +212,64 @@ def _apply_picture_transitions(
         )
         stream = output
     return stream
+
+
+def _dissolve_frames(spans, fps: int) -> tuple[list[int], list[int]]:
+    """Reserve frames on both sides of paired transitions without moving the cut."""
+    incoming = [0] * len(spans)
+    outgoing = [0] * len(spans)
+    for index, ((left, left_start, cut), (right, right_start, right_end)) in enumerate(zip(spans, spans[1:])):
+        if (
+            left is None or right is None or left.end != cut or right.start != cut or right_start != cut
+            or left.transition_out is None or left.transition_out.kind != "dissolve"
+            or right.transition_in is None or right.transition_in.kind != "dissolve"
+        ):
+            continue
+        outgoing[index] = min(cut - left_start, max(1, round(left.transition_out.seconds * fps)))
+        incoming[index + 1] = min(right_end - cut, max(1, round(right.transition_in.seconds * fps)))
+
+    for index, (_, start, end) in enumerate(spans):
+        available = end - start
+        requested = incoming[index] + outgoing[index]
+        if requested > available:
+            if available == 1:
+                # A one-frame clip can only contribute to one side.
+                incoming[index], outgoing[index] = 1, 0
+            else:
+                incoming[index] = max(1, min(available - 1, round(available * incoming[index] / requested)))
+                outgoing[index] = available - incoming[index]
+
+    # A dissolve requires both sides. Release a reservation whose partner was dropped.
+    for index in range(len(spans) - 1):
+        if not outgoing[index] or not incoming[index + 1]:
+            outgoing[index] = incoming[index + 1] = 0
+    return incoming, outgoing
+
+
+def _picture_input(
+    inputs: list[list[str]], filters: list[str], clip: _PictureClip,
+    start: int, end: int, label: str, width: int, height: int, fps: int,
+    *, hold_first: int = 0, hold_last: int = 0,
+) -> None:
+    picture_frames = end - start
+    seconds = picture_frames / fps
+    if clip.is_image:
+        args = ["-framerate", str(fps), "-loop", "1", "-t", str(seconds), "-i", str(clip.path)]
+        speed = 1.0
+    else:
+        trim_in = clip.trim_in + (start - clip.start) / fps * clip.speed
+        args = ["-ss", str(trim_in), "-t", str(seconds * clip.speed), "-i", str(clip.path)]
+        speed = clip.speed
+    input_index = len(inputs)
+    inputs.append(args)
+    filters.append(
+        f"[{input_index}:v:0]setpts=(PTS-STARTPTS)/{speed},fps={fps},"
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,"
+        f"tpad=stop_mode=clone:stop={picture_frames},trim=end_frame={picture_frames},"
+        f"tpad=start_mode=clone:start={hold_first}:stop_mode=clone:stop={hold_last},"
+        f"setpts=PTS-STARTPTS{label}"
+    )
 
 
 def _has_no_audio_stream(path: Path) -> bool:
@@ -283,35 +347,40 @@ def _build_ffmpeg_command(
     video_labels = []
     if picture_clips:
         end_frame = max(video_end, math.ceil(audio_end * fps))
-        for clip, start, end in _picture_spans(picture_clips, end_frame):
-            nframes = end - start
-            seconds = nframes / fps
-            label = f"[v{len(video_labels)}]"
-            if clip is None:
-                filters.append(
-                    f"color=c=black:s={width}x{height}:r={fps},trim=end_frame={nframes},setsar=1{label}"
-                )
-            else:
-                input_index = len(inputs)
-                if clip.is_image:
-                    # Still images are independent of trim-in and playback speed.
-                    inputs.append(["-framerate", str(fps), "-loop", "1", "-t", str(seconds), "-i", str(clip.path)])
-                    speed = 1.0
+        spans = list(_picture_spans(picture_clips, end_frame))
+        incoming, outgoing = _dissolve_frames(spans, fps)
+        for index, (clip, start, end) in enumerate(spans):
+            solo_start = start + incoming[index]
+            solo_end = end - outgoing[index]
+            if solo_start < solo_end:
+                label = f"[picture{index}]"
+                if clip is None:
+                    filters.append(
+                        f"color=c=black:s={width}x{height}:r={fps},"
+                        f"trim=end_frame={solo_end - solo_start},setsar=1{label}"
+                    )
                 else:
-                    trim_in = clip.trim_in + (start - clip.start) / fps * clip.speed
-                    inputs.append(["-ss", str(trim_in), "-t", str(seconds * clip.speed), "-i", str(clip.path)])
-                    speed = clip.speed
-                filters.append(
-                    f"[{input_index}:v:0]setpts=(PTS-STARTPTS)/{speed},fps={fps},"
-                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
-                    f"format=yuv420p,tpad=stop_mode=clone:stop={nframes},"
-                    f"trim=end_frame={nframes},setpts=PTS-STARTPTS{label}"
-                )
-                label = _apply_picture_transitions(
-                    filters, label, clip, start, end, width, height, fps, len(video_labels),
-                )
-            video_labels.append(label)
+                    _picture_input(inputs, filters, clip, solo_start, solo_end, label, width, height, fps)
+                    label = _apply_picture_transitions(
+                        filters, label, clip, solo_start, solo_end, width, height, fps, index,
+                    )
+                video_labels.append(label)
+
+            before = outgoing[index]
+            if before:
+                next_clip, cut, _ = spans[index + 1]
+                after = incoming[index + 1]
+                left = f"[dissolve_left{index}]"
+                right = f"[dissolve_right{index}]"
+                output = f"[dissolve{index}]"
+                # Hold the boundary frames on the opposite side of the cut. This
+                # keeps the next clip's trim point and audio timing intact.
+                _picture_input(inputs, filters, clip, end - before, end, left, width, height, fps, hold_last=after)
+                _picture_input(inputs, filters, next_clip, cut, cut + after, right, width, height, fps, hold_first=before)
+                progress = f"clip(T/{(before + after) / fps},0,1)"
+                mix = f"st(0,{progress});st(1,ld(0)*ld(0)*(3-2*ld(0)));A*(1-ld(1))+B*ld(1)"
+                filters.append(f"{left}{right}blend=all_expr='{mix}':shortest=1{output}")
+                video_labels.append(output)
         filters.append(f"{''.join(video_labels)}concat=n={len(video_labels)}:v=1:a=0[vout]")
 
     if not video_labels and not audio_labels:
