@@ -6,12 +6,14 @@ and images are arranged into a sequence.
 """
 
 import json
+import math
 import os
 import subprocess
 import tempfile
 import asyncio
 from pathlib import Path
 from typing import Optional, Dict, List
+from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import unquote
 
@@ -106,13 +108,44 @@ def _is_image_clip(clip: dict) -> bool:
     return any(url.endswith(ext) for ext in _IMAGE_EXTENSIONS)
 
 
+def _nonnegative_seconds(value, default: float = 0.0) -> float:
+    if type(value) in (int, float) and math.isfinite(value) and value >= 0:
+        return float(value)
+    return default
+
+
 def _get_clip_duration(clip: dict) -> float:
-    """Get clip duration in seconds."""
-    trim_in = clip.get("trimInSeconds", 0) or 0
-    trim_out = clip.get("trimOutSeconds") or 0
-    if trim_out and trim_out > trim_in:
+    trim_in = _nonnegative_seconds(clip.get("trimInSeconds"))
+    trim_out = _nonnegative_seconds(clip.get("trimOutSeconds"))
+    if trim_out > trim_in:
         return trim_out - trim_in
-    return 5.0
+    return _nonnegative_seconds(clip.get("mediaDurationSeconds")) or 5.0
+
+
+@dataclass(frozen=True)
+class _PictureClip:
+    path: Path
+    start: int
+    end: int
+    trim_in: float
+    speed: float
+    is_image: bool
+
+
+def _picture_spans(clips: list[_PictureClip], end_frame: int):
+    """Yield visible spans in timeline order, with the first clip taking priority."""
+    boundaries = sorted({0, end_frame} | {frame for clip in clips for frame in (clip.start, clip.end)})
+    previous = None
+    for start, end in zip(boundaries, boundaries[1:]):
+        clip = next((item for item in clips if item.start <= start < item.end), None)
+        if previous is not None and previous[0] is clip:
+            previous = (clip, previous[1], end)
+        else:
+            if previous is not None:
+                yield previous
+            previous = (clip, start, end)
+    if previous is not None:
+        yield previous
 
 
 def _build_ffmpeg_command(
@@ -123,86 +156,93 @@ def _build_ffmpeg_command(
     height: int = 1080,
     fps: int = 24,
 ) -> List[str]:
-    """Build ffmpeg command to concatenate video/image clips and mix audio."""
+    """Export the timeline's placement, gaps, trim points and video speed."""
     cmd = ["ffmpeg", "-y"]
-
-    # Collect all input files
-    input_args = []
-    video_inputs = []  # list of input stream indices
-    audio_inputs = []  # list of input stream indices
-    input_index = 0
-
+    inputs = []
+    filters = []
+    picture_clips = []
+    video_end = 0
+    # Legacy video clips without a start time are still appended in sequence.
     for clip in clips:
         path = _resolve_source_url(clip.get("sourceUrl", ""))
         if not path:
             print(f"[render] WARNING: could not resolve sourceUrl: {clip.get('sourceUrl', '')}")
             continue
-        duration = _get_clip_duration(clip)
-        is_image = _is_image_clip(clip)
+        speed = _nonnegative_seconds(clip.get("speed"), 1.0) or 1.0
+        start_seconds = _nonnegative_seconds(clip.get("startTime"), video_end / fps)
+        start = round(start_seconds * fps)
+        end = max(start + 1, round((start_seconds + _get_clip_duration(clip) / speed) * fps))
+        picture_clips.append(_PictureClip(
+            path, start, end, _nonnegative_seconds(clip.get("trimInSeconds")), speed, _is_image_clip(clip),
+        ))
+        video_end = max(video_end, end)
 
-        if is_image:
-            # For images: loop the image for the clip duration, no seek
-            input_args.extend(["-loop", "1", "-t", str(duration), "-i", str(path)])
-        else:
-            # For videos: seek to trim-in point and limit duration
-            trim_in = clip.get("trimInSeconds", 0) or 0
-            input_args.extend(["-ss", str(trim_in), "-t", str(duration), "-i", str(path)])
-        video_inputs.append(input_index)
-        input_index += 1
-
+    audio_end = 0.0
+    audio_labels = []
     for clip in audio_clips:
         path = _resolve_source_url(clip.get("sourceUrl", ""))
         if not path:
             print(f"[render] WARNING: could not resolve audio sourceUrl: {clip.get('sourceUrl', '')}")
             continue
-        trim_in = clip.get("trimInSeconds", 0) or 0
         duration = _get_clip_duration(clip)
-        input_args.extend(["-ss", str(trim_in), "-t", str(duration), "-i", str(path)])
-        audio_inputs.append(input_index)
-        input_index += 1
+        trim_in = _nonnegative_seconds(clip.get("trimInSeconds"))
+        start = _nonnegative_seconds(clip.get("startTime"))
+        input_index = len(inputs)
+        inputs.append(["-ss", str(trim_in), "-t", str(duration), "-i", str(path)])
+        label = f"[a{len(audio_labels)}]"
+        # Address delay in samples after resampling all tracks to 48 kHz.
+        delay = round(start * 48000)
+        filters.append(
+            f"[{input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"asetpts=PTS-STARTPTS,adelay={delay}S:all=1{label}"
+        )
+        audio_end = max(audio_end, start + duration)
+        audio_labels.append(label)
 
-    if not video_inputs and not audio_inputs:
+    video_labels = []
+    if picture_clips:
+        end_frame = max(video_end, math.ceil(audio_end * fps))
+        for clip, start, end in _picture_spans(picture_clips, end_frame):
+            nframes = end - start
+            seconds = nframes / fps
+            label = f"[v{len(video_labels)}]"
+            if clip is None:
+                filters.append(
+                    f"color=c=black:s={width}x{height}:r={fps},trim=end_frame={nframes},setsar=1{label}"
+                )
+            else:
+                input_index = len(inputs)
+                if clip.is_image:
+                    # Still images are independent of trim-in and playback speed.
+                    inputs.append(["-framerate", str(fps), "-loop", "1", "-t", str(seconds), "-i", str(clip.path)])
+                    speed = 1.0
+                else:
+                    trim_in = clip.trim_in + (start - clip.start) / fps * clip.speed
+                    inputs.append(["-ss", str(trim_in), "-t", str(seconds * clip.speed), "-i", str(clip.path)])
+                    speed = clip.speed
+                filters.append(
+                    f"[{input_index}:v:0]setpts=(PTS-STARTPTS)/{speed},fps={fps},"
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+                    f"tpad=stop_mode=clone:stop={nframes},trim=end_frame={nframes}{label}"
+                )
+            video_labels.append(label)
+        filters.append(f"{''.join(video_labels)}concat=n={len(video_labels)}:v=1:a=0[vout]")
+
+    if not video_labels and not audio_labels:
         return []
+    if audio_labels:
+        filters.append(
+            f"{''.join(audio_labels)}amix=inputs={len(audio_labels)}:duration=longest:normalize=0[aout]"
+        )
 
-    cmd.extend(input_args)
-
-    # Build filter complex
-    filters = []
-    video_streams = []
-    for i, idx in enumerate(video_inputs):
-        filters.append(f"[{idx}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}[v{i}]")
-        video_streams.append(f"[v{i}]")
-
-    if video_streams:
-        concat_inputs = "".join(video_streams)
-        n = len(video_streams)
-        filters.append(f"{concat_inputs}concat=n={n}:v=1:a=0[vout]")
-
-    # Audio mixing
-    audio_streams = []
-    for i, idx in enumerate(audio_inputs):
-        filters.append(f"[{idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a{i}]")
-        audio_streams.append(f"[a{i}]")
-
-    if audio_streams:
-        if len(audio_streams) > 1:
-            mix_inputs = "".join(audio_streams)
-            filters.append(f"{mix_inputs}amix=inputs={len(audio_streams)}:duration=longest[aout]")
-        else:
-            # Single audio stream — just relabel
-            filters.append(f"{audio_streams[0]}anull[aout]")
-
-    filter_complex = ";".join(filters)
-
-    cmd.extend(["-filter_complex", filter_complex])
-
-    if video_streams and audio_streams:
-        cmd.extend(["-map", "[vout]", "-map", "[aout]"])
-    elif video_streams:
+    for input_args in inputs:
+        cmd.extend(input_args)
+    cmd.extend(["-filter_complex", ";".join(filters)])
+    if video_labels:
         cmd.extend(["-map", "[vout]"])
-    elif audio_streams:
+    if audio_labels:
         cmd.extend(["-map", "[aout]"])
-
     cmd.extend([
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-c:a", "aac", "-b:a", "192k",
@@ -210,7 +250,6 @@ def _build_ffmpeg_command(
         "-movflags", "+faststart",
         output_path,
     ])
-
     return cmd
 
 
@@ -221,12 +260,11 @@ async def _run_render_job(job_id: str, project_id: str, timeline: dict, preset: 
         job["status"] = "processing"
         job["updated_at"] = datetime.utcnow().isoformat()
 
-        # Collect video clips from all video tracks, sorted by startTime
+        # Keep track order as the priority when picture clips overlap.
         video_clips = []
         for track in timeline.get("videoTracks", []):
             for clip in track.get("clips", []):
                 video_clips.append(clip)
-        video_clips.sort(key=lambda c: c.get("startTime", 0))
 
         # Collect audio clips from all audio tracks
         audio_clips = []
