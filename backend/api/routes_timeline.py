@@ -123,6 +123,22 @@ def _get_clip_duration(clip: dict) -> float:
 
 
 @dataclass(frozen=True)
+class _Transition:
+    kind: str
+    seconds: float
+
+    @classmethod
+    def from_clip(cls, value):
+        if not isinstance(value, dict):
+            return None
+        kind = value.get("type")
+        seconds = _nonnegative_seconds(value.get("durationSeconds"))
+        if kind in ("fade_black", "fade_white", "wipe_left", "wipe_right") and seconds:
+            return cls(kind, seconds)
+        return None
+
+
+@dataclass(frozen=True)
 class _PictureClip:
     path: Path
     start: int
@@ -130,6 +146,8 @@ class _PictureClip:
     trim_in: float
     speed: float
     is_image: bool
+    transition_in: Optional[_Transition]
+    transition_out: Optional[_Transition]
 
 
 def _picture_spans(clips: list[_PictureClip], end_frame: int):
@@ -146,6 +164,48 @@ def _picture_spans(clips: list[_PictureClip], end_frame: int):
             previous = (clip, start, end)
     if previous is not None:
         yield previous
+
+
+def _apply_picture_transitions(
+    filters: list[str], stream: str, clip: _PictureClip, start: int, end: int,
+    width: int, height: int, fps: int, span_index: int,
+) -> str:
+    """Add clip-edge mattes, measured from the original clip rather than the visible span."""
+    edges = []
+    if clip.transition_in and (start - clip.start) / fps < clip.transition_in.seconds:
+        edges.append((clip.transition_in, f"t+{(start - clip.start) / fps}"))
+    # The final frame is sampled one frame interval before the span ends.
+    if clip.transition_out and (clip.end - end + 1) / fps < clip.transition_out.seconds:
+        edges.append((clip.transition_out, f"{(clip.end - start) / fps}-t"))
+
+    # The preview checks fades before wipes, and checks the in edge first for each type.
+    edges.sort(key=lambda edge: edge[0].kind.startswith("wipe_"))
+    previous_edges = []
+    nframes = end - start
+    for index, (transition, distance) in enumerate(edges):
+        progress = f"clip(({distance.upper()})/{transition.seconds},0,1)"
+        condition = f"lt(({distance}),{transition.seconds})"
+        enabled = "*".join([condition, *(f"not({other})" for other in previous_edges)])
+        previous_edges.append(condition)
+
+        color = "white" if transition.kind == "fade_white" else "black"
+        if transition.kind == "wipe_left":
+            expr = f"if(lt(X,W*(1-{progress})),B,A)"
+        elif transition.kind == "wipe_right":
+            expr = f"if(gte(X,W*{progress}),B,A)"
+        else:
+            expr = f"A*{progress}+B*(1-{progress})"
+
+        matte = f"[matte{span_index}_{index}]"
+        output = f"[transition{span_index}_{index}]"
+        filters.append(
+            f"color=c={color}:s={width}x{height}:r={fps},format=yuv420p,trim=end_frame={nframes}{matte}"
+        )
+        filters.append(
+            f"{stream}{matte}blend=all_expr='{expr}':shortest=1:enable='{enabled}'{output}"
+        )
+        stream = output
+    return stream
 
 
 def _has_no_audio_stream(path: Path) -> bool:
@@ -187,6 +247,8 @@ def _build_ffmpeg_command(
         end = max(start + 1, round((start_seconds + _get_clip_duration(clip) / speed) * fps))
         picture_clips.append(_PictureClip(
             path, start, end, _nonnegative_seconds(clip.get("trimInSeconds")), speed, _is_image_clip(clip),
+            _Transition.from_clip(clip.get("transitionIn")),
+            _Transition.from_clip(clip.get("transitionOut")),
         ))
         video_end = max(video_end, end)
 
@@ -243,7 +305,11 @@ def _build_ffmpeg_command(
                     f"[{input_index}:v:0]setpts=(PTS-STARTPTS)/{speed},fps={fps},"
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
-                    f"tpad=stop_mode=clone:stop={nframes},trim=end_frame={nframes}{label}"
+                    f"format=yuv420p,tpad=stop_mode=clone:stop={nframes},"
+                    f"trim=end_frame={nframes},setpts=PTS-STARTPTS{label}"
+                )
+                label = _apply_picture_transitions(
+                    filters, label, clip, start, end, width, height, fps, len(video_labels),
                 )
             video_labels.append(label)
         filters.append(f"{''.join(video_labels)}concat=n={len(video_labels)}:v=1:a=0[vout]")
