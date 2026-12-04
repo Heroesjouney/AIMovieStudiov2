@@ -114,6 +114,12 @@ def _nonnegative_seconds(value, default: float = 0.0) -> float:
     return default
 
 
+def _volume_gain(value) -> float:
+    if type(value) in (int, float) and math.isfinite(value):
+        return max(0.0, min(1.0, float(value)))
+    return 1.0
+
+
 def _get_clip_duration(clip: dict) -> float:
     trim_in = _nonnegative_seconds(clip.get("trimInSeconds"))
     trim_out = _nonnegative_seconds(clip.get("trimOutSeconds"))
@@ -335,12 +341,23 @@ def _build_ffmpeg_command(
         input_index = len(inputs)
         inputs.append(["-ss", str(trim_in), "-t", str(duration), "-i", str(path)])
         label = f"[a{len(audio_labels)}]"
-        # Address delay in samples after resampling all tracks to 48 kHz.
+        chain = [
+            "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
+            "asetpts=PTS-STARTPTS",
+        ]
+        gain = _volume_gain(clip.get("volume")) * _volume_gain(clip.get("_track_volume"))
+        if gain != 1:
+            chain.append(f"volume={gain}")
+        fade_in = min(duration, _nonnegative_seconds(clip.get("fadeInSeconds")))
+        fade_out = min(duration, _nonnegative_seconds(clip.get("fadeOutSeconds")))
+        if fade_in:
+            chain.append(f"afade=t=in:st=0:d={fade_in}")
+        if fade_out:
+            chain.append(f"afade=t=out:st={duration - fade_out}:d={fade_out}")
+        # Apply clip-relative edits before delaying the clip to its timeline position.
         delay = round(start * 48000)
-        filters.append(
-            f"[{input_index}:a:0]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
-            f"asetpts=PTS-STARTPTS,adelay={delay}S:all=1{label}"
-        )
+        chain.append(f"adelay={delay}S:all=1")
+        filters.append(f"[{input_index}:a:0]{','.join(chain)}{label}")
         audio_end = max(audio_end, start + duration)
         audio_labels.append(label)
 
@@ -424,7 +441,7 @@ async def _run_render_job(job_id: str, project_id: str, timeline: dict, preset: 
         audio_clips = []
         for track in timeline.get("audioTracks", []):
             for clip in track.get("clips", []):
-                audio_clips.append(clip)
+                audio_clips.append({**clip, "_track_volume": track.get("volume")})
 
         fmt = timeline.get("format", {})
         width = fmt.get("width", 1920)
