@@ -148,6 +148,19 @@ def _picture_spans(clips: list[_PictureClip], end_frame: int):
         yield previous
 
 
+def _has_no_audio_stream(path: Path) -> bool:
+    """Only skip audio if ffprobe confirms that the media has no audio stream."""
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+             "stream=index", "-of", "csv=p=0", str(path)],
+            capture_output=True, check=False, timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and not result.stdout.strip()
+
+
 def _build_ffmpeg_command(
     clips: List[dict],
     audio_clips: List[dict],
@@ -179,11 +192,17 @@ def _build_ffmpeg_command(
 
     audio_end = 0.0
     audio_labels = []
+    silent_shots: dict[Path, bool] = {}
     for clip in audio_clips:
         path = _resolve_source_url(clip.get("sourceUrl", ""))
         if not path:
             print(f"[render] WARNING: could not resolve audio sourceUrl: {clip.get('sourceUrl', '')}")
             continue
+        if clip.get("sourceType") == "shot":
+            if path not in silent_shots:
+                silent_shots[path] = _has_no_audio_stream(path)
+            if silent_shots[path]:
+                continue
         duration = _get_clip_duration(clip)
         trim_in = _nonnegative_seconds(clip.get("trimInSeconds"))
         start = _nonnegative_seconds(clip.get("startTime"))
@@ -289,7 +308,9 @@ async def _run_render_job(job_id: str, project_id: str, timeline: dict, preset: 
         output_dir.mkdir(parents=True, exist_ok=True)
         output_path = output_dir / f"render_{job_id}.mp4"
 
-        cmd = _build_ffmpeg_command(video_clips, audio_clips, str(output_path), width, height, fps)
+        cmd = await asyncio.to_thread(
+            _build_ffmpeg_command, video_clips, audio_clips, str(output_path), width, height, fps,
+        )
 
         if not cmd:
             job["status"] = "failed"
