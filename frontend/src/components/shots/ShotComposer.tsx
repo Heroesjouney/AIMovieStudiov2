@@ -83,9 +83,11 @@ export function ShotComposer({ projectId }: { projectId: string }) {
     label: `S${i + 1}`,
   }));
 
-  const actionAxisAngle = sceneShotsWithAngles.length > 0
-    ? sceneShotsWithAngles[0].generation_recipe.params.horizontal_angle
-    : undefined;
+  // The axis of action reference: camera angles are master-relative by design
+  // (the backend compiles orbits relative to the master frame), so the master
+  // axis is 0° in this space BY CONSTRUCTION. Using the first positioned shot's
+  // angle as the axis — the old behavior — picked an arbitrary line.
+  const actionAxisAngle = sceneShotsWithAngles.length > 0 ? 0 : undefined;
 
   const sceneRecipeAssetIds = new Set((selectedScene?.reference_assets || []).map((a: any) => a.asset_id));
 
@@ -430,6 +432,9 @@ export function ShotComposer({ projectId }: { projectId: string }) {
               isFirstShotInScene={isFirstShotInScene}
               sceneRecipeCount={sceneRecipeCount}
               referenceFrameUrl={referenceFrameUrl || undefined}
+              ringViews={selectedScene?.angle_ring?.views
+                ? Object.entries(selectedScene.angle_ring.views).map(([deg, url]) => ({ angle: Number(deg), url })).filter((v) => v.url)
+                : undefined}
               widgetPreviousShots={widgetPreviousShots}
               actionAxisAngle={actionAxisAngle}
               lastShotAngle={lastShotAngle}

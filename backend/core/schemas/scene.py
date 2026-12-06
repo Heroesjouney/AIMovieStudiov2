@@ -12,12 +12,17 @@ from pydantic import BaseModel, Field
 
 
 class SceneTimeOfDay(str, Enum):
+    PRE_DAWN = "pre_dawn"
     DAWN = "dawn"
     MORNING = "morning"
+    MIDDAY = "midday"
+    AFTERNOON = "afternoon"
     DAY = "day"
     GOLDEN_HOUR = "golden_hour"
     DUSK = "dusk"
+    EVENING = "evening"
     NIGHT = "night"
+    MIDNIGHT = "midnight"
     INTERIOR = "interior"
 
 
@@ -30,6 +35,14 @@ class SceneMood(str, Enum):
     ACTION = "action"
     ROMANTIC = "romantic"
     HORROR = "horror"
+    SERENE = "serene"
+    EPIC = "epic"
+    INTIMATE = "intimate"
+    OMINOUS = "ominous"
+    WHIMSICAL = "whimsical"
+    NOSTALGIC = "nostalgic"
+    TRIUMPHANT = "triumphant"
+    CHAOTIC = "chaotic"
 
 
 class SceneLighting(str, Enum):
@@ -45,6 +58,13 @@ class SceneLighting(str, Enum):
     BLUE_HOUR = "blue_hour"
     NEON = "neon"
     MOONLIGHT = "moonlight"
+    CANDLELIGHT = "candlelight"
+    FLUORESCENT = "fluorescent"
+    VOLUMETRIC = "volumetric"
+    WINDOW_LIGHT = "window_light"
+    SCREEN_GLOW = "screen_glow"
+    OVERCAST = "overcast"
+    SPOTLIGHT = "spotlight"
 
 
 class SceneAssetRef(BaseModel):
@@ -60,8 +80,6 @@ class SceneDefaults(BaseModel):
     """Baseline parameters applied to new shots in this scene."""
     aspect_ratio: str = Field(default="16:9")
     art_style: Optional[str] = Field(default=None, description="Scene DNA — style tokens inherited by every frame")
-    composition_preset: Optional[str] = None
-    lighting_mood: Optional[str] = None
     hero_cast_id: Optional[str] = None
     location_id: Optional[str] = None
     prop_id: Optional[str] = None

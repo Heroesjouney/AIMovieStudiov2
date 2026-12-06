@@ -1,3 +1,151 @@
+## Asset Library Performance: Real Thumbnails, Persistent Mount, Lazy Decode
+
+The library took seconds to expand because the "thumbnail" field was a lie — it aliased the full-resolution primary PNG. Every expand fetched and decoded ~40MB of lossless PNGs (avg 1.9MB, max 4MB each × 22 assets) to render 60px grid squares, and PNG decode of that volume froze the main thread.
+
+Three compounding fixes:
+
+1. **Real server-side thumbnails** — Pillow-resized 256px JPEGs (q82), generated at asset save time (upload + save-generated, both create and update paths) in `routes_assets.py`. Planet master: 1.4MB PNG → 8.3KB thumb, a ~170× reduction per image. All 22 existing assets backfilled; backend restarted; verified 22/22 serving.
+2. **Keep-mounted library** — collapse no longer unmounts `AssetLibrary`; it hides via CSS. React state, fetched data, and decoded images survive collapse, so re-expanding costs nothing after the first open.
+3. **Lazy/async image attributes** — `loading="lazy" decoding="async"` on all MediaLibrary `<img>` tags; offscreen images no longer decode eagerly at mount.
+
+## The Vanilla Qwen Regime: Quality Pipeline Overhaul, Compositor Seclusion
+
+### The turbo overshoot discovery — why everything was painterly
+- The Generate tab workflow loaded qwen_image_2.1_turbo LoRA (a 4-8 step
+  distillation accelerator) unconditionally. At any quality step count the
+  compressed trajectory overshoots and overworks texture into a painterly,
+  matte-painting finish. Meanwhile the ring chain — no turbo, 28 vanilla
+  steps — produced photographic landscapes. Same base model, opposite texture.
+- Driver now neutralizes the turbo LoRA (strength 0) whenever steps >= 16 —
+  distilled acceleration exists only to enable few-step rendering, and has no
+  purpose in the many-step regime. Fast drafts (steps < 16) still engage it.
+
+### Official qwen baseline adopted everywhere
+- Qwen-Image official inference: 50 steps, true_cfg 4.0. The 8-step/cfg-1.0
+  regime was Lightning-LoRA-specific and had contaminated every default in
+  the app. New baselines: Generate panel defaults steps 32 / cfg 4.0;
+  establishing shots hardcode 32/4.0; coverage inheritance floors to 32/4.0
+  even for pre-fix legacy masters.
+- Steps/cfg auto-pairing in the UI: >= 16 steps pairs cfg 4.0 (vanilla),
+  below pairs 1.0 (turbo) — the mismatch in either direction is the bug
+  class this whole episode taught.
+- Negative prompt channel is live for the first time in project history
+  (mathematically inert at cfg 1.0).
+
+### Resolution honesty
+- Type-aware aspect presets at the full ~2MP envelope: locations get cinematic
+  ratios (2176x912 default, widescreen, vista, vertical canyon); characters
+  full-body/bust/sheet; props square/horizontal/tall; vehicles profile/wide/box.
+  The old "Wide 1280x720" preset secretly downgraded render density — a preset
+  must never be a trap.
+- CRITICAL FIX: megapixels now derives from canvas dimensions for ALL types —
+  previously reset to null for non-locations, and the driver filled null with
+  1.0MP, silently halving every character/prop/vehicle render.
+- Location canvas snap is assertive at type-switch time rather than conditional
+  on the previous size being exactly 1024.
+
+### Prompt enhancement infrastructure
+- Enhance with AI button in Generate: text-only VL query (image input is
+  optional on AILab_QwenVL) rewrites terse ideas into dense craft language,
+  type-aware. Photographic anchoring rules hard-encoded: process language
+  (camera/film/lens/DoF) not claims; 8K/unreal-engine class tokens banned
+  (they invoke CGI aesthetics, not photography); deep focus for landscapes;
+  "photograph" must anchor the start.
+
+### Lightbox/modal compositor seclusion
+- Multi-day ghosting bug: shot-panel/compass ring thumbnails painted through
+  even opaque z-200 overlays. Root cause: elements inside 3D-transformed
+  contexts composite into GPU layers that desync from z-order in Chromium —
+  hit-testing reported correct order while pixels disagreed. Not fixable in
+  CSS because CSS was never wrong.
+- The cure is seclusion, not stacking: while any lightbox or asset modal is
+  open, the entire app root is visibility-hidden (body[data-lightbox] flag,
+  refcounted for nesting). Asset modal portaled to document.body so it
+  survives the hiding. Verified pixel-perfect in live reproduction.
+
+### Operations
+- ComfyUI pre-flight health check: /system_stats ping before job acceptance,
+  fails fast instead of 15-minute silent void.
+- Generation job persistence: ComfyUI prompt_ids persist to disk per status
+  transition, rehydrated at driver init — backend restarts resume polling
+  in-flight renders instead of orphaning them.
+- Ring build errors surface in the UI (red text under the button) — no more
+  devtools archaeology.
+
+
+## Angle Ring Canon: Asset-Level Ownership, Exterior Breakthrough, Operations Hardening
+
+### Ring generation completed and wired end-to-end
+- Chained ring endpoint (POST /scenes/{project}/{scene}/ring): renders 90/180/270
+  sequentially from the master alone — location product photos proved to be active
+  poison (showroom drag), so master-only anchoring is architectural law. Each member
+  references master + all prior members so invention propagates coherently.
+- Angle-aware reference selection in coverage compile: the nearest ring view within
+  60 degrees rides into references alongside the master (0-deg excluded — it IS the
+  master). Compass thumbnails in the orbit widget with proximity emphasis: ring
+  thumbs grow and brighten when the camera approaches a canon direction.
+- Ring chip in scene card header: build/building/ready states, expandable viewer
+  strip with lightbox, rebuild link.
+
+### Rings belong to places: asset-level ownership
+- Architectural pivot: angles are a property of the place, not one frame of it.
+  Location assets now carry their ring (POST /generate/location-ring) — chained
+  90/180/270 renders stored in the asset folder, metadata travels with the asset.
+- Compile precedence: coverage shots prefer a ringed recipe location's canon;
+  scene-chained ring survives as fallback for scenes without ringed locations.
+- Scene enrichment: scenes borrowing a ringed location expose its views as their
+  own angle_ring — compass, proximity emphasis, and reference selection work
+  unchanged regardless of which ownership model supplied the canon.
+- "Build angle ring" button in the asset detail panel with live progress.
+
+### Prompt engineering: the hard-won lessons encoded
+- Never say "empty room" — reads as absence-of-context and invites the white void.
+  Describe the environment positively so the place itself is the subject.
+- CFG 1.0 means negatives are decorative — the positive prompt is the only channel.
+- Prompt nouns are construction orders: "walls, windows, ceiling" literally built
+  walls into the alien planet exteriors. First fix (neutral language) was
+  insufficient — the multiangle LoRA is a turntable model and boxes unbounded
+  landscapes into dioramas regardless.
+- BREAKTHROUGH: anti-boundedness dialect validated on the alien planet master —
+  "camera rotates in place", "endless wilderness stretching to the horizon in
+  every direction", "open sky overhead, no walls, no ceiling", "terrain continues
+  unbounded" — defeated the container prior. Verified visually: open sky, correct
+  spire displacement, repositioned suns, coherent grade.
+- Dual-dialect system: a one-shot VL classification (interior/exterior) selects
+  the ring prompt dialect at build time. Exterior verdict gets anti-container
+  language; interior/uncertain gets bounded-volume anchoring (validated office
+  chain). Uncertainty defaults interior — boxed exteriors are catastrophic,
+  relaxed interiors still have the master anchoring them. Wired into both the
+  asset ring and the scene fallback ring.
+
+### Location generation quality ladder (Generate panel)
+- Landscape scaffold: location prompts auto-enriched with cinematic wide-shot /
+  atmospheric-depth / scale / directional-light language — short prompts starve
+  the CFG-1.0 pipeline and render muddy without it.
+- Type-aware defaults: locations get 2176x912 canvas (~2MP at 2.39:1 — correct
+  for both z-image native density and qwen megapixels) and 2.0 megapixels;
+  subjects keep square 1024 / auto. User-customized values always respected.
+- Pixelation root-caused: z-image txt2img renders width x height natively — the
+  megapixels knob is a qwen-only concept (ImageScaleToTotalPixels), so the
+  "model doesn't support resolution" message meant the canvas itself was the
+  density control all along.
+
+### State-loss and operations hardening
+- Candidate-loss fix: poll completion delivered into unmounted panels vaporized
+  results. pendingCandidates moved to the global store; panels hydrate on mount.
+- Immortal-spinner fix: async ring builds die with the process, so orphaned
+  "building" markers (scene rings and asset rings) are swept to honest "failed"
+  at startup with rebuild instructions.
+- Building-state poll: scenes list slow-polls whenever any ring is building —
+  no more manual refresh regardless of who started the build.
+- Ring render dimensions follow the scene's own aspect from scene DNA instead
+  of a hardcoded size.
+- THE ZOMBIE ERA ENDS: --reload removed from backend operation. Windows socket
+  inheritance let orphaned uvicorn workers serve stale code through inherited
+  sockets across multiple incidents (404s on existing endpoints, phantom version
+  lottery). Backend now runs as a single deterministic process — the server you
+  have is the code you have. Manual restart after backend edits.
+
 
 ## [IN PROGRESS] Coverage-system build — approved full build, blueprint ready
 

@@ -186,9 +186,20 @@ def _build_scene_context_prefix(shot: dict, scene_obj: dict, prompt: str) -> str
         context_parts.append(scene_desc)
     tod = scene_obj.get("time_of_day", "")
     if tod:
+        # Cinematographically dense — at CFG 1.0 every token is the only channel,
+        # and thin labels like "dawn light" barely move the grade.
         tod_labels = {
-            "dawn": "dawn light", "morning": "morning light", "day": "daytime",
-            "golden_hour": "golden hour", "dusk": "dusk", "night": "nighttime",
+            "pre_dawn": "pre-dawn, deep blue twilight before sunrise, world half-visible in cold dimness",
+            "dawn": "dawn, cold blue-gray first light, long soft shadows, faint low mist",
+            "midday": "midday, harsh overhead sun, short hard shadows, bright flat illumination",
+            "afternoon": "afternoon, warm settling daylight, lengthening shadows",
+            "morning": "morning, crisp clear daylight, fresh cool tones",
+            "day": "daytime, bright neutral daylight",
+            "golden_hour": "golden hour, warm low amber sun, long glowing shadows, warm rim light",
+            "dusk": "dusk, fading magenta sky, deepening blue shadows, first artificial lights glowing",
+            "evening": "evening, warm artificial lights dominating, residual dim sky",
+            "night": "nighttime, deep blue-black sky, pools of artificial light in darkness",
+            "midnight": "midnight, pitch darkness, sparse isolated light sources, deepest black shadows",
             "interior": "interior setting",
         }
         tod_label = tod_labels.get(tod, tod.replace("_", " "))
@@ -197,10 +208,21 @@ def _build_scene_context_prefix(shot: dict, scene_obj: dict, prompt: str) -> str
     mood = scene_obj.get("mood", "")
     if mood and mood != "neutral":
         mood_labels = {
-            "tense": "tense atmosphere", "joyful": "joyful atmosphere",
-            "melancholic": "melancholic atmosphere", "mysterious": "mysterious atmosphere",
-            "action": "high energy", "romantic": "romantic atmosphere",
-            "horror": "dark horror atmosphere",
+            "tense": "tense coiled atmosphere, uneasy stillness, shadow-weighted framing",
+            "joyful": "joyful bright atmosphere, lively warmth, open airy feeling",
+            "melancholic": "melancholic atmosphere, muted desaturated tones, quiet loneliness",
+            "mysterious": "mysterious atmosphere, veiled shadow, withheld detail, hazy depth",
+            "action": "high energy, kinetic intensity, dynamic urgency",
+            "romantic": "romantic atmosphere, soft warm intimacy, gentle golden glow",
+            "horror": "dread-laden horror atmosphere, oppressive darkness, cold sickly pallor",
+            "serene": "serene tranquil atmosphere, calm balanced stillness, gentle even tones",
+            "epic": "epic sweeping grandeur, monumental scale, awe-inspiring vastness",
+            "intimate": "intimate close atmosphere, warm personal proximity, shallow enclosing softness",
+            "ominous": "ominous foreboding atmosphere, approaching dread, heavy brooding weight",
+            "whimsical": "whimsical playful atmosphere, lighthearted charm, fanciful brightness",
+            "nostalgic": "nostalgic atmosphere, warm faded memory tones, gentle aged softness",
+            "triumphant": "triumphant atmosphere, soaring victorious energy, radiant uplift",
+            "chaotic": "chaotic atmosphere, turbulent disordered energy, unstable visual rhythm",
         }
         mood_label = mood_labels.get(mood, f"{mood} mood")
         if mood_label not in prompt.lower():
@@ -208,12 +230,24 @@ def _build_scene_context_prefix(shot: dict, scene_obj: dict, prompt: str) -> str
     lighting = scene_obj.get("lighting", "")
     if lighting and lighting != "natural":
         lighting_labels = {
-            "low_key": "low-key lighting", "high_key": "high-key lighting",
-            "rembrandt": "Rembrandt lighting", "split": "split lighting",
-            "backlit": "backlit lighting", "practical": "practical lighting",
-            "chiaroscuro": "chiaroscuro lighting", "golden_hour": "golden hour lighting",
-            "blue_hour": "blue hour lighting", "neon": "neon lighting",
-            "moonlight": "moonlight",
+            "low_key": "low-key lighting, deep shadow dominance, single hard source, high contrast",
+            "high_key": "high-key lighting, bright even illumination, minimal shadow, airy tones",
+            "rembrandt": "Rembrandt lighting, dramatic key with deep shadow falloff on one side",
+            "split": "split lighting, one half lit one half in shadow, stark dramatic contrast",
+            "backlit": "strong backlight, rim-lit edges, glowing silhouettes, atmospheric haze",
+            "practical": "practical lighting from visible sources — lamps, screens, candles — warm pools of light in surrounding darkness",
+            "chiaroscuro": "chiaroscuro lighting, extreme sculptural light-dark contrast",
+            "golden_hour": "golden hour lighting, warm amber directional light, long soft shadows",
+            "blue_hour": "blue hour lighting, cool twilight-blue ambient with warm artificial accents",
+            "neon": "neon lighting, saturated color spill, electric glow, reflective surfaces",
+            "moonlight": "moonlight, cold silver-blue light, soft deep shadows",
+            "candlelight": "candlelight, warm flickering amber glow, dancing shadows, intimate falloff",
+            "fluorescent": "fluorescent lighting, cold institutional green-white overhead light, flat even harshness",
+            "volumetric": "volumetric lighting, visible light shafts cutting through atmospheric haze, dramatic god rays",
+            "window_light": "soft window light, directional natural daylight, gentle shadow gradient",
+            "screen_glow": "screen glow, cold blue-white light from monitors illuminating faces in darkness",
+            "overcast": "overcast lighting, soft shadowless diffusion, muted even gray daylight",
+            "spotlight": "spotlight, hard focused beam isolating the subject, surrounding darkness",
         }
         light_label = lighting_labels.get(lighting, lighting.replace("_", " "))
         if light_label not in prompt.lower():
@@ -327,8 +361,14 @@ def _shot_reference_paths(
     shot_assets: List[dict], asset_map: dict, continuity_paths: List[str],
     establishing_frame: Optional[str], explicit_paths: Optional[List[str]], model_id: str,
     reference_limit: Optional[int] = None,
+    ring_view: Optional[str] = None,
 ) -> List[str]:
     required = [establishing_frame] if establishing_frame else []
+    # The ring view sits directly behind the master: it is the scene's canonical
+    # environment from the camera's actual direction — the difference between
+    # referencing what the room looks like over there and improvising it.
+    if ring_view and ring_view != establishing_frame and ring_view not in required:
+        required.append(ring_view)
     def _asset_role(asset: dict) -> str:
         record = asset_map.get(asset.get("asset_id"), {})
         return record.get("type") or asset.get("role") or asset.get("asset_type", "subject")
@@ -391,29 +431,38 @@ async def _vl_detect_subject_position(frame_path: str, driver) -> tuple:
     return result
 
 
-async def _vl_run_query(image_path: str, custom_prompt: str, driver, max_tokens: int = 60) -> Optional[str]:
+async def _vl_run_query(image_path: str, custom_prompt: str, driver, max_tokens: int = 60, text_only: bool = False) -> Optional[str]:
     """Generic VL query: upload image, run qwen_vl_caption with a custom prompt,
     poll for the text reply. Returns raw reply text or None."""
     try:
         workflow = driver._load_workflow("qwen_vl_caption")
         if not workflow:
             return None
-        local = driver._resolve_local_path(image_path)
-        if not local:
+        local = None if text_only else driver._resolve_local_path(image_path)
+        if not text_only and not local:
             return None
         async with driver._get_session() as session:
-            comfy_name = await driver._upload_to_comfy(session, local)
+            comfy_name = await driver._upload_to_comfy(session, local) if local else None
             wf = json.loads(json.dumps(workflow))
             fpfx = f"qwen_vlq_{uuid.uuid4().hex[:8]}"
+            drop_nodes = []
             for node_id, node in wf.items():
                 ct = node.get("class_type")
                 if ct == "LoadImage" and "{input_image}" in str(node["inputs"].get("image", "")):
-                    wf[node_id]["inputs"]["image"] = comfy_name
+                    if comfy_name:
+                        wf[node_id]["inputs"]["image"] = comfy_name
+                    else:
+                        drop_nodes.append(node_id)  # text-only: drop the image node
+                        continue
                 elif ct == "AILab_QwenVL":
                     wf[node_id]["inputs"]["custom_prompt"] = custom_prompt
                     wf[node_id]["inputs"]["max_tokens"] = max_tokens
+                    if text_only:
+                        wf[node_id]["inputs"].pop("image", None)
                 elif ct == "SaveStringKJ":
                     wf[node_id]["inputs"]["filename_prefix"] = fpfx
+            for _dn in drop_nodes:
+                wf.pop(_dn, None)
             async with session.post(f"{driver.comfy_url}/prompt", json={"prompt": wf}) as resp:
                 if resp.status != 200:
                     return None
@@ -439,6 +488,42 @@ async def _vl_run_query(image_path: str, custom_prompt: str, driver, max_tokens:
             return None
     except Exception as e:
         print(f"[routes_shots] VL query failed: {e}")
+    return None
+
+
+async def _vl_detect_subject_bbox(frame_path: str, driver) -> Optional[tuple]:
+    """VL bbox of the main person as (x1, y1, x2, y2) normalized, or None."""
+    try:
+        import re as _re
+        local = driver._resolve_local_path(frame_path)
+        if not local:
+            return None
+        coord_prompt = (
+            "Detect the main person in this image. Output ONLY their bounding box as "
+            "JSON in this exact format: {\"bbox_2d\": [x1, y1, x2, y2]} where x1,y1 is "
+            "the top-left corner and x2,y2 the bottom-right corner, all normalized "
+            "between 0 and 1 relative to image width and height. No other text."
+        )
+        txt = await _vl_run_query(frame_path, coord_prompt, driver, max_tokens=60)
+        if not txt:
+            return None
+        _arr = _re.search(r"\[([\d.,\s]+)\]", txt)
+        nums = [float(n) for n in _re.findall(r"\d*\.\d+|\d+", _arr.group(1) if _arr else txt)][:4]
+        if len(nums) != 4:
+            return None
+        x1, y1, x2, y2 = nums
+        if max(nums) > 1.5:
+            try:
+                from PIL import Image as _Img
+                with _Img.open(local) as _im:
+                    iw, ih = _im.size
+            except Exception:
+                iw, ih = 1344.0, 576.0
+            x1, y1, x2, y2 = x1 / iw, y1 / ih, x2 / iw, y2 / ih
+        if 0.0 <= x1 < x2 <= 1.0 and 0.0 <= y1 < y2 <= 1.0:
+            return (x1, y1, x2, y2)
+    except Exception as e:
+        print(f"[routes_shots] bbox detect failed: {e}")
     return None
 
 
@@ -549,10 +634,37 @@ async def _vl_identity_check(frame_path: str, sheet_paths: List[str], driver) ->
         frame_local = _local(frame_path)
         if not frame_local:
             return None
-        # Normalize heights and concatenate horizontally: [frame | sheet A | sheet B]
+        # Person-crop normalization: comparing a full wide frame against a studio
+        # sheet stacks the deck — the frame's face is tiny and differently lit,
+        # which the VL reads as difference in the PERSON (false-positive drift
+        # verdicts on well-preserved identities, validated). Crop tightly around
+        # the subject first so both sides present a comparable person-scale.
+        cropped_frame = frame_local
+        bbox = await _vl_detect_subject_bbox(frame_path, driver)
+        if bbox:
+            try:
+                with Image.open(frame_local) as im:
+                    W0, H0 = im.size
+                    x1, y1, x2, y2 = bbox
+                    # generous margin around the person — hair and shoulders matter
+                    mx = (x2 - x1) * 0.35
+                    my = (y2 - y1) * 0.25
+                    cx1 = max(0, int((x1 - mx) * W0))
+                    cy1 = max(0, int((y1 - my) * H0))
+                    cx2 = min(W0, int((x2 + mx) * W0))
+                    cy2 = min(H0, int((y2 + my) * H0))
+                    if cx2 - cx1 > 32 and cy2 - cy1 > 32:
+                        person = im.crop((cx1, cy1, cx2, cy2))
+                        cropped_frame = vault_dir / "generated" / f"identity_person_{uuid.uuid4().hex[:8]}.png"
+                        cropped_frame.parent.mkdir(parents=True, exist_ok=True)
+                        person.save(cropped_frame, "PNG")
+            except Exception as e:
+                print(f"[identity] person crop failed, using full frame: {e}")
+                cropped_frame = frame_local
+        # Normalize heights and concatenate horizontally: [person | sheet A | sheet B]
         imgs = []
         target_h = 512
-        for lp in [frame_local] + [_local(sp) for sp in sheet_paths[:2]]:
+        for lp in [cropped_frame] + [_local(sp) for sp in sheet_paths[:2]]:
             if lp is None:
                 continue
             try:
@@ -578,15 +690,19 @@ async def _vl_identity_check(frame_path: str, sheet_paths: List[str], driver) ->
 
         n_sheets = len(imgs) - 1
         prompt = (
-            f"This is a side-by-side comparison. The leftmost image is a film frame. "
+            f"This is a side-by-side comparison. The leftmost image is a person cropped from a film frame. "
             f"The other {'image is a character reference sheet' if n_sheets == 1 else 'images are character reference sheets'}. "
-            "Compare the main person in the film frame with the person in the reference sheet(s): "
-            "facial structure, hair, age, build. Is the person in the frame the SAME individual as a reference character? "
+            "The images differ in lighting, color grading and photographic quality — IGNORE those differences entirely. "
+            "Compare only facial structure, hair shape and color, age, and build. "
+            "Is the person the SAME individual as a reference character? "
+            "If the face is too small, turned away, or occluded to judge confidently, answer UNCERTAIN. "
             "Answer with exactly one word: SAME, DIFFERENT, or UNCERTAIN."
         )
         txt = await _vl_run_query(comp_url, prompt, driver, max_tokens=20)
         try:
             comp_local.unlink(missing_ok=True)
+            if cropped_frame != frame_local:
+                Path(cropped_frame).unlink(missing_ok=True)
         except Exception:
             pass
         if not txt:
@@ -953,6 +1069,7 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         if target_zoom >= _zoom_gate and crop_ratio < 0.92:
             effective_lang_zoom = wide_zoom
             pending_composition = {
+                "created_at": datetime.utcnow().isoformat(),
                 "subject_x": round(subj_x, 4),
                 "subject_y": round(subj_y, 4),
                 "crop_scale": round(crop_ratio, 4),
@@ -1159,9 +1276,46 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         if r not in ref_paths:
             ref_paths.append(r)
 
+    # Angle-aware environment anchoring: when the scene has a built ring, the
+    # nearest member to the camera's direction rides as a reference. Coverage
+    # stops inventing the room's unseen sides — it references them. The 0°
+    # member IS the master, already referenced; only non-zero members add.
+    ring_view = None
+    if scene_obj and not is_establishing and req.horizontal_angle is not None:
+        # Canon precedence: a location asset carrying angle_views outranks the
+        # scene-derived ring — angles belong to the place, and the asset canon
+        # was rendered from richer truth than a master chain.
+        _ring_views = None
+        try:
+            # shot_assets entries carry "role", never "type" — the type lives on
+            # the library record. Look it up or the precedence never fires.
+            for _a in (shot_assets or []):
+                _rec = asset_map.get(_a.get("asset_id"), {}) if asset_map else {}
+                if (_rec.get("type") == "location") and (_rec.get("ring_status") == "ready") and _rec.get("angle_views"):
+                    _ring_views = _rec["angle_views"]
+                    print(f"[routes_shots] ring canon from location asset '{_rec.get('name','?')}'")
+                    break
+        except Exception:
+            pass
+        _ring = (scene_obj.get("angle_ring") or {})
+        if not _ring_views and _ring.get("status") == "ready" and _ring.get("views"):
+            _ring_views = _ring["views"]
+        if _ring_views:
+            def _angdist(a, b):
+                return abs(((a - b + 180) % 360) - 180)
+            _best_deg, _best_path, _best_d = None, None, 999.0
+            for _deg_str, _vp in _ring_views.items():
+                _d = _angdist(req.horizontal_angle, float(_deg_str))
+                if _d < _best_d:
+                    _best_deg, _best_path, _best_d = _deg_str, _vp, _d
+            if _best_path and _best_deg != "0" and _best_d <= 60:
+                ring_view = _best_path
+                print(f"[routes_shots] ring anchor: nearest view {_best_deg}deg for camera {req.horizontal_angle}deg (dist {_best_d:.0f})")
+
     ref_paths = _shot_reference_paths(
         shot_assets, asset_map, ref_paths, establishing_frame, req.reference_image_paths, req.model_id,
         reference_limit=driver.get_info().max_reference_images,
+        ring_view=ring_view,
     )
     # Lens character applies to ALL coverage, extraction or re-render: optical
     # language (compression, bokeh, DoF) is how a close-up stops looking like a
@@ -1194,13 +1348,32 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
     if len(effective_prompt) > 4000:
         raise HTTPException(status_code=400, detail="The combined shot prompt and recipe instructions exceed 4000 characters. Shorten the prompt or asset descriptions.")
 
+    # Phantom-person defense: left to its priors, diffusion populates environmental
+    # frames — offices statistically contain bystanders, and every one is a cast
+    # member nobody hired. Positive instruction carries most of the weight
+    # (negatives are weak at low cfg), negative backs it up.
+    n_chars = len(character_images)
+    phantom_negative = ""
+    # Crowd-intent bypass: a prompt that explicitly asks for population ("busy
+    # office", "crowded lobby") means the phantoms are the point — defense off.
+    import re as _re_crowd
+    _crowd_intent = bool(_re_crowd.search(r"(?i)(crowd|crowded|busy|bustling|people walking|pedestrians|extras|background people)", req.prompt or ""))
+    if not _crowd_intent and n_chars == 1:
+        effective_prompt = effective_prompt.rstrip() + ", exactly one person in the entire frame, no other people anywhere"
+        phantom_negative = "multiple people, second person, extra people, background figures, bystanders, crowd, "
+        print("[routes_shots] phantom defense: single-character scene — singleton instruction + negative injected")
+    elif not _crowd_intent and n_chars > 1:
+        effective_prompt = effective_prompt.rstrip() + f", exactly {n_chars} people in the frame, no other people anywhere"
+        phantom_negative = "extra people, background figures, bystanders, crowd, "
+        print(f"[routes_shots] phantom defense: {n_chars}-character scene — cast-count instruction + negative injected")
+
     print(f"[routes_shots] characters={len(character_images)}, location={'yes' if location_image else 'no'}, has_establishing={'yes' if establishing_frame else 'no'}, action={'yes' if has_action else 'no'}")
     print(f"[routes_shots] effective_prompt={effective_prompt}")
     print(f"[routes_shots] ref_paths={ref_paths}")
 
     # Default negative prompt — kept short for qwen_image_edit (cfg=1 means
     # minimal negative guidance influence)
-    base_negative = "deformed, extra limbs, blurry, low quality, watermark, text"
+    base_negative = phantom_negative + "deformed, extra limbs, blurry, low quality, watermark, text"
     if has_action:
         base_negative = "static pose, standing still, " + base_negative
     if is_establishing:
@@ -1296,6 +1469,8 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
     extra_params = {}
     if req.cfg is not None:
         extra_params["cfg"] = req.cfg
+    else:
+        extra_params["cfg"] = 4.0  # vanilla qwen guidance — negative channel live
     if req.steps is not None:
         extra_params["steps"] = req.steps
     elif is_establishing:
@@ -1303,8 +1478,8 @@ async def generate_shot_frame(req: ShotFrameGenerateRequest):
         # crop, orbit reference and img2img anchor inherits their pixels. The
         # workflow default of 8 steps is a draft setting that leaves masters
         # cartoony-smooth; photoreal micro-texture only emerges in later steps.
-        extra_params["steps"] = 28
-        print("[routes_shots] establishing shot: quality steps=28 (overriding draft default of 8)")
+        extra_params["steps"] = 32
+        print("[routes_shots] establishing shot: quality steps=32 (vanilla qwen baseline)")
     extra_params["shot_type"] = "establishing" if is_establishing else "subsequent"
     if req.composition_preset:
         extra_params["composition_preset"] = req.composition_preset
@@ -1798,6 +1973,8 @@ async def generate_shot_variation(req: ShotVariationRequest):
     effective_negative = req.negative_prompt if req.negative_prompt is not None else source_recipe.get("resolved_negative_prompt")
     extra_params = {key: source_params[key] for key in ("cfg", "steps", "loras", "checkpoint_override", "megapixels")
                     if same_model and source_params.get(key) is not None}
+    extra_params.setdefault("cfg", 4.0)
+    extra_params.setdefault("steps", 32)
     extra_params.update(req.extra_params)
     denoise = req.denoise if req.denoise is not None else (source_recipe.get("denoise") if same_model else None)
 

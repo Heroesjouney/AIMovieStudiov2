@@ -434,6 +434,7 @@ async def upload_asset(
         shutil.copyfileobj(file.file, f)
 
     image_url = f"/assets/{project_id}/{asset_id}/{filename}"
+    thumb_url = _make_thumbnail(filepath, asset_folder, project_id, asset_id) or image_url
     now = datetime.utcnow().isoformat()
     asset = {
         "id": asset_id,
@@ -443,7 +444,7 @@ async def upload_asset(
         "version": 1,
         "status": AssetStatus.READY.value,
         "primary_image": image_url,
-        "thumbnail": image_url,
+        "thumbnail": thumb_url,
         "folder_path": str(asset_folder),
         "tags": [],
         "description": description,
@@ -460,6 +461,23 @@ async def upload_asset(
     asyncio.create_task(_auto_analyze_asset(project_id, asset_id, image_url))
 
     return _asset_to_response(asset)
+
+
+def _make_thumbnail(filepath: Path, asset_folder: Path, project_id: str, asset_id: str) -> str | None:
+    """Generate a real thumbnail: 256px max-dimension JPEG next to the primary.
+    Library grids render ~60px squares — serving multi-MB PNG masters for that
+    was the library-freeze root cause (40MB of decode per expand)."""
+    try:
+        from PIL import Image
+        thumb_path = asset_folder / "thumb.jpg"
+        with Image.open(filepath) as im:
+            im = im.convert("RGB")
+            im.thumbnail((256, 256), Image.LANCZOS)
+            im.save(thumb_path, "JPEG", quality=82)
+        return f"/assets/{project_id}/{asset_id}/thumb.jpg"
+    except Exception as e:
+        print(f"[assets] thumbnail generation failed for {asset_id}: {e}")
+        return None
 
 
 class SaveGeneratedRequest(BaseModel):
@@ -553,6 +571,8 @@ async def save_generated_image(req: SaveGeneratedRequest):
             }, f, indent=2)
 
     image_url = f"/assets/{req.project_id}/{asset_id}/{filename}"
+    thumb_url = await asyncio.to_thread(_make_thumbnail, filepath, asset_folder, req.project_id, asset_id)
+    thumb_url = thumb_url or image_url
     now = datetime.utcnow().isoformat()
 
     assets = _load_assets(req.project_id)
@@ -563,7 +583,7 @@ async def save_generated_image(req: SaveGeneratedRequest):
         for a in assets:
             if a["id"] == asset_id:
                 a["primary_image"] = image_url
-                a["thumbnail"] = image_url
+                a["thumbnail"] = thumb_url
                 a["folder_path"] = str(asset_folder)
                 a["status"] = AssetStatus.READY.value
                 a["updated_at"] = now
@@ -585,7 +605,7 @@ async def save_generated_image(req: SaveGeneratedRequest):
             "version": 1,
             "status": AssetStatus.READY.value,
             "primary_image": image_url,
-            "thumbnail": image_url,
+            "thumbnail": thumb_url,
             "folder_path": str(asset_folder),
             "tags": [],
             "description": req.description or req.prompt,

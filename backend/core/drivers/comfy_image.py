@@ -90,6 +90,7 @@ class ComfyImageDriver(ImageDriver):
         self._auth_token = os.getenv("COMFY_AUTH_TOKEN", "")
         self.output_dir = output_dir or os.getenv("COMFY_OUTPUT_DIR", "")
         self._jobs: Dict[str, dict] = {}
+        self._restore_jobs()
         self._workflows: Dict[str, dict] = {}
         self._workflow_mtimes: Dict[str, float] = {}
         self._session: Optional[aiohttp.ClientSession] = None
@@ -108,6 +109,66 @@ class ComfyImageDriver(ImageDriver):
         if self._session is not None and not self._session.closed:
             await self._session.close()
         self._session = None
+
+    # --- Job persistence: survive backend restarts -------------------------
+    # Jobs live in ComfyUI, not in this process — a restart kills tracking,
+    # not rendering. Persisting prompt_ids lets a fresh backend resume polling
+    # renders that are still alive in ComfyUI's history.
+    def _jobs_file(self) -> Path:
+        d = Path(__file__).parent.parent.parent / "assets" / "generated"
+        d.mkdir(parents=True, exist_ok=True)
+        return d / "_image_jobs.json"
+
+    def _persist_jobs(self):
+        try:
+            data = {}
+            fp = self._jobs_file()
+            if fp.exists():
+                try:
+                    data = json.loads(fp.read_text(encoding="utf-8"))
+                except Exception:
+                    data = {}
+            live = {}
+            for jid, job in self._jobs.items():
+                if job.get("prompt_id") and job.get("status") not in (GenerationStatus.COMPLETED, GenerationStatus.FAILED):
+                    live[jid] = {
+                        "prompt_id": job["prompt_id"],
+                        "created_at": job.get("created_at", time.time()),
+                        "type": job.get("type"),
+                        "status": str(job.get("status")),
+                    }
+            data[self._model_id] = live
+            fp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        except Exception as e:
+            print(f"[ComfyImageDriver] job persist failed: {e}")
+
+    def _restore_jobs(self):
+        try:
+            fp = self._jobs_file()
+            if not fp.exists():
+                return
+            data = json.loads(fp.read_text(encoding="utf-8"))
+            saved = data.get(self._model_id) or {}
+            restored = 0
+            for jid, meta in saved.items():
+                if jid in self._jobs:
+                    continue
+                # Render older than 2h is certainly dead even if tracking was lost
+                if time.time() - meta.get("created_at", 0) > 7200:
+                    continue
+                self._jobs[jid] = {
+                    "status": GenerationStatus.PROCESSING,
+                    "prompt_id": meta["prompt_id"],
+                    "created_at": meta.get("created_at", time.time()),
+                    "output_images": [],
+                }
+                if meta.get("type"):
+                    self._jobs[jid]["type"] = meta["type"]
+                restored += 1
+            if restored:
+                print(f"[ComfyImageDriver] restored {restored} in-flight job(s) for {self._model_id}")
+        except Exception as e:
+            print(f"[ComfyImageDriver] job restore failed: {e}")
 
     def _load_workflow(self, name: str) -> dict:
         """Load a workflow JSON template from the workflows directory.
@@ -239,6 +300,15 @@ class ComfyImageDriver(ImageDriver):
                 if user_steps is not None and "steps" in inputs:
                     inputs["steps"] = user_steps
                     print(f"[ComfyImageDriver]   user override: steps={user_steps}")
+            elif ct == "LoraLoaderModelOnly" and "multiple_angles" in str(inputs.get("lora_name", "")).lower():
+                if not ref_paths:
+                    inputs["strength_model"] = 0.0
+                    print("[ComfyImageDriver]   multiangle LoRA neutralized (txt2img — no reference to orbit, compass-overlay bleed prevention)")
+            elif ct == "LoraLoaderModelOnly" and "turbo" in str(inputs.get("lora_name", "")).lower():
+                effective_steps = user_steps if user_steps is not None else 8
+                if effective_steps >= 16:
+                    inputs["strength_model"] = 0.0
+                    print(f"[ComfyImageDriver]   turbo LoRA neutralized (steps={effective_steps} >= 16 — distilled overshoot avoidance)")
             elif ct == "RandomNoise":
                 if "noise_seed" in inputs:
                     inputs["noise_seed"] = actual_seed
@@ -470,10 +540,27 @@ class ComfyImageDriver(ImageDriver):
                 features.extend(["multi_angle", "storyboard"])
         return features
 
+    async def _comfyui_reachable(self) -> bool:
+        """Cheap pre-flight: a dead ComfyUI must fail fast, not spin for 15 minutes."""
+        try:
+            async with self._get_session() as session:
+                async with session.get(f"{self.comfy_url}/system_stats", timeout=aiohttp.ClientTimeout(total=4)) as resp:
+                    return resp.status == 200
+        except Exception:
+            return False
+
     async def generate(self, request: ImageGenerationRequest) -> ImageGenerationResponse:
         prune_job_store(self._jobs)
         job_id = str(uuid.uuid4())
         is_img2img = bool(request.reference_image_paths)
+
+        if not await self._comfyui_reachable():
+            print(f"[ComfyImageDriver] PRE-FLIGHT FAIL: ComfyUI unreachable at {self.comfy_url}")
+            return ImageGenerationResponse(
+                job_id=job_id,
+                status=GenerationStatus.FAILED,
+                error_message="ComfyUI is unreachable — is it running? Start ComfyUI and try again.",
+            )
 
         print(f"[ComfyImageDriver] generate: model={self._model_id}, prompt={request.prompt[:80]}..., refs={request.reference_image_paths}")
 
@@ -617,6 +704,7 @@ class ComfyImageDriver(ImageDriver):
                     prompt_id = result.get("prompt_id")
                     self._jobs[job_id]["prompt_id"] = prompt_id
                     self._jobs[job_id]["status"] = GenerationStatus.PROCESSING
+                    self._persist_jobs()
         except Exception as e:
             self._jobs[job_id]["status"] = GenerationStatus.FAILED
             return ImageGenerationResponse(
@@ -941,6 +1029,12 @@ class ComfyImageDriver(ImageDriver):
         return out_path
 
     async def check_status(self, job_id: str) -> ImageGenerationResponse:
+        try:
+            return await self._check_status_impl(job_id)
+        finally:
+            self._persist_jobs()
+
+    async def _check_status_impl(self, job_id: str) -> ImageGenerationResponse:
         prune_job_store(self._jobs)
         job = self._jobs.get(job_id)
         if not job:
@@ -951,6 +1045,7 @@ class ComfyImageDriver(ImageDriver):
             )
 
         if job["status"] in (GenerationStatus.COMPLETED, GenerationStatus.FAILED):
+            self._persist_jobs()
             return ImageGenerationResponse(
                 job_id=job_id,
                 status=job["status"],

@@ -18,6 +18,9 @@ interface CameraAngleWidgetProps {
   zoom: number;
   onChange: (h: number, v: number, z: number) => void;
   referenceImageUrl?: string;
+  ringViews?: { angle: number; url: string }[];
+  referenceLabel?: string;
+  referenceAngle?: number;
   previousShots?: PreviousShotAngle[];
   actionAxisAngle?: number;
   isPOV?: boolean;
@@ -70,11 +73,14 @@ function positionToAngle(pos: THREE.Vector3): { h: number; v: number; z: number 
   };
 }
 
+// Honest labels: camera angles steer rotation RELATIVE TO THE MASTER FRAME —
+// the system cannot know subject anatomy, only how far you've swung from where
+// the master camera was. "FRONT/BACK" would promise geography it can't verify.
 const COMPASS_DIRS = [
-  { angle: 0, label: "FRONT", color: "#ef4444" },
-  { angle: 90, label: "RIGHT", color: "#9ca3af" },
-  { angle: 180, label: "BACK", color: "#9ca3af" },
-  { angle: 270, label: "LEFT", color: "#9ca3af" },
+  { angle: 0, label: "MASTER", color: "#f59e0b" },
+  { angle: 90, label: "90° R", color: "#9ca3af" },
+  { angle: 180, label: "180°", color: "#9ca3af" },
+  { angle: 270, label: "90° L", color: "#9ca3af" },
 ];
 
 function CompassRose() {
@@ -203,13 +209,17 @@ function CameraMarker({
   const handlePointerDown = useCallback(
     (e: any) => {
       e.stopPropagation();
+      // Capture the pointer: without this the drag dies the instant the cursor
+      // slips off the tiny camera mesh — the "finicky drag" users feel.
+      e.target.setPointerCapture?.(e.pointerId);
       dragging.current = true;
       gl.domElement.style.cursor = "grabbing";
     },
     [gl]
   );
 
-  const handlePointerUp = useCallback(() => {
+  const handlePointerUp = useCallback((e: any) => {
+    e?.target?.releasePointerCapture?.(e.pointerId);
     dragging.current = false;
     gl.domElement.style.cursor = "auto";
   }, [gl]);
@@ -226,10 +236,13 @@ function CameraMarker({
       dragPlane.current.setFromNormalAndCoplanarPoint(dir, subjectPos);
 
       if (raycaster.ray.intersectPlane(dragPlane.current, hit)) {
+        // Angle-only drag: lock the radius to the camera's CURRENT distance so
+        // orbiting never reframes the shot. Zoom is a lens decision (it drives
+        // DoF, crop gating, render-wide) and belongs to its own control, not to
+        // accidental hand drift during an orbit.
+        const currentDist = positionRef.current.distanceTo(subjectPos);
         const offset = hit.clone().sub(subjectPos);
-        const dist = offset.length();
-        const clampedDist = Math.max(1, Math.min(3.5, dist));
-        const clamped = offset.normalize().multiplyScalar(clampedDist).add(subjectPos);
+        const clamped = offset.normalize().multiplyScalar(currentDist).add(subjectPos);
         onDrag(clamped);
       }
     },
@@ -255,7 +268,6 @@ function CameraMarker({
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
           onPointerMove={handlePointerMove}
-          onPointerOut={handlePointerUp}
         >
           <boxGeometry args={[0.18, 0.14, 0.12]} />
           <meshStandardMaterial
@@ -297,24 +309,17 @@ function AngleReadout({
   verticalAngle,
   zoom,
   crossesLine,
-  routePath,
 }: {
   horizontalAngle: number;
   verticalAngle: number;
   zoom: number;
   crossesLine?: boolean;
-  routePath?: "punch_in" | "orbit" | null;
 }) {
   const hDir = useMemo(() => {
-    const h = horizontalAngle % 360;
-    if (h < 22.5 || h >= 337.5) return "Front";
-    if (h < 67.5) return "Front-Rt";
-    if (h < 112.5) return "Right";
-    if (h < 157.5) return "Back-Rt";
-    if (h < 202.5) return "Back";
-    if (h < 247.5) return "Back-Lt";
-    if (h < 292.5) return "Left";
-    return "Front-Lt";
+    const h = ((horizontalAngle % 360) + 360) % 360;
+    if (h < 15 || h >= 345) return "MASTER";
+    if (h <= 180) return `R${Math.round(h)}°`;
+    return `L${Math.round(360 - h)}°`;
   }, [horizontalAngle]);
 
   const vDir = useMemo(() => {
@@ -324,11 +329,13 @@ function AngleReadout({
     return "Bird";
   }, [verticalAngle]);
 
+  // Labels match DELIVERED framing, not aspiration — validated against real
+  // renders: z5.5 yields an environmental medium, genuine close-ups start ~z7.
   const shotSize = useMemo(() => {
     if (zoom < 1) return "XWide";
-    if (zoom < 2) return "Wide";
-    if (zoom < 4) return "Med";
-    if (zoom < 7) return "Close";
+    if (zoom < 2.5) return "Wide";
+    if (zoom < 5.5) return "Med";
+    if (zoom < 8) return "Close";
     return "XClose";
   }, [zoom]);
 
@@ -352,9 +359,11 @@ function AngleReadout({
 
   const hasWarning = warnings.length > 0;
 
+  // DOM overlay — information belongs in stable screen space, not in the 3D
+  // world where viewport rotation can push it out of frame.
   return (
-    <Html position={[0, FLOOR_RADIUS + 0.6, 0]} center>
-      <div className="flex flex-col items-center gap-1 select-none pointer-events-none whitespace-nowrap">
+    <div className="absolute top-2 left-0 right-0 flex justify-center pointer-events-none z-10">
+      <div className="flex flex-col items-center gap-1 select-none whitespace-nowrap">
         <div className="flex items-center gap-1.5">
           <span className={`text-[10px] font-bold tracking-wide ${hasWarning ? "text-orange-400" : "text-amber-400"}`}>
             {hDir} {vDir} {shotSize}
@@ -369,16 +378,6 @@ function AngleReadout({
               ⚠
             </span>
           )}
-          {routePath === "punch_in" && (
-            <span className="text-[8px] font-bold text-emerald-400 bg-emerald-500/15 px-1 py-0.5 rounded">
-              PUNCH-IN
-            </span>
-          )}
-          {routePath === "orbit" && (
-            <span className="text-[8px] font-bold text-amber-400 bg-amber-500/15 px-1 py-0.5 rounded">
-              ORBIT
-            </span>
-          )}
         </div>
         {hasWarning && (
           <div className="flex flex-col gap-0.5 max-w-[200px]">
@@ -390,25 +389,7 @@ function AngleReadout({
           </div>
         )}
       </div>
-    </Html>
-  );
-}
-
-function ReferenceImagePanel({ url }: { url: string }) {
-  return (
-    <Html position={[0, 0, -(FLOOR_RADIUS + 1.2)]} center transform occlude>
-      <div
-        className="rounded-lg overflow-hidden border-2 border-studio-border shadow-xl"
-        style={{ width: 120, height: 68 }}
-      >
-        <img
-          src={url}
-          alt="Reference"
-          className="w-full h-full object-cover"
-          style={{ pointerEvents: "none" }}
-        />
-      </div>
-    </Html>
+    </div>
   );
 }
 
@@ -451,7 +432,97 @@ function FOVCone({ cameraPos, zoom, isPOV }: { cameraPos: THREE.Vector3; zoom: n
   );
 }
 
-function ActionAxisLine({ axisAngle, currentAngle }: { axisAngle: number; currentAngle: number }) {
+// Axis-relative side test: which side of the action axis is this angle on?
+// sin of the axis-relative angle is positive on one side, negative on the
+// other; near the line itself (±10°) the camera is on-line — neither side.
+function sideOfAxis(angle: number, axis: number): 1 | -1 | 0 {
+  const rel = (((angle - axis) % 360) + 360) % 360;
+  const s = Math.sin((rel * Math.PI) / 180);
+  if (Math.abs(s) < 0.17) return 0;
+  return s > 0 ? 1 : -1;
+}
+
+function RingViewMarker({ angle, url, currentAngle }: { angle: number; url: string; currentAngle?: number }) {
+  // Environment canon: what the scene actually looks like from this direction,
+  // rendered once and curated — camera placement becomes visual scouting.
+  // The view nearest the camera's aim enlarges — scouting-sized where you're scouting.
+  const rad = (angle * Math.PI) / 180;
+  const dist = currentAngle != null ? Math.abs(((angle - currentAngle + 180) % 360) - 180) : 180;
+  const prox = Math.max(0, 1 - dist / 70); // full emphasis within ~±20°, fading by 70°
+  const width = Math.round(120 + prox * 70); // 120px idle -> 190px when aimed at
+  const emphasized = prox > 0.35;
+  const pos: [number, number, number] = [
+    Math.sin(rad) * FLOOR_RADIUS * 1.14,
+    1.15,
+    Math.cos(rad) * FLOOR_RADIUS * 1.14,
+  ];
+  return (
+    <group position={pos}>
+      <Html center>
+        <div className="flex flex-col items-center gap-0.5 select-none pointer-events-none">
+          <div
+            className={`rounded overflow-hidden shadow-lg transition-all duration-150 ${emphasized ? "border-2 border-emerald-400/90 opacity-100" : "border border-emerald-400/40 opacity-80"}`}
+            style={{ width }}
+          >
+            <img src={url} alt={`Scene at ${angle}°`} className="w-full block" />
+          </div>
+          <span className="text-[9px] font-bold text-emerald-400 tracking-wider">{angle}°</span>
+        </div>
+      </Html>
+    </group>
+  );
+}
+
+function MasterCameraMarker({ imageUrl, label = "MASTER", angle = 0 }: { imageUrl?: string; label?: string; angle?: number }) {
+  // The anchor camera sits at ITS angle in master-relative space — when
+  // deriving from a non-master frame, that is wherever that shot was taken,
+  // not necessarily 0°. Setting your camera to this same angle means dh=0:
+  // the render reproduces the anchor's direction.
+  const rad = (angle * Math.PI) / 180;
+  const pos: [number, number, number] = [
+    Math.sin(rad) * FLOOR_RADIUS * 0.92,
+    SUBJECT_Y,
+    Math.cos(rad) * FLOOR_RADIUS * 0.92,
+  ];
+  return (
+    <group position={pos} rotation={[0, rad + Math.PI, 0]}>
+      {/* gold camera body — distinct from the amber director camera */}
+      <mesh>
+        <boxGeometry args={[0.16, 0.12, 0.1]} />
+        <meshStandardMaterial color="#fbbf24" emissive="#fbbf24" emissiveIntensity={0.25} metalness={0.5} roughness={0.4} />
+      </mesh>
+      {/* sight line to subject — local -z after the group rotation faces center */}
+      <Line
+        points={[[0, 0, -0.08], [0, 0, -(FLOOR_RADIUS * 0.92) + 0.3]] as [number, number, number][]}
+        color="#fbbf24"
+        lineWidth={1}
+        transparent
+        opacity={0.35}
+        dashed
+        dashSize={0.06}
+        gapSize={0.05}
+      />
+      {/* the frame it captured — billboard, always readable */}
+      {imageUrl && (
+        <Html position={[0, 0.55, 0]} center>
+          <div className="flex flex-col items-center gap-0.5 select-none pointer-events-none">
+            <div className="rounded overflow-hidden border border-amber-400/60 shadow-lg" style={{ width: 124 }}>
+              <img src={imageUrl} alt="Master frame" className="w-full block" />
+            </div>
+            <span className="text-[7px] font-bold text-amber-400 tracking-wider">{label}</span>
+          </div>
+        </Html>
+      )}
+      {!imageUrl && (
+        <Html position={[0, 0.3, 0]} center>
+          <span className="text-[7px] font-bold text-amber-400 tracking-wider select-none pointer-events-none">{label}</span>
+        </Html>
+      )}
+    </group>
+  );
+}
+
+function ActionAxisLine({ axisAngle, currentAngle, referenceAngle }: { axisAngle: number; currentAngle: number; referenceAngle?: number | null }) {
   const rad = (axisAngle * Math.PI) / 180;
   const len = FLOOR_RADIUS + 0.5;
   const x1 = Math.sin(rad) * len;
@@ -459,9 +530,11 @@ function ActionAxisLine({ axisAngle, currentAngle }: { axisAngle: number; curren
   const x2 = -x1;
   const z2 = -z1;
 
-  // Check if current camera angle crosses the 180° line
-  const axisBack = (axisAngle + 180) % 360;
-  const crosses = Math.abs(((currentAngle - axisBack + 540) % 360) - 180) < 20;
+  // Crossing = current and reference shots on OPPOSITE SIDES of the axis.
+  // (The old test flagged proximity to the axis end — wrong geometry entirely.)
+  const curSide = sideOfAxis(currentAngle, axisAngle);
+  const refSide = referenceAngle != null ? sideOfAxis(referenceAngle, axisAngle) : 0;
+  const crosses = curSide !== 0 && refSide !== 0 && curSide !== refSide;
 
   return (
     <group>
@@ -522,6 +595,9 @@ export function CameraAngleWidget({
   zoom,
   onChange,
   referenceImageUrl,
+  ringViews,
+  referenceLabel,
+  referenceAngle,
   previousShots,
   actionAxisAngle,
   isPOV,
@@ -546,21 +622,22 @@ export function CameraAngleWidget({
     [onChange]
   );
 
-  // Camera-path hint mirroring the backend routing: same-direction zoom-in vs
-  // the scene master punches in (exact crop); azimuth change orbits (re-render).
-  // Geometry-only hint — action prompts and POV also influence the real routing.
-  const routePath = useMemo(() => {
-    const master = previousShots?.[0];
-    if (!master || isPOV) return null;
-    const dh = Math.abs(((horizontalAngle - master.horizontalAngle + 180) % 360) - 180);
-    const zoomingIn = zoom > master.zoom + 0.5;
-    if (dh < 30 && zoomingIn) return "punch_in" as const;
-    if (dh >= 30) return "orbit" as const;
-    return null;
-  }, [previousShots, horizontalAngle, zoom, isPOV]);
-
   return (
-    <div className="w-full h-full rounded-lg overflow-hidden border border-studio-border bg-gradient-to-b from-studio-bg to-studio-panel">
+    <div className="relative w-full h-full rounded-lg overflow-hidden border border-studio-border bg-gradient-to-b from-studio-bg to-studio-panel">
+      <AngleReadout
+        horizontalAngle={horizontalAngle}
+        verticalAngle={verticalAngle}
+        zoom={zoom}
+        crossesLine={
+          actionAxisAngle != null &&
+          previousShots != null && previousShots.length > 0 &&
+          (() => {
+            const cur = sideOfAxis(horizontalAngle, actionAxisAngle);
+            const ref = sideOfAxis(previousShots[previousShots.length - 1].horizontalAngle, actionAxisAngle);
+            return cur !== 0 && ref !== 0 && cur !== ref;
+          })()
+        }
+      />
       <WebGLErrorBoundary
         fallback={
           <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-4">
@@ -606,25 +683,21 @@ export function CameraAngleWidget({
         <CompassRose />
         <SubjectMarker />
         {actionAxisAngle != null && (
-          <ActionAxisLine axisAngle={actionAxisAngle} currentAngle={horizontalAngle} />
+          <ActionAxisLine
+            axisAngle={actionAxisAngle}
+            currentAngle={horizontalAngle}
+            referenceAngle={previousShots && previousShots.length > 0 ? previousShots[previousShots.length - 1].horizontalAngle : null}
+          />
         )}
         {previousShots?.map((shot, i) => (
           <PreviousShotMarker key={i} shot={shot} />
         ))}
+        {ringViews?.filter((v) => Math.abs(((v.angle % 360) + 360) % 360) > 5).map((v) => (
+          <RingViewMarker key={v.angle} angle={v.angle} url={v.url} currentAngle={horizontalAngle} />
+        ))}
+        <MasterCameraMarker imageUrl={referenceImageUrl} label={referenceLabel} angle={referenceAngle} />
         <FOVCone cameraPos={camPos} zoom={zoom} isPOV={isPOV} />
         <CameraMarker position={camPos} onDrag={handleDrag} isPOV={isPOV} />
-        <AngleReadout
-          horizontalAngle={horizontalAngle}
-          verticalAngle={verticalAngle}
-          zoom={zoom}
-          crossesLine={
-            actionAxisAngle != null &&
-            Math.abs(((horizontalAngle - ((actionAxisAngle + 180) % 360) + 540) % 360) - 180) < 20
-          }
-          routePath={routePath}
-        />
-        {referenceImageUrl && <ReferenceImagePanel url={referenceImageUrl} />}
-
         <OrbitControls
           enablePan={false}
           enableZoom={true}

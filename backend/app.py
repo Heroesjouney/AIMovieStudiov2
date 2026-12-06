@@ -32,6 +32,95 @@ async def lifespan(app: FastAPI):
     print("[*] AI Movie Studio 2 - Starting up...")
     print(f"    Time: {datetime.utcnow().isoformat()}")
     print(f"    Vault: {VAULT_DIR}")
+    # Sweep orphaned asset ring builds: async build tasks die with the process,
+    # so any asset still marked "building" at boot belongs to a dead chain.
+    try:
+        import json as _json2
+        rings_swept = 0
+        for assets_file in VAULT_DIR.glob("*/assets.json"):
+            try:
+                assets = _json2.loads(assets_file.read_text(encoding="utf-8"))
+                if not isinstance(assets, list):
+                    continue
+                dirty = False
+                for a in assets:
+                    if isinstance(a, dict) and a.get("ring_status") == "building":
+                        a["ring_status"] = "failed"
+                        a["ring_error"] = "build interrupted by server restart — rebuild when ready"
+                        dirty = True
+                        rings_swept += 1
+                if dirty:
+                    assets_file.write_text(_json2.dumps(assets, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+        if rings_swept:
+            print(f"    Swept {rings_swept} orphaned asset ring build(s)")
+    except Exception:
+        pass
+    # Sweep stale pending_composition markers: a restart kills every render job,
+    # so any crop intent still pending at boot belongs to a dead render — leaving
+    # it would fire on an unrelated frame assigned manually later.
+    try:
+        import json as _json
+        swept = 0
+        for shots_file in VAULT_DIR.glob("*/shots.json"):
+            try:
+                shots = _json.loads(shots_file.read_text(encoding="utf-8"))
+                if not isinstance(shots, list):
+                    continue
+                dirty = False
+                for s in shots:
+                    if isinstance(s, dict) and "pending_composition" in s:
+                        # Jobs live in ComfyUI, not this process — a restart does
+                        # not kill renders, so fresh markers are legitimate work
+                        # in flight. Sweep only the genuinely stale: older than an
+                        # hour, or legacy untimestamped.
+                        pc = s["pending_composition"] or {}
+                        stamp = pc.get("created_at")
+                        stale = True
+                        if stamp:
+                            try:
+                                age = (datetime.utcnow() - datetime.fromisoformat(stamp)).total_seconds()
+                                stale = age > 3600
+                            except Exception:
+                                stale = True
+                        if stale:
+                            s.pop("pending_composition", None)
+                            dirty = True
+                            swept += 1
+                if dirty:
+                    shots_file.write_text(_json.dumps(shots, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+        if swept:
+            print(f"    Swept {swept} stale pending_composition marker(s)")
+    except Exception as e:
+        print(f"    pending_composition sweep skipped: {e}")
+    # Orphaned ring builds: a reload mid-build kills the background task
+    # silently — reset stuck "building" markers so they can be rebuilt.
+    try:
+        import json as _json2
+        for proj_dir in VAULT_DIR.iterdir():
+            scenes_file = proj_dir / "scenes.json"
+            if not (proj_dir.is_dir() and scenes_file.exists()):
+                continue
+            try:
+                scenes = _json2.loads(scenes_file.read_text(encoding="utf-8"))
+                items = scenes if isinstance(scenes, list) else list(scenes.values())
+                dirty = False
+                for s in items:
+                    ring = (s or {}).get("angle_ring") or {}
+                    if ring.get("status") == "building":
+                        ring["status"] = "failed"
+                        ring["error"] = "build interrupted by server restart — rebuild when ready"
+                        dirty = True
+                if dirty:
+                    scenes_file.write_text(_json2.dumps(scenes, indent=2), encoding="utf-8")
+                    print(f"    Reset interrupted ring build(s) in {proj_dir.name}")
+            except Exception:
+                pass
+    except Exception:
+        pass
     yield
     print("[*] AI Movie Studio 2 - Shutting down...")
     # Close shared driver HTTP sessions so pooled connections don't leak warnings

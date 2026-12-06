@@ -139,3 +139,12 @@ header, aside, nav {
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* Lightbox seclusion: while a lightbox lives, the app root is hidden entirely.
+   Not aesthetics — compositor reality: shot-panel thumbnails with transforms/
+   animations can desync from z-order and paint through even an opaque z-200
+   overlay (hit-testing disagrees with pixels). Hiding the root is the only
+   bulletproof guarantee, and semantically exact: nothing else should show. */
+body[data-lightbox] > div:first-of-type {
+  visibility: hidden;
+}

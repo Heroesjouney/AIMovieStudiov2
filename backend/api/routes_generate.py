@@ -6,6 +6,8 @@ Used by the Asset generation panel and the model selector dropdown.
 
 import asyncio
 import json
+import shutil
+from datetime import datetime
 import os
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Query
@@ -480,6 +482,255 @@ async def generate_turnaround_sheet(req: TurnaroundSheetRequest):
         asset_name=asset.get("name", ""),
     )
     return response.model_dump()
+
+
+class EnhancePromptRequest(BaseModel):
+    prompt: str
+    asset_type: str = "character"
+
+
+_TYPECRAFT = {
+    "location": "environment concept art direction: terrain, sky, atmosphere, scale cues, light direction, weather. It is a PLACE, never an object on white.",
+    "character": "character design direction: physique, face, hair, clothing, fabric texture, pose, expression. Full body, studio-lit.",
+    "prop": "object design direction: materials, surface texture, wear, scale cues, craftsmanship detail.",
+    "vehicle": "vehicle design direction: hull materials, panel lines, mechanical detail, surface wear, lighting.",
+    "style": "visual style direction: palette, texture, lighting mood, medium.",
+    "effect": "visual effect direction: particle behavior, glow, energy, stages.",
+}
+
+_PHOTOCRAFT = (
+    "photographic process language anchors reality: camera/film stock/lens/depth of field/film grain. "
+    "Depth of field must fit the subject: landscapes and cityscapes need DEEP focus (everything sharp to the horizon); "
+    "shallow depth of field is for portraits and close-ups only. "
+    "The word 'photograph' must appear near the START of the prompt — medium anchoring is positional. "
+    "NEVER use: 8K, unreal engine, render, octane, hyperrealistic — these invoke CGI/game-art aesthetics, not photography. "
+    "NEVER use: painting, illustration, matte painting, concept art style."
+)
+
+
+@router.post("/enhance-prompt")
+async def enhance_prompt(req: EnhancePromptRequest):
+    """Rewrite a terse prompt into dense craft language via text-only VL query.
+    The model can't verify claims — it believes texture, process, and physics."""
+    try:
+        from api.routes_shots import _vl_run_query
+        driver = get_image_driver("qwen_image_edit")
+        if not driver:
+            raise HTTPException(status_code=400, detail="no VL-capable driver")
+        craft = _TYPECRAFT.get(req.asset_type, _TYPECRAFT["character"])
+        instruction = (
+            "You are a cinematographic prompt writer for a diffusion image model. Rewrite the user's terse idea "
+            "into one dense paragraph (60-100 words) of concrete visual language. Rules: "
+            + craft + " " + _PHOTOCRAFT +
+            " Output ONLY the rewritten prompt, no preamble, no explanation. User idea: " + req.prompt
+        )
+        reply = await _vl_run_query("", instruction, driver, max_tokens=220, text_only=True)
+        if not reply:
+            raise HTTPException(status_code=502, detail="VL enhancement returned nothing")
+        return {"enhanced": reply.strip().strip('"')}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)[:200])
+
+
+class LocationRingRequest(BaseModel):
+    project_id: str = "default"
+    asset_id: str
+
+
+def _location_ring_prompt(deg: int, exterior: bool = False, echo: str = "") -> str:
+    az = {90: "right side view", 180: "back view", 270: "left side view"}[deg]
+    # The echo clause is the wall-breaker: naming the master's actual content
+    # (validated on the alien planet) drowns the turntable prior in specifics.
+    # Generic "same terrain" language proved insufficient — the model boxes
+    # what it cannot picture.
+    echo_clause = f"the same environment — {echo} — " if echo else "the same terrain, sky and landmark formations, "
+    if exterior:
+        return (
+            f"<mva> {az}, eye-level shot. The camera rotates in place {deg} degrees, "
+            "now facing a new direction across the same vast open landscape. "
+            "An endless outdoor wilderness stretching to the horizon in every direction — open sky overhead, "
+            "no walls, no ceiling, no enclosure anywhere, the terrain continues unbounded beyond the frame. "
+            f"{echo_clause}the same lighting and cinematic color grade. "
+            "A panoramic vista of the same unbounded environment, photorealistic cinematic photography"
+        )
+    # Interior: bounded-volume language is correct here — walls/ceiling/floor
+    # exist in every direction, matching the turntable prior instead of
+    # fighting it. Validated on the office prototype chain.
+    return (
+        f"<mva> {az}, eye-level shot. The camera has orbited {deg} degrees around the interior shown in the reference photograph, "
+        "now photographing the same room from this new direction. "
+        "A wide interior photograph of the same room: the same walls, the same windows, the same ceiling, the same floor, "
+        f"the same furniture arranged in the same layout, {echo_clause}the same lighting and cinematic color grade. "
+        "The room fills the entire frame edge to edge — walls, floor and ceiling visible, a real architectural interior. "
+        "Unoccupied interior, no people. Photorealistic architectural photography"
+    )
+
+
+async def _vl_environment_echo(image_path: str) -> str:
+    """One-shot VL content description for the ring prompt echo. Deliberately
+    environment-focused: terrain, sky, light, landmarks — never people."""
+    try:
+        from api.routes_shots import _vl_run_query
+        from core.drivers import get_image_driver
+        driver = get_image_driver("qwen_image_edit")
+        if not driver:
+            return ""
+        reply = await _vl_run_query(
+            image_path,
+            "Describe only the environment in this image in one compact phrase: the terrain or room type, "
+            "the sky or ceiling, the lighting, and the most distinctive landmarks or features. "
+            "Do not mention any people. Example style: 'rust-red cracked basalt plains, hazy lavender sky, twin pale suns, crystalline rock spires'.",
+            driver,
+            max_tokens=70,
+        )
+        if reply:
+            echo = reply.strip().strip('"').rstrip(".")
+            # sanity cap — a rambling echo dilutes rather than anchors
+            if 10 < len(echo) < 220:
+                print(f"[location-ring] environment echo: {echo[:100]}")
+                return echo
+    except Exception as e:
+        print(f"[location-ring] echo generation failed: {e}")
+    return ""
+
+
+async def _classify_location_exterior(image_path: str) -> bool:
+    """One-shot VL verdict: is this master an exterior? Decides which ring
+    prompt dialect to speak — the cost of a wrong guess is asymmetric
+    (boxed exteriors are catastrophic; unbounded language in an interior
+    merely relaxes anchoring the master image itself provides)."""
+    try:
+        from api.routes_shots import _vl_run_query
+        from core.drivers import get_image_driver
+        driver = get_image_driver("qwen_image_edit")
+        if not driver:
+            return False
+        reply = await _vl_run_query(
+            image_path,
+            "Is this photograph an outdoor exterior landscape or an indoor interior room? "
+            "Answer with exactly one word: exterior or interior.",
+            driver,
+            max_tokens=10,
+        )
+        if reply:
+            verdict = reply.strip().lower()
+            print(f"[location-ring] VL interior/exterior verdict: {verdict[:40]}")
+            return "exterior" in verdict
+    except Exception as e:
+        print(f"[location-ring] exterior classification failed: {e}")
+    return False
+
+
+async def _location_ring_task(project_id: str, asset_id: str):
+    """Chained 90/180/270 ring for a location asset. Angles are a property of the
+    place — they belong to the asset and travel with it into any scene recipe."""
+    import asyncio
+    from core.drivers import get_image_driver
+    from core.drivers.base import ImageGenerationRequest
+
+    assets_path = VAULT_DIR / project_id / "assets.json"
+
+    def _set_views(mut):
+        try:
+            assets = json.loads(assets_path.read_text(encoding="utf-8"))
+            for a in assets:
+                if a["id"] == asset_id:
+                    mut(a)
+                    assets_path.write_text(json.dumps(assets, indent=2), encoding="utf-8")
+                    return
+        except Exception as e:
+            print(f"[location-ring] metadata write failed: {e}")
+
+    try:
+        assets = json.loads(assets_path.read_text(encoding="utf-8"))
+        asset = next((a for a in assets if a["id"] == asset_id), None)
+        if not asset or not asset.get("primary_image"):
+            _set_views(lambda a: a.update({"ring_status": "failed", "ring_error": "no primary image"}))
+            return
+        driver = get_image_driver("qwen_multiangle")
+        if not driver:
+            _set_views(lambda a: a.update({"ring_status": "failed", "ring_error": "no qwen_multiangle driver"}))
+            return
+
+        primary = asset["primary_image"]
+        primary_local = str(VAULT_DIR / primary[len("/assets/"):]) if primary.startswith("/assets/") else primary
+        asset_dir = Path(primary_local).parent
+        exterior = await _classify_location_exterior(primary_local)
+        echo = await _vl_environment_echo(primary_local)
+        print(f"[location-ring] prompt dialect: {'exterior' if exterior else 'interior'}, echo={'yes' if echo else 'no'}")
+        seed = int(datetime.utcnow().timestamp()) % (2**31)
+        views = {"0": primary}
+        prior: list = []
+        _set_views(lambda a: a.update({"ring_status": "building", "angle_views": views}))
+
+        for deg in (90, 180, 270):
+            refs = [primary_local] + [str(VAULT_DIR / v[len("/assets/"):]) for v in prior]
+            req = ImageGenerationRequest(
+                prompt=_location_ring_prompt(deg, exterior=exterior, echo=echo),
+                negative_prompt="people, person, man, woman, figures, faces, crowd, deformed, blurry, low quality, watermark, text",
+                width=2176, height=912, seed=seed + deg,
+                reference_image_paths=refs,
+                extra_params={"steps": 28},
+            )
+            resp = await driver.generate(req)
+            result_url = None
+            for _ in range(90):
+                await asyncio.sleep(10)
+                st = await driver.check_status(resp.job_id)
+                if st.image_urls:
+                    result_url = st.image_urls[0]
+                    break
+                if str(st.status).endswith("failed"):
+                    break
+            if not result_url:
+                _set_views(lambda a: a.update({"ring_status": "failed", "ring_error": f"member {deg} failed"}))
+                return
+            comfy_out = Path(r"D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\output") / Path(result_url).name
+            dest = asset_dir / f"ring_{deg:03d}.png"
+            ok = False
+            if comfy_out.exists():
+                shutil.copy2(comfy_out, dest)
+                ok = True
+            else:
+                src2 = VAULT_DIR / result_url[len("/assets/"):] if result_url.startswith("/assets/") else None
+                if src2 and src2.exists():
+                    shutil.copy2(src2, dest)
+                    ok = True
+            if not ok:
+                _set_views(lambda a: a.update({"ring_status": "failed", "ring_error": f"member {deg} output missing"}))
+                return
+            rel = dest.relative_to(VAULT_DIR).as_posix()
+            views[str(deg)] = f"/assets/{rel}"
+            prior.append(views[str(deg)])
+            _set_views(lambda a: a.update({"ring_status": "building", "angle_views": dict(views)}))
+        _set_views(lambda a: a.update({"ring_status": "ready", "angle_views": dict(views)}))
+        print(f"[location-ring] ring complete for asset {asset_id}")
+    except Exception as e:
+        print(f"[location-ring] build failed: {e}")
+        _set_views(lambda a: a.update({"ring_status": "failed", "ring_error": str(e)[:200]}))
+
+
+@router.post("/location-ring")
+async def generate_location_ring(req: LocationRingRequest):
+    """Build the 4-angle canon for a location asset — chained 90/180/270 renders
+    from the asset's primary image. Runs in background; poll the asset's
+    ring_status/angle_views fields."""
+    assets_path = VAULT_DIR / req.project_id / "assets.json"
+    if not assets_path.exists():
+        raise HTTPException(status_code=404, detail=f"No assets found for project: {req.project_id}")
+    assets = json.loads(assets_path.read_text(encoding="utf-8"))
+    asset = next((a for a in assets if a["id"] == req.asset_id), None)
+    if not asset:
+        raise HTTPException(status_code=404, detail="Asset not found")
+    if not asset.get("primary_image"):
+        raise HTTPException(status_code=400, detail="Asset has no primary image")
+    if asset.get("ring_status") == "building":
+        return {"status": "building"}
+    import asyncio
+    asyncio.create_task(_location_ring_task(req.project_id, req.asset_id))
+    return {"status": "building"}
 
 
 class AnalyzeCharacterRequest(BaseModel):

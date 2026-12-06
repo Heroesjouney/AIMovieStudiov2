@@ -51,6 +51,9 @@ export interface AssetResponse {
   location_data?: any;
   created_at: string;
   updated_at: string;
+  ring_status?: string;
+  angle_views?: Record<string, string>;
+  ring_error?: string;
 }
 
 export interface GenerationResponse {
@@ -157,6 +160,7 @@ export interface SceneResponse {
   defaults: any;
   reference_assets: SceneAssetRef[];
   establishing_frame_path: string | null;
+  angle_ring?: { status: string; views: Record<string, string>; members?: Record<string, string> } | null;
   shot_ids: string[];
   // Parsed screenplay breakdown (populated by screenplay import; consumed by
   // generateSceneShots). Absent on scenes not created from a screenplay.
@@ -485,6 +489,22 @@ export async function uploadAsset(projectId: string, name: string, type: string,
 }
 
 // Image Generation
+export async function enhancePrompt(
+  prompt: string,
+  assetType: string
+): Promise<{ enhanced: string }> {
+  const res = await fetch(`${API_BASE}/generate/enhance-prompt`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, asset_type: assetType }),
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => "");
+    throw new Error(`enhance failed (${res.status}): ${txt.slice(0, 120)}`);
+  }
+  return res.json();
+}
+
 export async function generateImage(
   prompt: string,
   modelId: string,
@@ -966,11 +986,11 @@ export async function fetchScenes(projectId: string): Promise<SceneResponse[]> {
   return resp.json();
 }
 
-export async function createScene(projectId: string, name: string, description?: string, defaults?: Record<string, any>): Promise<SceneResponse> {
+export async function createScene(projectId: string, name: string, description?: string, defaults?: Record<string, any>, recipe?: { time_of_day?: string; mood?: string; lighting?: string }): Promise<SceneResponse> {
   const resp = await fetch(`${API_BASE}/scenes/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project_id: projectId, name, description, ...(defaults ? { defaults } : {}) }),
+    body: JSON.stringify({ project_id: projectId, name, description, ...(defaults ? { defaults } : {}), ...(recipe || {}) }),
   });
   return resp.json();
 }
@@ -1040,6 +1060,22 @@ export interface SyncRecipeResult {
   scene_id: string;
   shots_synced: number;
   recipe_asset_count: number;
+}
+
+export async function buildLocationRing(projectId: string, assetId: string): Promise<{ status: string }> {
+  const resp = await fetch(`${API_BASE}/generate/location-ring`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_id: projectId, asset_id: assetId }),
+  });
+  if (!resp.ok) throw new Error(`Location ring failed (HTTP ${resp.status})`);
+  return resp.json();
+}
+
+export async function buildSceneRing(projectId: string, sceneId: string): Promise<{ status: string; views: Record<string, string> }> {
+  const resp = await fetch(`${API_BASE}/scenes/${projectId}/${sceneId}/ring`, { method: "POST" });
+  if (!resp.ok) throw new Error(`Ring build failed (HTTP ${resp.status})`);
+  return resp.json();
 }
 
 export async function syncSceneRecipeToShots(projectId: string, sceneId: string): Promise<SyncRecipeResult> {

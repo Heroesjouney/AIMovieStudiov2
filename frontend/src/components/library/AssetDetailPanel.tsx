@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useStudioStore } from "@/lib/store";
 import {
-  generateAssetSheet, generateTurnaroundSheet, checkGenerationStatus, saveGeneratedToAsset, fetchAssets,
+  generateAssetSheet, generateTurnaroundSheet, checkGenerationStatus, saveGeneratedToAsset, fetchAssets, buildLocationRing,
   analyzeCharacter, checkAnalysisStatus, updateAsset,
   getDrivers, getAssetThumbnailUrl, type AssetResponse, type DriverInfo,
 } from "@/lib/api";
@@ -85,6 +86,67 @@ interface Props {
   asset: AssetResponse;
 }
 
+function LocationRingButton({ asset, projectId }: { asset: any; projectId: string; onUpdated?: () => void }) {
+  const [building, setBuilding] = useState(false);
+  const [buildError, setBuildError] = useState<string | null>(null);
+  const ringStatus = asset.ring_status;
+  const views = asset.angle_views || {};
+  const isBuilding = building || ringStatus === "building";
+
+  const handleBuild = async () => {
+    setBuilding(true);
+    setBuildError(null);
+    try {
+      await buildLocationRing(projectId, asset.id);
+      const poll = setInterval(async () => {
+        try {
+          const assets = await fetchAssets(projectId);
+          const a = assets.find((x: any) => x.id === asset.id);
+          if (a?.ring_status && a.ring_status !== "building") {
+            clearInterval(poll);
+            setBuilding(false);
+            if (a.ring_status === "failed") {
+              setBuildError(a.ring_error || "Ring build failed");
+            }
+          }
+        } catch {
+          // transient poll errors — keep polling
+        }
+      }, 15000);
+    } catch (e) {
+      console.error("Location ring failed:", e);
+      setBuildError(e instanceof Error ? e.message : "Ring build failed — backend unreachable?");
+      setBuilding(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleBuild}
+      disabled={isBuilding}
+      className={`w-full flex items-center justify-center gap-1.5 px-3 py-2 mt-1.5 text-xs rounded-lg font-medium transition-all border ${
+        ringStatus === "ready"
+          ? "bg-emerald-600/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/25"
+          : "bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20"
+      } disabled:opacity-50`}
+      title="Render this location from 4 directions — scenes using it gain the orbit canon"
+    >
+      {(isBuilding) && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+      {isBuilding
+        ? `Building angle ring… ${Object.keys(views).length - 1}/3`
+        : ringStatus === "ready"
+          ? `Angle ring ✓${Object.keys(views).length}/4 — rebuild`
+          : "Build angle ring (4 sides)"}
+      {(buildError || (ringStatus === "failed" && asset.ring_error)) && (
+        <span className="block w-full mt-1.5 text-[10px] text-red-400 leading-snug">
+          {buildError || asset.ring_error}
+        </span>
+      )}
+    </button>
+  );
+}
+
 export function AssetDetailPanel({ projectId, asset }: Props) {
   const { setSelectedAssetId, setAssets } = useStudioStore();
 
@@ -107,6 +169,22 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
   const [progressViews, setProgressViews] = useState({ completed: 0, total: 0 });
   const [previewViews, setPreviewViews] = useState<string[]>([]);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
+  // Modal seclusion: the compass ring's composited layers can desync from
+  // z-order and paint through even opaque overlays. While this modal lives,
+  // the app root hides — the modal itself survives because it is portaled
+  // to document.body, outside the hidden tree.
+  useEffect(() => {
+    document.body.dataset.lightbox = String((parseInt(document.body.dataset.lightbox || "0", 10) || 0) + 1);
+    return () => { { const _n = (parseInt(document.body.dataset.lightbox || "0", 10) || 1) - 1; if (_n > 0) document.body.dataset.lightbox = String(_n); else delete document.body.dataset.lightbox; } };
+  }, []);
+  // Lightbox seclusion: hide the app root while enlarged — compositor-proof
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    document.body.dataset.lightbox = String((parseInt(document.body.dataset.lightbox || "0", 10) || 0) + 1);
+    return () => { { const _n = (parseInt(document.body.dataset.lightbox || "0", 10) || 1) - 1; if (_n > 0) document.body.dataset.lightbox = String(_n); else delete document.body.dataset.lightbox; } };
+  }, [lightboxUrl]);
+
   const isTurnaroundPro = asset.type === "character";
 
   // Fetch available image drivers on mount
@@ -362,7 +440,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in"
       onClick={handleClose}
@@ -580,6 +658,13 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
               {generating ? (status || "Generating...") : `Generate ${sheetLabel}`}
             </button>
 
+            {/* Location angle ring — angles are a property of the place. Once built,
+                any scene with this location in its recipe shows the canon in the orbit
+                compass and coverage shots reference the nearest view. */}
+            {asset.type === "location" && (
+              <LocationRingButton asset={asset} projectId={projectId} />
+            )}
+
             {/* Progress bar for multi-view generation */}
             {generating && progressViews.total > 0 && (
               <div className="space-y-1.5">
@@ -681,9 +766,9 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
       </div>
 
       {/* Lightbox */}
-      {lightboxUrl && (
+      {lightboxUrl && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-black flex items-center justify-center p-4"
           onClick={() => setLightboxUrl(null)}
         >
           <button
@@ -707,8 +792,10 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
             <Download className="w-4 h-4" />
             Download
           </a>
-        </div>
+        </div>,
+        document.body
       )}
-    </div>
+    </div>,
+    document.body
   );
 }

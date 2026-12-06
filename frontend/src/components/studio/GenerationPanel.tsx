@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useStudioStore } from "@/lib/store";
-import { generateImage, checkGenerationStatus, saveGeneratedToAsset, fetchAssets } from "@/lib/api";
+import { generateImage, checkGenerationStatus, saveGeneratedToAsset, fetchAssets, enhancePrompt } from "@/lib/api";
 import { LoRASelector, type LoRASelection } from "@/components/shared/LoRASelector";
 import { StepsCfgControl } from "@/components/shared/StepsCfgControl";
 import { MegapixelsControl } from "@/components/shared/MegapixelsControl";
@@ -16,44 +17,80 @@ import {
 // Constants
 // =============================================================================
 
-const ASPECT_PRESETS = [
-  { id: "square", label: "Square", w: 1024, h: 1024 },
-  { id: "portrait", label: "Portrait", w: 768, h: 1024 },
-  { id: "landscape", label: "Landscape", w: 1024, h: 768 },
-  { id: "wide", label: "Wide", w: 1280, h: 720 },
-  { id: "vertical", label: "Vertical", w: 720, h: 1280 },
-];
-
-const PROMPT_PRESETS_BY_TYPE: Record<string, { id: string; label: string; text: string }[]> = {
-  character: [
-    { id: "hero", label: "Hero", text: "Full-body character design of a heroic figure, detailed costume, confident pose" },
-    { id: "villain", label: "Villain", text: "Full-body character design of a sinister villain, dark attire, menacing expression" },
-    { id: "civilian", label: "Civilian", text: "Full-body character design of an everyday person, casual clothing, natural pose" },
-    { id: "child", label: "Child", text: "Full-body character design of a young child, playful expression, simple clothing" },
-  ],
+// Type-aware aspect presets. Every option must respect the model's honest
+// pixel budget: qwen 2.1 tops out near 2MP — beyond that it tiles priors,
+// below ~1MP fine texture starves. Locations get cinematic ratios at the full
+// 2MP envelope; subjects get subject-appropriate frames. A preset must NEVER
+// secretly downgrade render density (the old 1280x720 "Wide" did exactly that).
+const ASPECT_PRESETS_BY_TYPE: Record<string, { id: string; label: string; w: number; h: number }[]> = {
   location: [
-    { id: "city", label: "City", text: "Wide establishing shot of a bustling city street, tall buildings, atmospheric lighting" },
-    { id: "interior", label: "Interior", text: "Detailed interior room, furnished, warm lighting, cinematic composition" },
-    { id: "nature", label: "Nature", text: "Expansive natural landscape, mountains, trees, golden hour lighting" },
-    { id: "sci-fi", label: "Sci-Fi", text: "Futuristic sci-fi environment, sleek architecture, neon accents, atmospheric haze" },
+    { id: "cinematic", label: "Cinematic", w: 2176, h: 912 },   // 2.39:1, ~2MP — the default canon frame
+    { id: "widescreen", label: "Widescreen", w: 1920, h: 1088 }, // 16:9, ~2.1MP — TV/streaming finish
+    { id: "vista", label: "Vista", w: 1824, h: 992 },           // 1.85:1, ~1.8MP — theatrical standard
+    { id: "canyon", label: "Vertical", w: 1088, h: 1920 },      // 9:16, ~2.1MP — urban canyons, towers, waterfalls
+  ],
+  character: [
+    { id: "fullbody", label: "Full Body", w: 1152, h: 1728 },   // 2:3, ~2MP — head-to-toe sheets with headroom
+    { id: "bust", label: "Bust", w: 1248, h: 1664 },            // 3:4, ~2.1MP — portrait/upper-body reference
+    { id: "sheet", label: "Sheet", w: 1408, h: 1408 },          // square ~2MP — turnaround-style layout room
   ],
   prop: [
-    { id: "weapon", label: "Weapon", text: "Detailed weapon design, ornate hilt, polished blade, studio lighting" },
-    { id: "artifact", label: "Artifact", text: "Ancient mystical artifact, glowing runes, weathered surface, magical aura" },
-    { id: "gadget", label: "Gadget", text: "Futuristic gadget device, sleek design, glowing indicators, technical details" },
+    { id: "square", label: "Square", w: 1408, h: 1408 },        // centered object canon
+    { id: "horizontal", label: "Horizontal", w: 1664, h: 1248 },// 4:3 — weapons, tools, long objects
+    { id: "tall", label: "Tall", w: 1248, h: 1664 },            // standing objects, furniture, bottles
   ],
   vehicle: [
-    { id: "car", label: "Car", text: "Sleek car design, three-quarter view, detailed surfaces, studio lighting" },
-    { id: "spaceship", label: "Spaceship", text: "Futuristic spaceship design, aerodynamic hull, engine glow, sci-fi aesthetic" },
-    { id: "creature", label: "Creature", text: "Fantasy creature mount, detailed anatomy, textured skin, dynamic pose" },
+    { id: "profile", label: "Profile", w: 1920, h: 1088 },      // 16:9 — side elevation reads full length
+    { id: "wide", label: "Wide", w: 2176, h: 912 },             // 2.39:1 — dramatic cinematic stance
+    { id: "box", label: "Box", w: 1408, h: 1408 },              // square — 3/4 view design canon
+  ],
+  default: [
+    { id: "square", label: "Square", w: 1024, h: 1024 },
+    { id: "portrait", label: "Portrait", w: 768, h: 1024 },
+    { id: "landscape", label: "Landscape", w: 1024, h: 768 },
+    { id: "vertical", label: "Vertical", w: 720, h: 1280 },
+  ],
+};
+
+const PROMPT_PRESETS_BY_TYPE: Record<string, { id: string; label: string; text: string }[]> = {
+  // Presets are seeds, not finished prompts — but they must MODEL good promptcraft.
+  // At CFG 1.0 the positive channel is all there is, so every preset carries its own
+  // light, material, and atmosphere language instead of relying on the scaffold alone.
+  character: [
+    { id: "hero", label: "Hero", text: "Full-body character design of a heroic figure, weathered leather and steel armor with battle-worn edges, confident contrapposto stance, strong jaw, determined eyes catching warm rim light, intricate costume seams and materials, photorealistic detail" },
+    { id: "villain", label: "Villain", text: "Full-body character design of a sinister antagonist, impeccably tailored dark attire with subtle texture, controlled menacing stillness, sharp cheekbones caught in cold side-light, expensive fabrics contrasting brutalist jewelry, photorealistic detail" },
+    { id: "civilian", label: "Civilian", text: "Full-body character design of an everyday person, lived-in casual clothing with natural wrinkles and wear, relaxed unposed stance, soft window-light modeling, authentic skin texture, the kind of face you pass on the street, photorealistic detail" },
+    { id: "sci-fi-crew", label: "Sci-Fi Crew", text: "Full-body character design of a starship crew officer, fitted utility jumpsuit with mission patches and embedded tech seams, magnetic boots, competent confident posture, cool overhead lighting with console glow accents, photorealistic detail" },
+    { id: "period", label: "Period", text: "Full-body character design of a 19th century figure, era-authentic layered garments with correct fabric weight and construction, natural period posture, soft candlelit warmth, historically accurate details down to buttons and stitching, photorealistic" },
+  ],
+  location: [
+    { id: "alien", label: "Alien World", text: "vast alien planet landscape, rust-red cracked basalt plains stretching to a hazy horizon, twin pale suns low in a lavender sky, towering crystalline rock spires catching warm light, thin atmospheric haze softening distant mesas, wind-carved textures in the foreground" },
+    { id: "city-night", label: "City Night", text: "dense city street at night, rain-slicked asphalt reflecting neon signage, towering buildings forming a canyon of light, steam rising from vents, deep atmospheric haze, distant traffic bokeh, cinematic urban noir mood" },
+    { id: "interior", label: "Interior", text: "lived-in interior space, furniture arranged with the logic of daily use, warm practical light sources mixed with cool window light, textured walls showing age, ceiling detail and floor material both present, a room with history" },
+    { id: "nature", label: "Wilderness", text: "expansive wilderness valley, ancient forest giving way to a river-carved basin, mountain silhouettes layered in atmospheric haze, golden hour raking light across terrain, foreground wildflowers catching the sun, vast sense of untouched scale" },
+    { id: "sci-fi-int", label: "Sci-Fi Interior", text: "spaceship command deck interior, wraparound viewport revealing starfield, holographic displays casting cyan light on brushed metal surfaces, ergonomic stations with lived-in wear, recessed atmospheric lighting, volumetric depth" },
+    { id: "ruins", label: "Ruins", text: "ancient temple ruins reclaimed by jungle, massive weathered stone columns fractured by time, vines cascading through broken vaults, godrays piercing the canopy overhead, moss-covered carvings, humid atmospheric depth, archaeological silence" },
+  ],
+  prop: [
+    { id: "weapon", label: "Weapon", text: "detailed weapon design, ornate hilt with engraved filigree, polished blade catching a single hard light source, material contrast between steel brass and leather wrap, museum-quality craftsmanship" },
+    { id: "artifact", label: "Artifact", text: "ancient mystical artifact, glowing runes carved into weathered stone surface, patina of centuries, inner magical luminescence spilling from cracks, tactile material depth" },
+    { id: "gadget", label: "Gadget", text: "futuristic handheld gadget, machined aluminum unibody with glowing status indicators, visible micro-engineering detail, the industrial design logic of a real product, subtle screen reflections" },
+    { id: "heirloom", label: "Heirloom", text: "worn personal heirloom object, decades of handling polished into its surfaces, scratches and patina telling their story, soft sentimental lighting, intimate material detail" },
+  ],
+  vehicle: [
+    { id: "car", label: "Car", text: "sleek car design in three-quarter view, sculpted bodywork reflecting a studio-grade lighting rig, panel gaps and surfacing with manufacturing precision, detailed wheels and brake hardware" },
+    { id: "spaceship", label: "Spaceship", text: "futuristic spacecraft exterior, aerodynamic hull plating with visible panel construction, engine glow casting warm light on rear surfaces, battle-worn weathering on leading edges, believable aerospace engineering" },
+    { id: "creature", label: "Creature Mount", text: "fantasy creature mount in profile, anatomically coherent musculature under textured hide, saddle and tack integrated into its physiology, breathing living presence, detailed skin surfaces" },
   ],
   style: [
-    { id: "color", label: "Color Palette", text: "Color palette reference sheet, swatches, gradient samples, mood tones" },
-    { id: "mood", label: "Mood Board", text: "Visual mood board, texture samples, lighting references, atmospheric tones" },
+    { id: "color", label: "Color Palette", text: "color palette reference sheet, cinematic teal and amber grade, swatches showing shadow midtone and highlight treatment, gradient samples of atmospheric haze color" },
+    { id: "noir", label: "Noir Grade", text: "visual style reference, high-contrast noir cinematography, hard shadows, venetian blind light patterns, smoke curling through shafts of light, monochrome with silver highlight detail" },
+    { id: "mood", label: "Mood Board", text: "visual mood board reference, golden hour warmth, long shadows, nostalgic haze, texture samples of weathered wood and linen, lighting references for magic-hour cinematography" },
   ],
   effect: [
-    { id: "fire", label: "Fire", text: "Visual effect reference, fire and flame particles, multiple stages, clean sheet" },
-    { id: "magic", label: "Magic", text: "Visual effect reference, magical energy particles, glowing aura, multiple stages" },
+    { id: "fire", label: "Fire", text: "visual effect reference, fire and flame progression in multiple stages, volumetric smoke behavior, ember particles with motion blur, heat distortion, photorealistic combustion" },
+    { id: "magic", label: "Magic", text: "visual effect reference, magical energy in multiple intensity stages, volumetric glow interaction with environment, particle behavior, light cast on surrounding surfaces" },
+    { id: "weather", label: "Weather", text: "visual effect reference, weather atmosphere progression, rain sheets with wind direction, volumetric fog banks, lightning illumination of cloud structure, environmental interaction" },
   ],
 };
 
@@ -85,6 +122,8 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
   const [seed, setSeed] = useState("");
   const [assetName, setAssetName] = useState("");
   const [assetType, setAssetType] = useState("character");
+  const [enhancing, setEnhancing] = useState(false);
+  const [enhanceError, setEnhanceError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [status, setStatus] = useState("");
   const [resultImages, setResultImages] = useState<string[]>([]);
@@ -104,8 +143,8 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
   const [showRefPicker, setShowRefPicker] = useState(false);
 
   // Steps & CFG overrides
-  const [userSteps, setUserSteps] = useState<number | null>(null);
-  const [userCfg, setUserCfg] = useState<number | null>(null);
+  const [userSteps, setUserSteps] = useState<number | null>(32);
+  const [userCfg, setUserCfg] = useState<number | null>(4.0);
   const [userMegapixels, setUserMegapixels] = useState<number | null>(null);
 
   // Prompt history
@@ -132,6 +171,13 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
 
   // Lightbox
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  // Lightbox seclusion: hide the app root while enlarged — compositor-proof
+  useEffect(() => {
+    if (!lightboxUrl) return;
+    document.body.dataset.lightbox = String((parseInt(document.body.dataset.lightbox || "0", 10) || 0) + 1);
+    return () => { { const _n = (parseInt(document.body.dataset.lightbox || "0", 10) || 1) - 1; if (_n > 0) document.body.dataset.lightbox = String(_n); else delete document.body.dataset.lightbox; } };
+  }, [lightboxUrl]);
+
 
   const activePresets = PROMPT_PRESETS_BY_TYPE[assetType] || [];
   const referenceAssets = referenceAssetIds
@@ -145,6 +191,28 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     setNegativePrompt((cur) => {
       if (assetType === "location" && cur === DEFAULT_NEG_PROMPT) return "";
       if (assetType !== "location" && cur === "") return DEFAULT_NEG_PROMPT;
+      return cur;
+    });
+    // Locations are environments — they want cinematic width, not a square
+    // snapshot. The canvas is ~2MP at 2.39:1: for txt2img drivers (z-image)
+    // width×height IS the render density, and for qwen it matches what the
+    // 2MP megapixels default produces — one correct value for both pipelines.
+    // Assertive, not conditional: choosing "location" IS the intent signal —
+    // whatever the canvas was, environments get the full wide frame. The user
+    // can still shrink it afterwards; the snap only fires at type-switch time.
+    if (assetType === "location" && (width !== 2176 || height !== 912)) {
+      setWidth(2176);
+      setHeight(912);
+    } else if (assetType !== "location" && width === 2176 && height === 912) {
+      setWidth(1024);
+      setHeight(1024);
+    }
+    // Detail-density defaults: environments fill the frame edge-to-edge with
+    // fine texture and starve at 1MP; subjects survive it. 2MP is the quality
+    // knee for locations — beyond that, render time climbs faster than detail.
+    setUserMegapixels((cur) => {
+      if (assetType === "location" && (cur === null || cur <= 1.0)) return 2.0;
+      if (assetType !== "location" && cur === 2.0) return null;
       return cur;
     });
   }, [assetType]);
@@ -277,9 +345,16 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       const refPaths = referenceAssets
         .map((a) => a.primary_image)
         .filter((p): p is string => !!p);
+      // Subjects get isolation on white; locations get landscape enrichment —
+      // at CFG 1.0 the positive prompt is the only quality channel, and a bare
+      // location prompt renders muddy without atmosphere/scale/light language.
+      const LOCATION_ENRICHMENT =
+        ", cinematic wide establishing shot, the environment fills the entire frame edge to edge, " +
+        "deep atmospheric perspective with haze softening the distance, detailed terrain and sky, " +
+        "clear sense of scale, dramatic directional lighting, rich color depth, photorealistic, highly detailed";
       const bgSuffix = assetType !== "location"
         ? ", pure white background, isolated on white, no background"
-        : "";
+        : LOCATION_ENRICHMENT;
       const finalPrompt = prompt + bgSuffix;
       const extraParams: Record<string, any> = {};
       if (loras.length > 0) {
@@ -290,7 +365,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       }
       if (userSteps !== null) extraParams.steps = userSteps;
       if (userCfg !== null) extraParams.cfg = userCfg;
-      if (userMegapixels !== null) extraParams.megapixels = userMegapixels;
+      extraParams.megapixels = userMegapixels ?? Math.round((width * height) / 1e6 * 10) / 10;
       const response = await generateImage(
         finalPrompt,
         selectedImageDriver,
@@ -393,8 +468,8 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     setShowPromptHistory(false);
     setElapsedSeconds(0);
     setLoras([]);
-    setUserSteps(null);
-    setUserCfg(null);
+    setUserSteps(32);
+    setUserCfg(4.0);
     setReferenceAssetIds([]);
     setShowRefPicker(false);
   };
@@ -615,6 +690,30 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
           className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-2 text-xs text-studio-text focus:border-studio-accent focus:outline-none resize-none"
           placeholder="Describe the asset to generate..."
         />
+        <div className="flex items-center gap-2 mt-1.5">
+          <button
+            disabled={enhancing || !prompt.trim()}
+            onClick={async () => {
+              setEnhancing(true);
+              setEnhanceError(null);
+              try {
+                const r = await enhancePrompt(prompt, assetType);
+                if (r.enhanced) setPrompt(r.enhanced);
+              } catch (e) {
+                setEnhanceError(e instanceof Error ? e.message : "enhance failed");
+              } finally {
+                setEnhancing(false);
+              }
+            }}
+            className="px-2.5 py-1 text-[10px] rounded-md bg-studio-accent/10 border border-studio-accent/40 text-studio-accent hover:bg-studio-accent/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all font-semibold"
+            title="Rewrite this prompt with dense cinematographic language (takes ~20-60s, uses GPU)"
+          >
+            {enhancing ? "Enhancing..." : "Enhance with AI"}
+          </button>
+          {enhanceError && (
+            <span className="text-[10px] text-studio-danger">{enhanceError}</span>
+          )}
+        </div>
         {/* Prompt presets (type-aware) */}
         {activePresets.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -664,7 +763,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
           Aspect Ratio
         </label>
         <div className="flex gap-1.5">
-          {ASPECT_PRESETS.map((ar) => {
+          {(ASPECT_PRESETS_BY_TYPE[assetType] || ASPECT_PRESETS_BY_TYPE.default).map((ar) => {
             const isActive = width === ar.w && height === ar.h;
             return (
               <button
@@ -756,7 +855,10 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
             <StepsCfgControl
               steps={userSteps}
               cfg={userCfg}
-              onStepsChange={setUserSteps}
+              onStepsChange={(v) => {
+                setUserSteps(v);
+                if (v !== null) setUserCfg(v >= 16 ? 4.0 : 1.0);
+              }}
               onCfgChange={setUserCfg}
             />
             <p className="text-[10px] text-studio-muted/70 -mt-1">
@@ -874,9 +976,9 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       )}
 
       {/* Lightbox */}
-      {lightboxUrl && (
+      {lightboxUrl && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-black flex items-center justify-center p-4"
           onClick={() => setLightboxUrl(null)}
         >
           <button
@@ -900,7 +1002,8 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
             <Download className="w-3.5 h-3.5" />
             Download
           </a>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

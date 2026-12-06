@@ -99,7 +99,26 @@ def _load_assets(project_id: str) -> List[dict]:
 
 @router.get("/{project_id}")
 async def list_scenes(project_id: str):
-    return _load_scenes(project_id)
+    scenes = _load_scenes(project_id)
+    # Enrich: a scene without its own ring borrows the canon of any ringed
+    # location asset in its recipe — the compass and compile both read this.
+    try:
+        assets_file = VAULT_DIR / project_id / "assets.json"
+        if assets_file.exists():
+            _assets = json.loads(assets_file.read_text(encoding="utf-8"))
+            _ringed = {a["id"]: a["angle_views"] for a in _assets if a.get("type") == "location" and a.get("ring_status") == "ready" and a.get("angle_views")}
+            if _ringed:
+                for s in scenes:
+                    if (s.get("angle_ring") or {}).get("status") in ("ready", "building"):
+                        continue
+                    for ra in (s.get("reference_assets") or []):
+                        aid = ra.get("asset_id") if isinstance(ra, dict) else ra
+                        if aid in _ringed:
+                            s["angle_ring"] = {"status": "ready", "views": _ringed[aid], "source": "location_asset"}
+                            break
+    except Exception:
+        pass
+    return scenes
 
 
 # Registered at both "" and "/" so FastAPI never issues its slash-redirect.
@@ -352,3 +371,161 @@ async def sync_recipe_to_shots(project_id: str, scene_id: str):
         "shots_synced": updated_count,
         "recipe_asset_count": len(recipe_assets),
     }
+
+
+# ---------------------------------------------------------------------------
+# Angle ring: the scene's environment canon. Four views (0/90/180/270) chained
+# from the master — master-only anchoring (location product photos proved to be
+# active poison, dragging renders toward showroom aesthetics), empty plates
+# (characters join at coverage time via their own sheets). Validated end-to-end
+# in the office_proto prototype.
+# ---------------------------------------------------------------------------
+
+RING_AZIMUTHS = {90: "right side view", 180: "back view", 270: "left side view"}
+
+
+def _ring_dir(project_id: str, scene_id: str) -> Path:
+    return VAULT_DIR / project_id / "rings" / scene_id
+
+
+async def _render_ring_view(driver, project_id: str, scene_id: str, deg: int, refs: list, seed: int, width: int = 1344, height: int = 576, exterior: bool = False, echo: str = "") -> Optional[str]:
+    import asyncio
+    import shutil
+    from core.drivers.base import ImageGenerationRequest
+
+    az = RING_AZIMUTHS[deg]
+    # Prompt lessons from the Hall failure: never say "empty" (reads as
+    # absence-of-context and invites the white void), describe the environment
+    # positively so the place itself is the subject, and remember cfg=1 makes
+    # negatives decorative — the positive channel is the only one that exists.
+    echo_clause = f"the same environment — {echo} — " if echo else "the same terrain, sky and landmark formations, "
+    if exterior:
+        # Validated on the alien planet master: the multiangle LoRA is a
+        # turntable model — unbounded landscapes get boxed into a diorama
+        # unless every clause assaults the container prior.
+        prompt = (
+            f"<mva> {az}, eye-level shot. The camera rotates in place {deg} degrees, "
+            "now facing a new direction across the same vast open landscape. "
+            "An endless outdoor wilderness stretching to the horizon in every direction — open sky overhead, "
+            "no walls, no ceiling, no enclosure anywhere, the terrain continues unbounded beyond the frame. "
+            f"{echo_clause}the same lighting and cinematic color grade. "
+            "A panoramic vista of the same unbounded environment, photorealistic cinematic photography"
+        )
+    else:
+        prompt = (
+            f"<mva> {az}, eye-level shot. The camera has orbited {deg} degrees around the interior shown in the reference photograph, "
+            "now photographing the same room from this new direction. "
+            "A wide interior photograph of the same room: the same walls, the same windows, the same ceiling, the same floor, "
+            f"{echo_clause}the same lighting and cinematic color grade. "
+            "The room fills the entire frame edge to edge — walls, floor and ceiling visible, a real architectural interior. "
+            "Unoccupied interior, no people. Photorealistic architectural photography"
+        )
+    negative = "people, person, man, woman, figures, faces, crowd, white showroom, sterile, overexposed, flat lighting, deformed, blurry, low quality, watermark, text"
+    req = ImageGenerationRequest(
+        prompt=prompt, negative_prompt=negative,
+        width=width, height=height, seed=seed,
+        reference_image_paths=refs,
+        extra_params={"steps": 28},
+    )
+    resp = await driver.generate(req)
+    for _ in range(90):
+        await asyncio.sleep(10)
+        st = await driver.check_status(resp.job_id)
+        if st.image_urls:
+            url = st.image_urls[0]
+            src = VAULT_DIR / url[len("/assets/"):] if url.startswith("/assets/") else None
+            if src is None or not src.exists():
+                comfy_out = Path(r"D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\output") / Path(url).name
+                src = comfy_out if comfy_out.exists() else None
+            if src and Path(src).exists():
+                dest = _ring_dir(project_id, scene_id) / f"ring_{deg:03d}.png"
+                shutil.copy2(src, dest)
+                return f"/assets/{project_id}/rings/{scene_id}/ring_{deg:03d}.png"
+            return None
+        if str(st.status).endswith("failed"):
+            return None
+    return None
+
+
+async def _build_ring_task(project_id: str, scene_id: str):
+    """Background chain: 90 -> 180 -> 270, each referencing master + prior members."""
+    import shutil
+    from core.drivers import get_image_driver
+
+    def _set_ring(ring):
+        scenes = _load_scenes(project_id)
+        for s in scenes:
+            if s["id"] == scene_id:
+                s["angle_ring"] = ring
+                s["updated_at"] = datetime.utcnow().isoformat()
+                _save_scenes(project_id, scenes)
+                return
+
+    try:
+        scenes = _load_scenes(project_id)
+        scene = next((s for s in scenes if s["id"] == scene_id), None)
+        master = scene and scene.get("establishing_frame_path")
+        if not master:
+            _set_ring({"status": "failed", "error": "scene has no establishing frame"})
+            return
+        driver = get_image_driver("qwen_multiangle")
+        if not driver:
+            _set_ring({"status": "failed", "error": "no qwen_multiangle driver"})
+            return
+
+        _ring_dir(project_id, scene_id).mkdir(parents=True, exist_ok=True)
+        views = {"0": master}
+        _set_ring({"status": "building", "views": views})
+        master_local = str(VAULT_DIR / master[len("/assets/"):]) if master.startswith("/assets/") else master
+        try:
+            from api.routes_generate import _classify_location_exterior, _vl_environment_echo
+            exterior = await _classify_location_exterior(master_local)
+            echo = await _vl_environment_echo(master_local)
+        except Exception:
+            exterior = False
+            echo = ""
+        print(f"[scenes] ring prompt dialect: {'exterior' if exterior else 'interior'}")
+        prior: list = []
+        seed = int(datetime.utcnow().timestamp()) % (2**31)
+        # Ring views must match the scene's aspect — a 16:9 canon for a 2.39:1
+        # scene contradicts the master framing it derives from.
+        rw, rh = 1344, 576
+        _dna = scene.get("scene_dna") or scene.get("defaults") or {}
+        _aspect = str(_dna.get("aspect") or "")
+        if "x" in _aspect:
+            try:
+                rw, rh = (int(x) for x in _aspect.split("x")[:2])
+            except ValueError:
+                pass
+        print(f"[scenes] ring build: scene {scene_id} aspect {rw}x{rh}")
+        for deg in (90, 180, 270):
+            refs = [master_local] + [str(VAULT_DIR / v[len("/assets/"):]) for v in prior]
+            result = await _render_ring_view(driver, project_id, scene_id, deg, refs, seed + deg, width=rw, height=rh, exterior=exterior, echo=echo)
+            if not result:
+                _set_ring({"status": "failed", "error": f"ring member {deg} failed", "views": views})
+                return
+            views[str(deg)] = result
+            prior.append(result)
+            _set_ring({"status": "building", "views": views})
+        _set_ring({"status": "ready", "views": views})
+        print(f"[scenes] angle ring complete for scene {scene_id}")
+    except Exception as e:
+        print(f"[scenes] ring build failed: {e}")
+        _set_ring({"status": "failed", "error": str(e)[:200]})
+
+
+@router.post("/{project_id}/{scene_id}/ring")
+async def build_angle_ring(project_id: str, scene_id: str):
+    scenes = _load_scenes(project_id)
+    scene = next((s for s in scenes if s["id"] == scene_id), None)
+    if not scene:
+        raise HTTPException(status_code=404, detail="Scene not found")
+    if not scene.get("establishing_frame_path"):
+        raise HTTPException(status_code=400, detail="Scene needs an establishing frame before building a ring")
+    existing = scene.get("angle_ring") or {}
+    if existing.get("status") == "building":
+        return {"status": "building", "views": existing.get("views", {})}
+    import asyncio
+    asyncio.create_task(_build_ring_task(project_id, scene_id))
+    return {"status": "building", "views": existing.get("views", {})}
+

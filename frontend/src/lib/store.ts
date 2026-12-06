@@ -123,6 +123,8 @@ interface StudioState {
 
   // Active frame generation jobs (Shot tab — persists across tab switches, supports concurrent jobs)
   activeFrameJobs: { job_id: string; model_id: string; shot_id: string; on_complete: "refresh_shots" | "update_shot" | "refresh_composer" | null }[];
+  pendingCandidates: { shotId: string; mode: "master" | "coverage"; candidates: string[] } | null;
+  setPendingCandidates: (pc: { shotId: string; mode: "master" | "coverage"; candidates: string[] } | null) => void;
   addActiveFrameJob: (job: { job_id: string; model_id: string; shot_id: string; on_complete: "refresh_shots" | "update_shot" | "refresh_composer" | null }) => void;
   removeActiveFrameJob: (job_id: string) => void;
 
@@ -143,7 +145,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   activeVideoJob: null,
   setActiveVideoJob: (job) => set({ activeVideoJob: job }),
   activeFrameJobs: [],
-  addActiveFrameJob: (job) => set((s) => ({ activeFrameJobs: [...s.activeFrameJobs, job] })),
+  pendingCandidates: null,
+      setPendingCandidates: (pc) => set({ pendingCandidates: pc }),
+      addActiveFrameJob: (job) => set((s) => ({ activeFrameJobs: [...s.activeFrameJobs, job] })),
   removeActiveFrameJob: (job_id) => set((s) => ({ activeFrameJobs: s.activeFrameJobs.filter((j) => j.job_id !== job_id) })),
   activeImageJob: null,
   setActiveImageJob: (job) => set({ activeImageJob: job }),

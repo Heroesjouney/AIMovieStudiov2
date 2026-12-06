@@ -1,0 +1,956 @@
+INFO:     Will watch for changes in these directories: ['D:\\GitHub\\AIMovieStudiov2\\backend']
+INFO:     Uvicorn running on http://127.0.0.1:8001 (Press CTRL+C to quit)
+INFO:     Started reloader process [165640] using WatchFiles
+INFO:     Started server process [167008]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[Settings] Loaded ComfyUI URL from settings.json: http://127.0.0.1:8188
+[Settings] Loaded ComfyUI models dir from settings.json: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models
+[*] AI Movie Studio 2 - Starting up...
+    Time: 2026-12-04T13:30:23.575978
+    Vault: D:\GitHub\AIMovieStudiov2\backend\assets
+INFO:     127.0.0.1:61009 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61015 - "POST /api/scenes/default/425d8e16-668c-45b1-9704-8f1ab03e0e3f/ring HTTP/1.1" 200 OK
+[scenes] ring build: scene 425d8e16-668c-45b1-9704-8f1ab03e0e3f aspect 1344x562
+[ComfyImageDriver] generate: model=qwen_multiangle, prompt=<mva> right side view, eye-level shot. Camera orbited 90 degrees around the room..., refs=['D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\images\\6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png']
+INFO:     127.0.0.1:61089 - "PUT /api/shots/default/8e75e4e5-4173-460b-b29a-7c46cc2da9a2 HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:61874 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61880 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61879 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61878 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61890 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61891 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61893 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61892 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61901 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068__composed.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61905 - "GET /assets/default/images/081e4673-c782-42eb-b8ae-665e7b5a3953_qwen_multiangle_00055__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61908 - "GET /assets/default/images/768df728-3348-4d26-b117-69e02c5b562e_qwen_punchin_00031_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61909 - "GET /assets/default/images/3e9f400c-d611-4c21-b219-8884990cbb95_qwen_multiangle_00054__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61916 - "GET /assets/default/images/1e7d935b-cb75-4065-aed7-99a50b2dd122_qwen_multiangle_00050_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61918 - "GET /assets/default/images/13cebdf6-0815-4012-8c49-2349539d61a0_qwen_multiangle_00051_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61919 - "GET /assets/default/images/6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61921 - "GET /assets/default/images/53751d63-3859-4ed7-be56-c8a3fb35465d_qwen_multiangle_00047_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61929 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61927 - "GET /assets/default/images/a299d529-d8f6-4464-904d-0089718efb59_qwen_multiangle_00052_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61930 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61935 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61936 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61939 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61942 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61953 - "POST /api/scenes/default/425d8e16-668c-45b1-9704-8f1ab03e0e3f/ring HTTP/1.1" 200 OK
+[scenes] ring build: scene 425d8e16-668c-45b1-9704-8f1ab03e0e3f aspect 1344x562
+[ComfyImageDriver] generate: model=qwen_multiangle, prompt=<mva> right side view, eye-level shot. Camera orbited 90 degrees around the room..., refs=['D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\images\\6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png']
+INFO:     127.0.0.1:61981 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61980 - "GET /api/shots/default?scene_id=425d8e16-668c-45b1-9704-8f1ab03e0e3f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61983 - "GET /assets/default/2b3d11ef-6bd7-407a-afba-0fc7b1cb2a02/primary.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:61982 - "GET /assets/default/4cb1c2a7-a397-4ec8-abcc-0227ce7e540f/primary.jpg HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:62059 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62155 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62256 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62342 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62430 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62519 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62613 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62709 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62794 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62883 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62975 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63073 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63155 - "GET /api/scenes/default HTTP/1.1" 200 OK
+WARNING:  WatchFiles detected changes in 'api\routes_scenes.py'. Reloading...
+
+[*] AI Movie Studio 2 - Starting Server
+==================================================
+   Host: 127.0.0.1
+   Port: 8001
+   Reload: True
+
+   API Docs: http://127.0.0.1:8001/docs
+   Health:   http://127.0.0.1:8001/health
+==================================================
+
+ INFO:     127.0.0.1:63258 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63357 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63452 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63548 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63651 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63740 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63828 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63926 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64130 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64383 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64417 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64423 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64426 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64427 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64430 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64434 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64437 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64438 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64441 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:64448 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64447 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64454 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64453 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64457 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64460 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64482 - "GET /api/shots/default?scene_id=425d8e16-668c-45b1-9704-8f1ab03e0e3f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64483 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64505 - "POST /api/scenes/default/425d8e16-668c-45b1-9704-8f1ab03e0e3f/ring HTTP/1.1" 200 OK
+[scenes] ring build: scene 425d8e16-668c-45b1-9704-8f1ab03e0e3f aspect 1344x562
+[ComfyImageDriver] generate: model=qwen_multiangle, prompt=<mva> right side view, eye-level shot. Camera orbited 90 degrees around the room..., refs=['D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\images\\6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png']
+[ComfyImageDriver]   workflow=qwen_multiangle, uploaded_refs=['6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png']
+[ComfyImageDriver]   user override: steps=28
+[ComfyImageDriver]   KSampler denoise=1.0, steps=28, cfg=1
+[ComfyImageDriver]   LoadImage node 78: image=6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png
+INFO:     127.0.0.1:64624 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64736 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64855 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64967 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65080 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65172 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65257 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65347 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65430 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65515 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49218 - "GET /api/scenes/default HTTP/1.1" 200 OK
+[ComfyImageDriver] generate: model=qwen_multiangle, prompt=<mva> back view, eye-level shot. Camera orbited 180 degrees around the room comp..., refs=['D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\images\\6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png', 'D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\rings\\425d8e16-668c-45b1-9704-8f1ab03e0e3f\\ring_090.png']
+[ComfyImageDriver]   workflow=qwen_multiangle, uploaded_refs=['6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png', 'tmp9mtbqqm2.png']
+[ComfyImageDriver]   user override: steps=28
+[ComfyImageDriver]   KSampler denoise=1.0, steps=28, cfg=1
+[ComfyImageDriver]   LoadImage node 78: image=6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png
+[ComfyImageDriver]   LoadImage node 79: image=tmp9mtbqqm2.png
+INFO:     127.0.0.1:49385 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50302 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50534 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50565 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50590 - "GET /api/shots/default?scene_id=2172f65e-1c1c-4617-be46-0b41e0172784 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50591 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50593 - "GET /assets/default/4bfa0e8d-370e-428d-b9d8-5d882ca39b48/primary.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50612 - "GET /assets/default/rings/2172f65e-1c1c-4617-be46-0b41e0172784/ring_000.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50614 - "GET /assets/default/rings/2172f65e-1c1c-4617-be46-0b41e0172784/ring_180.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50615 - "GET /assets/default/rings/2172f65e-1c1c-4617-be46-0b41e0172784/ring_270.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50613 - "GET /assets/default/rings/2172f65e-1c1c-4617-be46-0b41e0172784/ring_090.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50673 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50701 - "GET /api/shots/default?scene_id=425d8e16-668c-45b1-9704-8f1ab03e0e3f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50702 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50705 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:50770 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50863 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50948 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51040 - "GET /api/scenes/default HTTP/1.1" 200 OK
+[ComfyImageDriver] generate: model=qwen_multiangle, prompt=<mva> left side view, eye-level shot. Camera orbited 270 degrees around the room..., refs=['D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\images\\6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png', 'D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\rings\\425d8e16-668c-45b1-9704-8f1ab03e0e3f\\ring_090.png', 'D:\\GitHub\\AIMovieStudiov2\\backend\\assets\\default\\rings\\425d8e16-668c-45b1-9704-8f1ab03e0e3f\\ring_180.png']
+[ComfyImageDriver]   workflow=qwen_multiangle, uploaded_refs=['6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png', 'tmpkt5ns05n.png', 'tmpv15gd8tn.png']
+[ComfyImageDriver]   user override: steps=28
+[ComfyImageDriver]   KSampler denoise=1.0, steps=28, cfg=1
+[ComfyImageDriver]   LoadImage node 78: image=6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png
+[ComfyImageDriver]   LoadImage node 79: image=tmpkt5ns05n.png
+[ComfyImageDriver]   LoadImage node 80: image=tmpv15gd8tn.png
+INFO:     127.0.0.1:51126 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51263 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51300 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51389 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51471 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51556 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51809 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51966 - "GET /api/scenes/default HTTP/1.1" 200 OK
+[scenes] angle ring complete for scene 425d8e16-668c-45b1-9704-8f1ab03e0e3f
+INFO:     127.0.0.1:52818 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52820 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52823 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52821 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52829 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52826 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52832 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52834 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52838 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52840 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52844 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52847 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:52849 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52852 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52855 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52871 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52870 - "GET /api/shots/default?scene_id=425d8e16-668c-45b1-9704-8f1ab03e0e3f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52893 - "GET /assets/default/rings/425d8e16-668c-45b1-9704-8f1ab03e0e3f/ring_090.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52897 - "GET /assets/default/rings/425d8e16-668c-45b1-9704-8f1ab03e0e3f/ring_270.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52896 - "GET /assets/default/rings/425d8e16-668c-45b1-9704-8f1ab03e0e3f/ring_180.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55956 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55958 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55982 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56278 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56279 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56280 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56282 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56288 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56289 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56294 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56295 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56302 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56303 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56304 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56308 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56310 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56313 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56316 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56426 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56432 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56431 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56436 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56434 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56439 - "GET /assets/default/410e1fe0-947f-4b16-907c-34be214afdcd/primary.jpg HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56442 - "GET /assets/default/4e73ed1b-b763-458c-a986-aa5c2cca56a6/primary.jfif HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56445 - "GET /assets/default/978fe9f5-e2c5-4898-8ed0-2caa8f5ae432/primary.jpg HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56448 - "GET /assets/default/5ebffb12-853d-4195-97c5-f9138af964c1/primary.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56460 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56464 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56463 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56457 - "GET /assets/default/7e109f69-dc96-4d56-938c-0b15cb6eafcc/primary.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56458 - "GET /assets/default/bb148727-e00a-45a2-ba80-ed4a1d8564cc/primary.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56467 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068_.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56473 - "GET /assets/default/images/ac5ee315-141c-4cec-be9e-7e8acf75967d_qwen_multiangle_00067__composed.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56477 - "GET /assets/default/images/qwen_multiangle_00056__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56475 - "GET /assets/default/images/ac5ee315-141c-4cec-be9e-7e8acf75967d_qwen_multiangle_00067_.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56479 - "GET /assets/default/images/qwen_multiangle_00056_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56484 - "GET /assets/default/images/f31dae64-126c-4302-8213-7366f554ad73_qwen_edit_02629_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56488 - "GET /assets/default/images/081e4673-c782-42eb-b8ae-665e7b5a3953_qwen_multiangle_00055_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56491 - "GET /assets/default/images/4841915b-4c70-4601-a8ad-6a1d60585345_qwen_multiangle_00045_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56490 - "GET /assets/default/images/3e9f400c-d611-4c21-b219-8884990cbb95_qwen_multiangle_00054_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56494 - "GET /assets/default/images/2c24f0db-c46c-4274-a4ec-1d363abb8ff2_qwen_multiangle_00039_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56502 - "GET /assets/default/images/2e982719-8225-4691-9dec-956bfec1d299_qwen_punchin_00029_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56503 - "GET /assets/default/images/fa9de72d-db87-433a-9083-7e6566e608fc_qwen_punchin_00028_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56504 - "GET /assets/default/images/6b582ea2-ff94-45b7-afd5-e5e3c064f071_qwen_multiangle_00029_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56506 - "GET /assets/default/images/157219f7-135a-471f-84bc-ac87a8fd48cd_qwen_multiangle_00028_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56516 - "GET /assets/default/images/f76ce3a6-1618-422e-892f-83e654660bf5_qwen_multiangle_00025_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56515 - "GET /assets/default/images/ee1b708c-0d61-491a-a0f5-fddfba0fd466_qwen_multiangle_00026_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56514 - "GET /assets/default/images/6c10bd6e-b687-416d-9113-c18e741f20f5_qwen_multiangle_00027_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56518 - "GET /assets/default/images/db658c25-e0e5-4800-b3ac-a8359daeb208_qwen_punchin_00027_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56524 - "GET /assets/default/images/4cb8110e-65da-4833-af3c-1eebf90de2c6_qwen_punchin_00026_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56527 - "GET /assets/default/images/523e98e4-3dd5-4d0a-8500-fbe552dcbf0e_qwen_punchin_00025_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56529 - "GET /assets/default/images/97ea7261-4c1c-4cd2-87ac-6a3432cb8784_qwen_multiangle_00024_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56530 - "GET /assets/default/images/5eb377b9-e762-4ceb-bf98-313ed340efdc_qwen_punchin_00018_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56533 - "GET /assets/default/images/6b3da578-3b1d-4b10-9630-845cd5ed755f_qwen_punchin_00017_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56537 - "GET /assets/default/images/04993f4c-c208-4e35-9e56-ef13aa047492_qwen_punchin_00016_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56541 - "GET /assets/default/images/234eefa6-56b4-4b9f-b7ab-3ad98d3eac2d_qwen_punchin_00015_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56543 - "GET /assets/default/images/dcd6b75c-e517-4c4e-842e-908606af2c77_qwen_punchin_00013_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56545 - "GET /assets/default/images/c8295570-8a80-4947-a9e6-d5daea15f0e7_qwen_punchin_00011_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56548 - "GET /assets/default/images/b4bec3f0-f421-444b-ae1d-ade737cd5b10_qwen_punchin_00006_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56553 - "GET /assets/default/images/6a65ca98-de98-465b-b697-dc335d6af779_qwen_multiangle_00023_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56559 - "GET /assets/default/images/56643166-3098-454d-a9b0-13879d3aef4f_qwen_multiangle_00018_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56558 - "GET /assets/default/images/784ab1ee-4d23-4360-ab97-dc955c15fd83_qwen_punchin_00004_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56561 - "GET /assets/default/images/fa398055-695c-4eaf-9141-9569ed43912b_qwen_multiangle_00017_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56567 - "GET /assets/default/images/0777d2df-8e96-4bed-b9e1-8f9da95e4173_qwen_punchin_00001_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56571 - "GET /assets/default/images/0f1fe01b-0a90-49b7-b0fe-bd6c599bda7d_qwen_multiangle_00014_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56570 - "GET /assets/default/images/f90a7879-81a6-4f1f-8c85-8c6b968d005c_qwen_multiangle_00015_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56573 - "GET /assets/default/images/439b7921-7432-4be8-829c-cc925e31648c_qwen_multiangle_00013_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56576 - "GET /assets/default/images/df46f6af-5f21-4bb3-a449-f4c769c2f325_qwen_multiangle_00012_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56581 - "GET /assets/default/images/c42faa80-3fc8-4728-9368-a11f0f83c6e0_qwen_multiangle_00011_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56584 - "GET /assets/default/images/97e49913-7e44-439f-b08f-9c766c3c6396_qwen_multiangle_00010_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56585 - "GET /assets/default/images/587d8a5b-0527-4a9e-b90f-07c52424522e_qwen_multiangle_00009_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56588 - "GET /assets/default/images/5b735da6-26ea-450c-9a61-16f026bf33eb_qwen_multiangle_00008_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56594 - "GET /assets/default/images/9881a14b-4f03-44e1-bd0b-5946ec607a06_qwen_multiangle_00007_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56595 - "GET /assets/default/images/a19959ed-379d-4e12-a7fa-d77dc58f3f27_qwen_multiangle_00005_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56598 - "GET /assets/default/images/6475e1a3-5020-40c3-9c7f-2e23f8627ce5_qwen_multiangle_00004_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56600 - "GET /assets/default/images/f4085e0d-baf6-4616-88b6-069293921054_qwen_edit_02627_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56608 - "GET /assets/default/images/494639f6-d440-4078-8d28-a1455bb47687_qwen_edit_02626_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56610 - "GET /assets/default/images/1b86eb14-7dfe-4fab-b5fd-c35a6e10a3bf_qwen_edit_02625_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56613 - "GET /assets/default/images/a62e6e5c-d48c-44e8-b722-e8b6a32892f1_qwen_edit_02624_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56616 - "GET /assets/default/images/0074df98-fd53-4086-a349-e6b12125818a_qwen_edit_02622_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:56430 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56620 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56661 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56664 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+[ComfyImageDriver] generate: model=qwen_image_edit, prompt=alien planet, desert like, alien cactus, strange flora. ..., refs=[]
+[ComfyImageDriver]   workflow=qwen_image_edit, uploaded_refs=[]
+[ComfyImageDriver]   KSampler denoise=1.0, steps=8, cfg=1
+INFO:     127.0.0.1:57325 - "POST /api/generate/image?prompt=alien%20planet%2C%20desert%20like%2C%20alien%20cactus%2C%20strange%20flora.%20&model_id=qwen_image_edit&width=1024&height=768 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57341 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57356 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57369 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57383 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57398 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57412 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57425 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57440 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57452 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57451 - "GET /api/shots/default?scene_id=425d8e16-668c-45b1-9704-8f1ab03e0e3f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57459 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57468 - "DELETE /api/scenes/default/425d8e16-668c-45b1-9704-8f1ab03e0e3f/reference-assets/4cb1c2a7-a397-4ec8-abcc-0227ce7e540f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57471 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57480 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57483 - "DELETE /api/scenes/default/425d8e16-668c-45b1-9704-8f1ab03e0e3f/reference-assets/2b3d11ef-6bd7-407a-afba-0fc7b1cb2a02 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57486 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57501 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57507 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57506 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57520 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57534 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57547 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+[scenes] deleted 2 shot(s) from scene 'Hall' (preserved 0 video(s))
+INFO:     127.0.0.1:57561 - "DELETE /api/scenes/default/425d8e16-668c-45b1-9704-8f1ab03e0e3f HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57564 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57568 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57575 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57588 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57602 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57616 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57630 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57644 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57658 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57673 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57687 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57695 - "POST /api/scenes HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57698 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57706 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57711 - "GET /api/shots/default?scene_id=aec5f1d6-0bf1-49b9-bfc9-a321ae00d9e4 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57713 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57726 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57739 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57753 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57766 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57781 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57794 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57807 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57824 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57837 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57852 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57868 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57882 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57895 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57911 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57924 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57928 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57931 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57945 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57958 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57972 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57985 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58000 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58017 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58037 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58059 - "GET /api/generate/status/6ddfae91-2e18-4de5-b12b-7ac2d37e3647?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58063 - "GET /assets/generated/6ddfae91-2e18-4de5-b12b-7ac2d37e3647_qwen_edit_02630_.png HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:58476 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:58478 - "GET /api/generate/models HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:58483 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:58487 - "GET /api/generate/models HTTP/1.1" 200 OK
+[ComfyImageDriver] generate: model=qwen_image_edit, prompt=alien planet vast , desert like, alien cactus, strange flora. ..., refs=[]
+[ComfyImageDriver]   workflow=qwen_image_edit, uploaded_refs=[]
+[ComfyImageDriver]   user override: steps=22
+[ComfyImageDriver]   KSampler denoise=1.0, steps=22, cfg=1
+INFO:     127.0.0.1:58581 - "POST /api/generate/image?prompt=alien%20planet%20vast%20%2C%20desert%20like%2C%20alien%20cactus%2C%20strange%20flora.%20&model_id=qwen_image_edit&width=1024&height=768&extra_params=%7B%22steps%22%3A22%7D HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58601 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58616 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58633 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58648 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58663 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58684 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58709 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58728 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58751 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58774 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58792 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58811 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58832 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58851 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58870 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58889 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58908 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58926 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58946 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58965 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58980 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58999 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59022 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59041 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59059 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59082 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59101 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59119 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59141 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59164 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59183 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59202 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59226 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59245 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59266 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59286 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59307 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59325 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59347 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59367 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59380 - "GET /api/generate/status/27c38c1c-c95f-4309-bbe7-dcd232927517?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59383 - "GET /assets/generated/27c38c1c-c95f-4309-bbe7-dcd232927517_qwen_edit_02631_.png HTTP/1.1" 200 OK
+[ComfyImageDriver] generate: model=qwen_image_edit, prompt=vast alien desert landscape, rust-red cracked basalt plains stretching to a
+hazy..., refs=[]
+[ComfyImageDriver]   workflow=qwen_image_edit, uploaded_refs=[]
+[ComfyImageDriver]   user override: steps=22
+[ComfyImageDriver]   KSampler denoise=1.0, steps=22, cfg=1
+INFO:     127.0.0.1:60442 - "POST /api/generate/image?prompt=vast%20alien%20desert%20landscape%2C%20rust-red%20cracked%20basalt%20plains%20stretching%20to%20a%0Ahazy%20horizon%2C%20twin%20pale%20suns%20low%20in%20a%20lavender%20sky%2C%20thin%20atmospheric%20haze%0Asoftening%20distant%20mesas%2C%20towering%20crystalline%20rock%20spires%20catching%20warm%20light%2C%0Awind-carved%20sand%20ripples%20in%20foreground%2C%20deep%20shadows%2C%20cinematic%20wide%20shot%2C%0Agolden%20hour%20lighting%2C%20photorealistic%2C%20high%20detail&model_id=qwen_image_edit&width=1280&height=720&extra_params=%7B%22steps%22%3A22%7D HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60459 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60472 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60486 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60499 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60514 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60528 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60541 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60556 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60569 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60583 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60596 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60612 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60624 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60643 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60657 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60671 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60685 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60700 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60715 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60731 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60744 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60758 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60771 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60784 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60798 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60811 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60826 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60839 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60853 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60866 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60880 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60896 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60911 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60924 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60948 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60970 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60988 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61007 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61028 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61047 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61065 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61086 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61102 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61120 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61141 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61160 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61179 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61198 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61217 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61237 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61255 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61274 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61293 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61312 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61333 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61353 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61372 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61390 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61411 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61430 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61451 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61471 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61491 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61509 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61530 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61549 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61568 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61588 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61607 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61627 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61647 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61666 - "GET /api/generate/status/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61669 - "GET /assets/generated/7d783c33-c76a-474a-84cd-f0d3ea6b3ddc_qwen_edit_02632_.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61913 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61919 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61916 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61918 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61926 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61928 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61929 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61931 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61941 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61942 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61947 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61948 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61951 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61954 - "GET /api/scenes/default HTTP/1.1" 200 OK
+[ComfyImageDriver] generate: model=qwen_image_edit, prompt=A desolate alien planet, sweeping moutain, alien planet life, cinematic wide est..., refs=[]
+[ComfyImageDriver]   workflow=qwen_image_edit, uploaded_refs=[]
+[ComfyImageDriver]   KSampler denoise=1.0, steps=8, cfg=1
+INFO:     127.0.0.1:62190 - "POST /api/generate/image?prompt=A%20desolate%20alien%20planet%2C%20sweeping%20moutain%2C%20alien%20planet%20life%2C%20cinematic%20wide%20establishing%20shot%2C%20the%20environment%20fills%20the%20entire%20frame%20edge%20to%20edge%2C%20deep%20atmospheric%20perspective%20with%20haze%20softening%20the%20distance%2C%20detailed%20terrain%20and%20sky%2C%20clear%20sense%20of%20scale%2C%20dramatic%20directional%20lighting%2C%20rich%20color%20depth%2C%20photorealistic%2C%20highly%20detailed&model_id=qwen_image_edit&width=1280&height=720 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62209 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62224 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62238 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62252 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62266 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62279 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62296 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62309 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62323 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62336 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62350 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62363 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62377 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62391 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62405 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62419 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62432 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62447 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62460 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62474 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62487 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62503 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62517 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62531 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62544 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62558 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62573 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62587 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62600 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62614 - "GET /api/generate/status/ca915934-cb16-41b1-aaa3-42305e66466c?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62617 - "GET /assets/generated/ca915934-cb16-41b1-aaa3-42305e66466c_qwen_edit_02633_.png HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:62715 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:62717 - "GET /api/generate/models HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:62723 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:62726 - "GET /api/generate/models HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:62746 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:62748 - "GET /api/generate/models HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:62754 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:62757 - "GET /api/generate/models HTTP/1.1" 200 OK
+[ComfyImageDriver] generate: model=qwen_image_edit, prompt=A desolate alien planet, sweeping moutain, alien planet life, cinematic wide est..., refs=[]
+[ComfyImageDriver]   workflow=qwen_image_edit, uploaded_refs=[]
+[ComfyImageDriver]   user override: steps=35
+[ComfyImageDriver]   KSampler denoise=1.0, steps=35, cfg=1
+INFO:     127.0.0.1:62804 - "POST /api/generate/image?prompt=A%20desolate%20alien%20planet%2C%20sweeping%20moutain%2C%20alien%20planet%20life%2C%20cinematic%20wide%20establishing%20shot%2C%20the%20environment%20fills%20the%20entire%20frame%20edge%20to%20edge%2C%20deep%20atmospheric%20perspective%20with%20haze%20softening%20the%20distance%2C%20detailed%20terrain%20and%20sky%2C%20clear%20sense%20of%20scale%2C%20dramatic%20directional%20lighting%2C%20rich%20color%20depth%2C%20photorealistic%2C%20highly%20detailed&model_id=qwen_image_edit&width=1280&height=720&extra_params=%7B%22steps%22%3A35%7D HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62821 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62835 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62850 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62873 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62892 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62911 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62925 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62944 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62963 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:62981 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63000 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63021 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63048 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63070 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63090 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63110 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63128 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63147 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63167 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63184 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63209 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63228 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63246 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63268 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63287 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63302 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63323 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63344 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63363 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63381 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63401 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63420 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63440 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63460 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63480 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63499 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63519 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63538 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63560 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63578 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63598 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63620 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63640 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63657 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63670 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63680 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63693 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63707 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63720 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63739 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63748 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63766 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63781 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63796 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63809 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63823 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63838 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63854 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63870 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63885 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63900 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63919 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63938 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63957 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63975 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64004 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64023 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64039 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64058 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64077 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64097 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64116 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64135 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64157 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64178 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64197 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64216 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64235 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64254 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64273 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64292 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64312 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64331 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64351 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64372 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64391 - "GET /api/generate/status/3620c957-2b37-44cf-864a-e6bf92aacea4?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64394 - "GET /assets/generated/3620c957-2b37-44cf-864a-e6bf92aacea4_qwen_edit_02634_.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64837 - "GET /api/shots/default?scene_id=aec5f1d6-0bf1-49b9-bfc9-a321ae00d9e4 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64839 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64871 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64875 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64881 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64880 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64882 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64891 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64894 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64888 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64887 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64898 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64908 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:64909 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:64873 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64912 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65074 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65075 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65078 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65079 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65086 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65090 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65091 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65092 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65096 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65098 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65102 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65104 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65107 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65110 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65128 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65132 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65135 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65138 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65137 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65143 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65144 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65147 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65131 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65150 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:50285 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:50286 - "GET /api/generate/models HTTP/1.1" 200 OK
+[LoRA] Found 8 LoRA(s) via filesystem scan: D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\loras
+INFO:     127.0.0.1:50292 - "GET /api/generate/loras HTTP/1.1" 200 OK
+[Models] Scanned checkpoints/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\checkpoints
+[Models] Scanned unet/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\unet
+[Models] Scanned diffusion_models/: found files in D:\AI_Master\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models\diffusion_models
+[Models] Total models available: 8
+INFO:     127.0.0.1:50295 - "GET /api/generate/models HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51003 - "POST /api/generate/image?prompt=%5BINFO%5D%20Model%20WanVAE%20prepared%20for%20dynamic%20VRAM%20loading.%20644MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%2068%20weights%3A%20102%20KB.%0A%5BINFO%5D%20Prompt%20executed%20in%20180.23%20seconds%0A%5BINFO%5D%20Seeder%20start%20(roots%3D(%27output%27%2C)%2C%20phase%3Dfull)%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_started%20phase%3Dfull%20root%3Doutput%0A%5BINFO%5D%20Asset%20scan%20%5Boutput%5D%20directories%3A%20%5B%27D%3A%5C%5CAI_Master%5C%5CComfyUI-Easy-Install%5C%5CComfyUI-Easy-Install%5C%5CComfyUI%5C%5Coutput%27%5D%0A%5BINFO%5D%20Fast%20scan%20complete%3A%200.072s%20total%20(created%3D0%2C%20skipped%3D2556%2C%20total_paths%3D2558)%0A%5BINFO%5D%20Scan((%27output%27%2C)%2C%20full)%20done%200.084s%3A%20created%3D0%20enriched%3D0%20skipped%3D2556%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_completed%20cpu_ms%3D47%20created%3D0%20dirs_listed_count%3D9%20elapsed_ms%3D84%20enrich_failed%3D0%20enriched%3D0%20files_statted_count%3D2%20hash_failed%3D0%20missing_marked_count%3D0%20paused_ms%3D0%20permission_denied%3D0%20phase%3Dfull%20recovered_count%3D0%20root%3Doutput%20skipped%3D2556%0A%5BINFO%5D%20got%20prompt%0A%5BINFO%5D%20Model%20QwenImage21TEModel_%20prepared%20for%20dynamic%20VRAM%20loading.%208916MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%20255%20weights%3A%20849%20KB.%0A%5BINFO%5D%20Model%20QwenImage21TEModel_%20prepared%20for%20dynamic%20VRAM%20loading.%208916MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%20255%20weights%3A%20849%20KB.%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Requested%20to%20load%20KVCacheModel%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Model%20KVCacheModel%20prepared%20for%20dynamic%20VRAM%20loading.%2081MB%20Staged.%200%20patches%20attached.%0A100%25%7C%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%7C%208%2F8%20%5B00%3A46%3C00%3A00%2C%20%205.78s%2Fit%5D%0A%5BINFO%5D%20Comfy%20model%20compiler%20graph%20breaks%3A%200%2C%20rogues%3A%200%0A%5BINFO%5D%20Model%20WanVAE%20prepared%20for%20dynamic%20VRAM%20loading.%20644MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%2068%20weights%3A%20102%20KB.%0A%5BINFO%5D%20Prompt%20executed%20in%2058.59%20seconds%0A%5BINFO%5D%20Seeder%20start%20(roots%3D(%27output%27%2C)%2C%20phase%3Dfull)%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_started%20phase%3Dfull%20root%3Doutput%0A%5BINFO%5D%20Asset%20scan%20%5Boutput%5D%20directories%3A%20%5B%27D%3A%5C%5CAI_Master%5C%5CComfyUI-Easy-Install%5C%5CComfyUI-Easy-Install%5C%5CComfyUI%5C%5Coutput%27%5D%0A%5BINFO%5D%20Fast%20scan%20complete%3A%200.062s%20total%20(created%3D0%2C%20skipped%3D2557%2C%20total_paths%3D2559)%0A%5BINFO%5D%20Scan((%27output%27%2C)%2C%20full)%20done%200.070s%3A%20created%3D0%20enriched%3D0%20skipped%3D2557%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_completed%20cpu_ms%3D47%20created%3D0%20dirs_listed_count%3D9%20elapsed_ms%3D70%20enrich_failed%3D0%20enriched%3D0%20files_statted_count%3D2%20hash_failed%3D0%20missing_marked_count%3D0%20paused_ms%3D0%20permission_denied%3D0%20phase%3Dfull%20recovered_count%3D0%20root%3Doutput%20skipped%3D2557%0A%5BINFO%5D%20got%20prompt%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Requested%20to%20load%20KVCacheModel%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Model%20KVCacheModel%20prepared%20for%20dynamic%20VRAM%20loading.%2081MB%20Staged.%200%20patches%20attached.%0A100%25%7C%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%7C%2035%2F35%20%5B03%3A40%3C00%3A00%2C%20%206.31s%2Fit%5D%0A%5BINFO%5D%20Comfy%20model%20compiler%20graph%20breaks%3A%200%2C%20rogues%3A%200%0A%5BINFO%5D%20Model%20WanVAE%20prepared%20for%20dynamic%20VRAM%20loading.%20644MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%2068%20weights%3A%20102%20KB.%0A%5BINFO%5D%20Prompt%20executed%20in%20229.90%20seconds%0A%5BINFO%5D%20Seeder%20start%20(roots%3D(%27output%27%2C)%2C%20phase%3Dfull)%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_started%20phase%3Dfull%20root%3Doutput%0A%5BINFO%5D%20Asset%20scan%20%5Boutput%5D%20directories%3A%20%5B%27D%3A%5C%5CAI_Master%5C%5CComfyUI-Easy-Install%5C%5CComfyUI-Easy-Install%5C%5CComfyUI%5C%5Coutput%27%5D%0A%5BINFO%5D%20Fast%20scan%20complete%3A%200.059s%20total%20(created%3D0%2C%20skipped%3D2558%2C%20total_paths%3D2560)%0A%5BINFO%5D%20Scan((%27output%27%2C)%2C%20full)%20done%200.069s%3A%20created%3D0%20enriched%3D0%20skipped%3D2558%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_completed%20cpu_ms%3D47%20created%3D0%20dirs_listed_count%3D9%20elapsed_ms%3D69%20enrich_failed%3D0%20enriched%3D0%20files_statted_count%3D2%20hash_failed%3D0%20missing_marked_count%3D0%20paused_ms%3D0%20permission_denied%3D0%20phase%3Dfull%20recovered_count%3D0%20root%3Doutput%20skipped%3D2558%2C%20cinematic%20wide%20establishing%20shot%2C%20the%20environment%20fills%20the%20entire%20frame%20edge%20to%20edge%2C%20deep%20atmospheric%20perspective%20with%20haze%20softening%20the%20distance%2C%20detailed%20terrain%20and%20sky%2C%20clear%20sense%20of%20scale%2C%20dramatic%20directional%20lighting%2C%20rich%20color%20depth%2C%20photorealistic%2C%20highly%20detailed&model_id=qwen_image_edit&width=1280&height=720&extra_params=%7B%22steps%22%3A30%2C%22megapixels%22%3A2%7D HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 409, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\applications.py", line 1139, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\applications.py", line 107, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\cors.py", line 93, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\cors.py", line 144, in simple_response
+    await self.app(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\routing.py", line 716, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\routing.py", line 736, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\routing.py", line 290, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 120, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 106, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 430, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 316, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\GitHub\AIMovieStudiov2\backend\api\routes_generate.py", line 351, in generate_image
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\pydantic\main.py", line 250, in __init__
+    validated_self = self.__pydantic_validator__.validate_python(data, self_instance=self)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pydantic_core._pydantic_core.ValidationError: 1 validation error for ImageGenerationRequest
+prompt
+  String should have at most 4000 characters [type=string_too_long, input_value="[INFO] Model WanVAE prep...listic, highly detailed", input_type=str]
+    For further information visit https://errors.pydantic.dev/2.12/v/string_too_long
+INFO:     127.0.0.1:51140 - "POST /api/generate/image?prompt=%5BINFO%5D%20Model%20WanVAE%20prepared%20for%20dynamic%20VRAM%20loading.%20644MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%2068%20weights%3A%20102%20KB.%0A%5BINFO%5D%20Prompt%20executed%20in%20180.23%20seconds%0A%5BINFO%5D%20Seeder%20start%20(roots%3D(%27output%27%2C)%2C%20phase%3Dfull)%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_started%20phase%3Dfull%20root%3Doutput%0A%5BINFO%5D%20Asset%20scan%20%5Boutput%5D%20directories%3A%20%5B%27D%3A%5C%5CAI_Master%5C%5CComfyUI-Easy-Install%5C%5CComfyUI-Easy-Install%5C%5CComfyUI%5C%5Coutput%27%5D%0A%5BINFO%5D%20Fast%20scan%20complete%3A%200.072s%20total%20(created%3D0%2C%20skipped%3D2556%2C%20total_paths%3D2558)%0A%5BINFO%5D%20Scan((%27output%27%2C)%2C%20full)%20done%200.084s%3A%20created%3D0%20enriched%3D0%20skipped%3D2556%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_completed%20cpu_ms%3D47%20created%3D0%20dirs_listed_count%3D9%20elapsed_ms%3D84%20enrich_failed%3D0%20enriched%3D0%20files_statted_count%3D2%20hash_failed%3D0%20missing_marked_count%3D0%20paused_ms%3D0%20permission_denied%3D0%20phase%3Dfull%20recovered_count%3D0%20root%3Doutput%20skipped%3D2556%0A%5BINFO%5D%20got%20prompt%0A%5BINFO%5D%20Model%20QwenImage21TEModel_%20prepared%20for%20dynamic%20VRAM%20loading.%208916MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%20255%20weights%3A%20849%20KB.%0A%5BINFO%5D%20Model%20QwenImage21TEModel_%20prepared%20for%20dynamic%20VRAM%20loading.%208916MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%20255%20weights%3A%20849%20KB.%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Requested%20to%20load%20KVCacheModel%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Model%20KVCacheModel%20prepared%20for%20dynamic%20VRAM%20loading.%2081MB%20Staged.%200%20patches%20attached.%0A100%25%7C%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%7C%208%2F8%20%5B00%3A46%3C00%3A00%2C%20%205.78s%2Fit%5D%0A%5BINFO%5D%20Comfy%20model%20compiler%20graph%20breaks%3A%200%2C%20rogues%3A%200%0A%5BINFO%5D%20Model%20WanVAE%20prepared%20for%20dynamic%20VRAM%20loading.%20644MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%2068%20weights%3A%20102%20KB.%0A%5BINFO%5D%20Prompt%20executed%20in%2058.59%20seconds%0A%5BINFO%5D%20Seeder%20start%20(roots%3D(%27output%27%2C)%2C%20phase%3Dfull)%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_started%20phase%3Dfull%20root%3Doutput%0A%5BINFO%5D%20Asset%20scan%20%5Boutput%5D%20directories%3A%20%5B%27D%3A%5C%5CAI_Master%5C%5CComfyUI-Easy-Install%5C%5CComfyUI-Easy-Install%5C%5CComfyUI%5C%5Coutput%27%5D%0A%5BINFO%5D%20Fast%20scan%20complete%3A%200.062s%20total%20(created%3D0%2C%20skipped%3D2557%2C%20total_paths%3D2559)%0A%5BINFO%5D%20Scan((%27output%27%2C)%2C%20full)%20done%200.070s%3A%20created%3D0%20enriched%3D0%20skipped%3D2557%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_completed%20cpu_ms%3D47%20created%3D0%20dirs_listed_count%3D9%20elapsed_ms%3D70%20enrich_failed%3D0%20enriched%3D0%20files_statted_count%3D2%20hash_failed%3D0%20missing_marked_count%3D0%20paused_ms%3D0%20permission_denied%3D0%20phase%3Dfull%20recovered_count%3D0%20root%3Doutput%20skipped%3D2557%0A%5BINFO%5D%20got%20prompt%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Requested%20to%20load%20KVCacheModel%0A%5BINFO%5D%20Model%20QwenImage21%20prepared%20for%20dynamic%20VRAM%20loading.%2013571MB%20Staged.%20200%20patches%20attached.%20Force%20pre-loaded%2065%20weights%3A%2063%20KB.%0A%5BINFO%5D%20Model%20KVCacheModel%20prepared%20for%20dynamic%20VRAM%20loading.%2081MB%20Staged.%200%20patches%20attached.%0A100%25%7C%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%E2%96%88%7C%2035%2F35%20%5B03%3A40%3C00%3A00%2C%20%206.31s%2Fit%5D%0A%5BINFO%5D%20Comfy%20model%20compiler%20graph%20breaks%3A%200%2C%20rogues%3A%200%0A%5BINFO%5D%20Model%20WanVAE%20prepared%20for%20dynamic%20VRAM%20loading.%20644MB%20Staged.%200%20patches%20attached.%20Force%20pre-loaded%2068%20weights%3A%20102%20KB.%0A%5BINFO%5D%20Prompt%20executed%20in%20229.90%20seconds%0A%5BINFO%5D%20Seeder%20start%20(roots%3D(%27output%27%2C)%2C%20phase%3Dfull)%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_started%20phase%3Dfull%20root%3Doutput%0A%5BINFO%5D%20Asset%20scan%20%5Boutput%5D%20directories%3A%20%5B%27D%3A%5C%5CAI_Master%5C%5CComfyUI-Easy-Install%5C%5CComfyUI-Easy-Install%5C%5CComfyUI%5C%5Coutput%27%5D%0A%5BINFO%5D%20Fast%20scan%20complete%3A%200.059s%20total%20(created%3D0%2C%20skipped%3D2558%2C%20total_paths%3D2560)%0A%5BINFO%5D%20Scan((%27output%27%2C)%2C%20full)%20done%200.069s%3A%20created%3D0%20enriched%3D0%20skipped%3D2558%0A%5BINFO%5D%20%5Bassets-event%5D%20seeder.scan_completed%20cpu_ms%3D47%20created%3D0%20dirs_listed_count%3D9%20elapsed_ms%3D69%20enrich_failed%3D0%20enriched%3D0%20files_statted_count%3D2%20hash_failed%3D0%20missing_marked_count%3D0%20paused_ms%3D0%20permission_denied%3D0%20phase%3Dfull%20recovered_count%3D0%20root%3Doutput%20skipped%3D2558%2C%20cinematic%20wide%20establishing%20shot%2C%20the%20environment%20fills%20the%20entire%20frame%20edge%20to%20edge%2C%20deep%20atmospheric%20perspective%20with%20haze%20softening%20the%20distance%2C%20detailed%20terrain%20and%20sky%2C%20clear%20sense%20of%20scale%2C%20dramatic%20directional%20lighting%2C%20rich%20color%20depth%2C%20photorealistic%2C%20highly%20detailed&model_id=qwen_image_edit&width=1280&height=720&extra_params=%7B%22steps%22%3A30%2C%22megapixels%22%3A2%7D HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 409, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\applications.py", line 1139, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\applications.py", line 107, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\cors.py", line 93, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\cors.py", line 144, in simple_response
+    await self.app(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\routing.py", line 716, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\routing.py", line 736, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\routing.py", line 290, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 120, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 106, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 430, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\fastapi\routing.py", line 316, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\GitHub\AIMovieStudiov2\backend\api\routes_generate.py", line 351, in generate_image
+  File "C:\Users\24ATL1\AppData\Local\Programs\Python\Python311\Lib\site-packages\pydantic\main.py", line 250, in __init__
+    validated_self = self.__pydantic_validator__.validate_python(data, self_instance=self)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pydantic_core._pydantic_core.ValidationError: 1 validation error for ImageGenerationRequest
+prompt
+  String should have at most 4000 characters [type=string_too_long, input_value="[INFO] Model WanVAE prep...listic, highly detailed", input_type=str]
+    For further information visit https://errors.pydantic.dev/2.12/v/string_too_long
+[ComfyImageDriver] generate: model=qwen_image_edit, prompt=vast alien desert landscape, rust-red cracked basalt plains stretching to a
+hazy..., refs=[]
+[ComfyImageDriver]   workflow=qwen_image_edit, uploaded_refs=[]
+[ComfyImageDriver]   user override: steps=30
+[ComfyImageDriver]   KSampler denoise=1.0, steps=30, cfg=1
+INFO:     127.0.0.1:51392 - "POST /api/generate/image?prompt=vast%20alien%20desert%20landscape%2C%20rust-red%20cracked%20basalt%20plains%20stretching%20to%20a%0Ahazy%20horizon%2C%20twin%20pale%20suns%20low%20in%20a%20lavender%20sky%2C%20thin%20atmospheric%20haze%0Asoftening%20distant%20mesas%2C%20towering%20crystalline%20rock%20spires%20catching%20warm%20light%2C%0Awind-carved%20sand%20ripples%20in%20foreground%2C%20deep%20shadows%2C%20cinematic%20wide%20shot%2C%0Agolden%20hour%20lighting%2C%20photorealistic%2C%20high%20detail%2C%20cinematic%20wide%20establishing%20shot%2C%20the%20environment%20fills%20the%20entire%20frame%20edge%20to%20edge%2C%20deep%20atmospheric%20perspective%20with%20haze%20softening%20the%20distance%2C%20detailed%20terrain%20and%20sky%2C%20clear%20sense%20of%20scale%2C%20dramatic%20directional%20lighting%2C%20rich%20color%20depth%2C%20photorealistic%2C%20highly%20detailed&model_id=qwen_image_edit&width=1280&height=720&extra_params=%7B%22steps%22%3A30%2C%22megapixels%22%3A2%7D HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51416 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51429 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51449 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51469 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51488 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51507 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51526 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51545 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51565 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51588 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51606 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51625 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51645 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51666 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51686 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51705 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51724 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51742 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51762 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51777 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51797 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51817 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51837 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51855 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51877 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51896 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51919 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51938 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51959 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51979 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51997 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52016 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52036 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52054 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52074 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52094 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52114 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52137 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52163 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52183 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52204 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52223 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52242 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52263 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52281 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52299 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52319 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52337 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52359 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52378 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52396 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52415 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52435 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52455 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52474 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52498 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52513 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52531 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52551 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52570 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52589 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52607 - "GET /api/generate/status/2080b225-960e-491d-b1cc-190c638d6c68?model_id=qwen_image_edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52610 - "GET /assets/generated/2080b225-960e-491d-b1cc-190c638d6c68_qwen_edit_02635_.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59219 - "POST /api/assets/save-generated HTTP/1.1" 200 OK
+[auto-analyze] starting VLM analysis for asset cc4dab34-2197-4450-a55c-9c8019492c66
+INFO:     127.0.0.1:59223 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59226 - "GET /assets/default/cc4dab34-2197-4450-a55c-9c8019492c66/primary.png HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59277 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59281 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59283 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59282 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59291 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59290 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59287 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59294 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59298 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59300 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59304 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59306 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59309 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59313 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59338 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59340 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59345 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59347 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59346 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59359 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59357 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59353 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59352 - "GET /assets/default/cc4dab34-2197-4450-a55c-9c8019492c66/primary.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:59364 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068__composed.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:59366 - "GET /assets/default/images/79c503d5-51e7-45af-9494-bcf4475d4f97_qwen_multiangle_00068_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:59369 - "GET /assets/default/images/6bd30e49-8494-4977-9eaa-0078e6e82c1f_qwen_multiangle_00065_.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:59343 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59372 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59407 - "GET /api/shots/default?scene_id=aec5f1d6-0bf1-49b9-bfc9-a321ae00d9e4 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59408 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59424 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59431 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59451 - "POST /api/generate/location-ring HTTP/1.1" 404 Not Found
+[auto-analyze] got description for cc4dab34-2197-4450-a55c-9c8019492c66: The character appears to be an adult male, possibly middle-aged, standing amidst a rugged desert lan...
+[auto-analyze] updated asset cc4dab34-2197-4450-a55c-9c8019492c66 description
+INFO:     127.0.0.1:59598 - "POST /scenes/default/nonexistent/ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:59601 - "POST /generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:59630 - "POST /generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:59632 - "POST /scenes/default/nonexistent/ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:59634 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59884 - "POST /generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:60026 - "POST /generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:60034 - "POST /scenes/default/nonexistent/ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:60126 - "POST /api/generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:60129 - "POST /api/generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:60266 - "POST /api/generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:60308 - "POST /api/generate/location-ring HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:60342 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60343 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60344 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60345 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60348 - "GET /api/generate/drivers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60353 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60355 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60357 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60361 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60363 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60366 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60370 - "GET /api/shots/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60372 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60375 - "GET /api/scenes/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60401 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60405 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60408 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60409 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60410 - "POST /api/shots/video/cleanup?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60416 - "GET /api/assets/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60422 - "GET /api/assets/images/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60419 - "GET /api/audio/files/default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60415 - "GET /assets/default/cc4dab34-2197-4450-a55c-9c8019492c66/primary.png HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:60402 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60425 - "GET /api/assets/videos/list?project_id=default HTTP/1.1" 200 OK

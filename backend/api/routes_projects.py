@@ -91,10 +91,17 @@ async def list_projects():
     if not VAULT_DIR.exists():
         return projects
 
+    # A directory is only a project if it carries project evidence — vault
+    # artifact dirs (generated/, video/, status/) and stray folders created by
+    # mistyped API paths are not projects.
+    _EVIDENCE = ("project.json", "assets.json", "scenes.json", "shots.json", "timeline.json")
+
     for entry in sorted(VAULT_DIR.iterdir()):
         if not entry.is_dir():
             continue
         if entry.name.startswith("__") or entry.name.startswith("."):
+            continue
+        if not any((entry / marker).exists() for marker in _EVIDENCE):
             continue
 
         meta = _read_project_meta(entry)

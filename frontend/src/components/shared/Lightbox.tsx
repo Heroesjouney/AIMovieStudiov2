@@ -2,6 +2,7 @@
 
 import { X, Download } from "lucide-react";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 interface LightboxProps {
   src: string;
@@ -15,12 +16,16 @@ export function Lightbox({ src, alt = "Full size", onClose }: LightboxProps) {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    document.body.dataset.lightbox = String((parseInt(document.body.dataset.lightbox || "0", 10) || 0) + 1);
+    return () => {
+      window.removeEventListener("keydown", handler);
+      { const _n = (parseInt(document.body.dataset.lightbox || "0", 10) || 1) - 1; if (_n > 0) document.body.dataset.lightbox = String(_n); else delete document.body.dataset.lightbox; }
+    };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[200] bg-black flex items-center justify-center p-4"
       onClick={onClose}
     >
       <button
@@ -44,6 +49,7 @@ export function Lightbox({ src, alt = "Full size", onClose }: LightboxProps) {
         <Download className="w-3.5 h-3.5" />
         Download
       </a>
-    </div>
+    </div>,
+    document.body
   );
 }

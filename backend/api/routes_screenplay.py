@@ -165,8 +165,6 @@ async def import_screenplay(req: ScreenplayImportRequest):
             "lighting": lighting,
             "defaults": {
                 "aspect_ratio": "16:9",
-                "composition_preset": None,
-                "lighting_mood": None,
                 "hero_cast_id": None,
                 "location_id": None,
                 "prop_id": None,

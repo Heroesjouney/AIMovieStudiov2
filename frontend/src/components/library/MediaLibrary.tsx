@@ -709,7 +709,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                     }`}
                   >
                     {thumbUrl ? (
-                      <img src={thumbUrl} alt={asset.name} className="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src={thumbUrl} alt={asset.name} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-studio-bg">
                         <Icon className="w-8 h-8 text-studio-muted" />
@@ -837,7 +837,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                             >
                               <div className="w-8 h-8 rounded overflow-hidden bg-studio-bg shrink-0 relative">
                                 {shot.frame_image_path && (
-                                  <img src={shot.frame_image_path} alt="" className="w-full h-full object-cover" />
+                                  <img loading="lazy" decoding="async" src={shot.frame_image_path} alt="" className="w-full h-full object-cover" />
                                 )}
                                 <div className="absolute bottom-0 right-0 bg-studio-accent rounded-tl px-0.5">
                                   <Video className="w-2.5 h-2.5 text-white" />
@@ -978,7 +978,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                           }`}
                         >
                           <div className="w-8 h-8 rounded overflow-hidden bg-studio-bg shrink-0">
-                            <img src={shot.frame_image_path} alt="" className="w-full h-full object-cover" />
+                            <img loading="lazy" decoding="async" src={shot.frame_image_path} alt="" className="w-full h-full object-cover" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-xs text-studio-text truncate">{shot.name}</p>
@@ -1025,7 +1025,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                   className="group flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-studio-border/40 cursor-pointer transition-all"
                 >
                   <div className="w-8 h-8 rounded overflow-hidden bg-studio-bg shrink-0">
-                    <img src={image.image_url} alt="" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={image.image_url} alt="" className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-studio-text truncate">{image.filename}</p>
@@ -1162,7 +1162,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
             </div>
             {/* Preview */}
             <div className="rounded-lg overflow-hidden border border-studio-border max-h-32">
-              <img
+              <img loading="lazy" decoding="async"
                 src={pendingImagePreviewUrl ?? undefined}
                 alt="preview"
                 className="w-full max-h-32 object-contain bg-studio-bg"

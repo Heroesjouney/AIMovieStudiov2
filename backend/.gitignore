@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 .env
 assets/
+# Generated / debug image artifacts — never version AI outputs or test renders
+outputs/
+_*.png
+_*.jpg
+*_ai_director_*.png
+punchin_crop_tmp.png

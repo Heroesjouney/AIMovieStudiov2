@@ -34,7 +34,7 @@ export default function ProjectWorkspacePage() {
   const [connected, setConnected] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [showScreenplayImport, setShowScreenplayImport] = useState(false);
-  const [assetPanelCollapsed, setAssetPanelCollapsed] = useState(false);
+  const [assetPanelCollapsed, setAssetPanelCollapsed] = useState(true);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [storyboardCollapsed, setStoryboardCollapsed] = useState(false);
   const [timelineDockHeight, setTimelineDockHeight] = useState(45); // percentage
@@ -247,7 +247,7 @@ export default function ProjectWorkspacePage() {
         {/* Far-left pane: Asset Library (collapsible, near scenes) */}
         {!loaded || !connected ? null : (
           <aside className={`bg-studio-panel/50 border-r border-studio-border overflow-hidden shrink-0 transition-all duration-200 ${assetPanelCollapsed ? "w-10" : "w-56"}`}>
-            {assetPanelCollapsed ? (
+            {assetPanelCollapsed && (
               <div className="flex flex-col items-center pt-3 gap-3">
                 <button
                   onClick={() => setAssetPanelCollapsed(false)}
@@ -258,8 +258,8 @@ export default function ProjectWorkspacePage() {
                 </button>
                 <Image className="w-4 h-4 text-studio-muted/50" />
               </div>
-            ) : (
-              <div className="h-full flex flex-col">
+            )}
+            <div className={`h-full flex-col ${assetPanelCollapsed ? "hidden" : "flex"}`}>
                 <div className="flex items-center justify-between px-3 pt-2 pb-1">
                   <span className="text-[10px] text-studio-muted/50 uppercase tracking-wider">Assets</span>
                   <button
@@ -273,14 +273,13 @@ export default function ProjectWorkspacePage() {
                 <div className="flex-1 overflow-y-auto">
                   <AssetLibrary projectId={projectId} mode={sidebarMode} />
                 </div>
-              </div>
-            )}
+            </div>
           </aside>
         )}
 
         {/* Left pane: Inspector (collapsible) */}
         {!loaded || !connected ? null : (
-          <aside className={`shrink-0 overflow-hidden transition-all duration-200 ${inspectorCollapsed ? "w-10" : "w-[420px]"}`}>
+          <aside className={`shrink-0 overflow-hidden transition-all duration-200 ${inspectorCollapsed ? "w-10" : "w-[360px]"}`}>
             {inspectorCollapsed ? (
               <div className="flex flex-col items-center pt-3 gap-3 bg-studio-panel/30 border-r border-studio-border h-full">
                 <button

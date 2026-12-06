@@ -5,7 +5,7 @@ import { useStudioStore } from "@/lib/store";
 import {
   fetchScenes, createScene, updateScene, deleteScene, deleteAllScenes,
   addSceneReferenceAsset, removeSceneReferenceAsset,
-  updateSceneReferenceRetention, syncSceneRecipeToShots,
+  updateSceneReferenceRetention, syncSceneRecipeToShots, buildSceneRing,
   fetchShots, type SceneResponse,
 } from "@/lib/api";
 import { STYLE_OPTIONS, ASPECT_RATIOS } from "@/lib/sceneDna";
@@ -21,8 +21,8 @@ const TIME_OF_DAY_ICONS: Record<string, any> = {
   interior: Building2,
 };
 
-const MOODS = ["neutral", "tense", "joyful", "melancholic", "mysterious", "action", "romantic", "horror"];
-const TIMES = ["dawn", "morning", "day", "golden_hour", "dusk", "night", "interior"];
+const MOODS = ["neutral", "tense", "joyful", "melancholic", "mysterious", "action", "romantic", "horror", "serene", "epic", "intimate", "ominous", "whimsical", "nostalgic", "triumphant", "chaotic"];
+const TIMES = ["pre_dawn", "dawn", "morning", "midday", "afternoon", "day", "golden_hour", "dusk", "evening", "night", "midnight", "interior"];
 const LIGHTINGS = [
   { value: "natural", label: "Natural" },
   { value: "low_key", label: "Low-Key" },
@@ -36,6 +36,13 @@ const LIGHTINGS = [
   { value: "blue_hour", label: "Blue Hour" },
   { value: "neon", label: "Neon" },
   { value: "moonlight", label: "Moonlight" },
+  { value: "candlelight", label: "Candlelight" },
+  { value: "fluorescent", label: "Fluorescent" },
+  { value: "volumetric", label: "Volumetric" },
+  { value: "window_light", label: "Window Light" },
+  { value: "screen_glow", label: "Screen Glow" },
+  { value: "overcast", label: "Overcast" },
+  { value: "spotlight", label: "Spotlight" },
 ];
 
 export function ScenePanel({ projectId }: { projectId: string }) {
@@ -52,6 +59,17 @@ export function ScenePanel({ projectId }: { projectId: string }) {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [copiedShotKey, setCopiedShotKey] = useState<string | null>(null);
   const [enlargedBreakdown, setEnlargedBreakdown] = useState<string | null>(null);
+
+  // Whenever any ring is building, poll scene metadata so status/progress
+  // surfaces without manual refresh — regardless of who started the build.
+  useEffect(() => {
+    const anyBuilding = scenes.some((s) => (s as any).angle_ring?.status === "building");
+    if (!anyBuilding) return;
+    const t = setInterval(async () => {
+      try { setScenes(await fetchScenes(projectId)); } catch { /* transient */ }
+    }, 12000);
+    return () => clearInterval(t);
+  }, [scenes, projectId, setScenes]);
 
   const refresh = async () => {
     const data = await fetchScenes(projectId);
@@ -82,6 +100,40 @@ export function ScenePanel({ projectId }: { projectId: string }) {
   };
 
   const [syncingSceneId, setSyncingSceneId] = useState<string | null>(null);
+  const [ringSceneId, setRingSceneId] = useState<string | null>(null);
+  const [ringViewSceneId, setRingViewSceneId] = useState<string | null>(null);
+  const [ringLightbox, setRingLightbox] = useState<{ views: { deg: string; url: string }[]; index: number } | null>(null);
+  // keyboard cycling for the ring lightbox
+  useEffect(() => {
+    if (!ringLightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRingLightbox(null);
+      if (e.key === "ArrowRight") setRingLightbox((lb) => lb ? { ...lb, index: (lb.index + 1) % lb.views.length } : lb);
+      if (e.key === "ArrowLeft") setRingLightbox((lb) => lb ? { ...lb, index: (lb.index - 1 + lb.views.length) % lb.views.length } : lb);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ringLightbox != null]);
+  const handleBuildRing = async (sceneId: string) => {
+    setRingSceneId(sceneId);
+    try {
+      await buildSceneRing(projectId, sceneId);
+      // ring chain runs ~8min in the background — refresh periodically
+      const poll = setInterval(async () => {
+        const scenes = await fetchScenes(projectId);
+        setScenes(scenes);
+        const sc = scenes.find((s) => s.id === sceneId);
+        const st = sc?.angle_ring?.status;
+        if (st && st !== "building") {
+          clearInterval(poll);
+          setRingSceneId(null);
+        }
+      }, 15000);
+    } catch (e) {
+      console.error("Ring build failed:", e);
+      setRingSceneId(null);
+    }
+  };
 
   const handleRetentionChange = async (sceneId: string, assetId: string, retention: string) => {
     try {
@@ -108,10 +160,17 @@ export function ScenePanel({ projectId }: { projectId: string }) {
 
   const [newStyle, setNewStyle] = useState("");
   const [newAspect, setNewAspect] = useState("16:9");
+  const [newTime, setNewTime] = useState("day");
+  const [newMood, setNewMood] = useState("neutral");
+  const [newLighting, setNewLighting] = useState("natural");
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
-    await createScene(projectId, newName, newDesc, { art_style: newStyle || undefined, aspect_ratio: newAspect });
+    await createScene(
+      projectId, newName, newDesc,
+      { art_style: newStyle || undefined, aspect_ratio: newAspect },
+      { time_of_day: newTime, mood: newMood, lighting: newLighting },
+    );
     setNewName("");
     setNewDesc("");
     setShowCreate(false);
@@ -290,6 +349,23 @@ export function ScenePanel({ projectId }: { projectId: string }) {
               {ASPECT_RATIOS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
           </div>
+          <div className="flex gap-1.5 mb-2">
+            <select value={newTime} onChange={(e) => setNewTime(e.target.value)}
+              className="flex-1 bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[10px] focus:border-studio-accent focus:outline-none capitalize"
+              title="Time of day — graded into every frame">
+              {TIMES.map((t) => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
+            </select>
+            <select value={newMood} onChange={(e) => setNewMood(e.target.value)}
+              className="flex-1 bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[10px] focus:border-studio-accent focus:outline-none capitalize"
+              title="Mood — atmospheric tone inherited by every frame">
+              {MOODS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <select value={newLighting} onChange={(e) => setNewLighting(e.target.value)}
+              className="flex-1 bg-studio-bg border border-studio-border rounded-lg px-1.5 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
+              title="Lighting — lighting design inherited by every frame">
+              {LIGHTINGS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+            </select>
+          </div>
           <button
             onClick={handleCreate}
             className="w-full py-1.5 bg-studio-accent hover:bg-studio-accentHover text-white text-xs font-medium rounded-lg transition-colors"
@@ -321,6 +397,38 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium truncate">{scene.name}</p>
                     <p className="text-[10px] text-studio-muted truncate">{scene.mood} · {scene.time_of_day}</p>
+                    {(() => {
+                      const ring = (scene as any).angle_ring;
+                      const building = ring?.status === "building" || ringSceneId === scene.id;
+                      const ready = ring?.status === "ready";
+                      const canBuild = !!(scene as any).establishing_frame_path;
+                      if (!ready && !building && !canBuild) return null;
+                      return (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (building) return;
+                            if (ready) { setRingViewSceneId(ringViewSceneId === scene.id ? null : scene.id); return; }
+                            handleBuildRing(scene.id);
+                          }}
+                          disabled={building || !canBuild}
+                          className={`mt-0.5 flex items-center gap-1 text-[10px] font-medium transition-colors ${
+                            building ? "text-amber-400/80 cursor-wait"
+                            : ready ? "text-emerald-400/90 hover:text-emerald-300"
+                            : "text-studio-muted/70 hover:text-amber-400"
+                          }`}
+                          title={ready
+                            ? "Angle ring ready — click to inspect the four canon views"
+                            : building ? "Rendering the scene from 4 directions…"
+                            : "Render this scene's environment from 4 directions — orbit shots reference the canon instead of improvising"}
+                        >
+                          <RefreshCw className={`w-2.5 h-2.5 ${building ? "animate-spin" : ""}`} />
+                          {building ? "building ring…"
+                            : ready ? `ring ✓${Object.keys(ring?.views || {}).length}/4`
+                            : "build angle ring"}
+                        </button>
+                      );
+                    })()}
                     {scene.defaults?.hero_cast_id && (
                       <p className="text-[10px] text-studio-accent/70 mt-0.5">Hero set</p>
                     )}
@@ -339,6 +447,42 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   </button>
                 </div>
               </div>
+
+              {ringViewSceneId === scene.id && (scene as any).angle_ring?.views && (
+                <div className="mt-2 space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                  <div className="grid grid-cols-4 gap-1">
+                    {["0", "90", "180", "270"].map((deg) => {
+                      const url = (scene as any).angle_ring.views[deg];
+                      return url ? (
+                        <button
+                          key={deg}
+                          type="button"
+                          onClick={() => {
+                            const views = ["0", "90", "180", "270"].filter((d) => (scene as any).angle_ring.views[d]).map((d) => ({ deg: d, url: (scene as any).angle_ring.views[d] }));
+                            setRingLightbox({ views, index: views.findIndex((v) => v.deg === deg) });
+                          }}
+                          className="group/rv relative block rounded overflow-hidden border border-emerald-400/30 hover:border-emerald-400/70 transition-colors"
+                          title={`${deg}° view — click to inspect`}
+                        >
+                          <img src={url} alt={`${deg}°`} className="w-full block aspect-video object-cover" />
+                          <span className="absolute bottom-0 left-0 right-0 text-center text-[8px] font-bold text-emerald-300 bg-black/60">{deg}°</span>
+                        </button>
+                      ) : (
+                        <div key={deg} className="aspect-video rounded border border-studio-border/50 flex items-center justify-center">
+                          <span className="text-[8px] text-studio-muted/50">{deg}°</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <button
+                    onClick={() => { setRingViewSceneId(null); handleBuildRing(scene.id); }}
+                    className="flex items-center gap-1 text-[9px] text-studio-muted/70 hover:text-amber-400 transition-colors"
+                    title="Re-render all four views (use after changing the master) — takes ~8 minutes"
+                  >
+                    <RefreshCw className="w-2.5 h-2.5" /> rebuild ring
+                  </button>
+                </div>
+              )}
 
               {deleteConfirm === scene.id && (
                 <div className="mt-1 p-3 bg-studio-danger/10 border border-studio-danger/30 rounded-xl animate-fade-in space-y-2">
@@ -479,6 +623,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                             <RefreshCw className={`w-3 h-3 ${syncingSceneId === scene.id ? "animate-spin" : ""}`} />
                             {syncingSceneId === scene.id ? "Syncing..." : "Sync recipe to shots"}
                           </button>
+
                         </div>
                       ) : (
                         <div className="flex flex-col items-center justify-center py-3 text-center">
@@ -493,61 +638,33 @@ export function ScenePanel({ projectId }: { projectId: string }) {
 
                   <div>
                     <label className="text-[10px] text-studio-muted uppercase tracking-wider mb-1 block">Time of Day</label>
-                    <div className="flex flex-wrap gap-1">
-                      {TIMES.map((t) => {
-                        const TimeIcon = TIME_OF_DAY_ICONS[t] || Sun;
-                        return (
-                          <button
-                            key={t}
-                            onClick={() => updateScene(projectId, scene.id, { time_of_day: t }).then(refresh)}
-                            className={`flex items-center gap-1 px-2 py-1 text-[10px] rounded-lg border transition-all ${
-                              scene.time_of_day === t
-                                ? "border-studio-accent bg-studio-accent/15 text-studio-accent"
-                                : "border-studio-border text-studio-muted hover:text-studio-text hover:border-studio-accent/40"
-                            }`}
-                          >
-                            <TimeIcon className="w-2.5 h-2.5" />
-                            {t.replace("_", " ")}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <select
+                      value={scene.time_of_day || "day"}
+                      onChange={(e) => updateScene(projectId, scene.id, { time_of_day: e.target.value }).then(refresh)}
+                      className="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 text-[10px] capitalize focus:border-studio-accent focus:outline-none"
+                    >
+                      {TIMES.map((t) => <option key={t} value={t}>{t.replace("_", " ")}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="text-[10px] text-studio-muted uppercase tracking-wider mb-1 block">Mood</label>
-                    <div className="flex flex-wrap gap-1">
-                      {MOODS.map((m) => (
-                        <button
-                          key={m}
-                          onClick={() => updateScene(projectId, scene.id, { mood: m }).then(refresh)}
-                          className={`px-2 py-1 text-[10px] rounded-lg border transition-all capitalize ${
-                            scene.mood === m
-                              ? "border-studio-accent bg-studio-accent/15 text-studio-accent"
-                              : "border-studio-border text-studio-muted hover:text-studio-text hover:border-studio-accent/40"
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
+                    <select
+                      value={scene.mood || "neutral"}
+                      onChange={(e) => updateScene(projectId, scene.id, { mood: e.target.value }).then(refresh)}
+                      className="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 text-[10px] capitalize focus:border-studio-accent focus:outline-none"
+                    >
+                      {MOODS.map((m) => <option key={m} value={m}>{m}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="text-[10px] text-studio-muted uppercase tracking-wider mb-1 block">Lighting</label>
-                    <div className="flex flex-wrap gap-1">
-                      {LIGHTINGS.map((l) => (
-                        <button
-                          key={l.value}
-                          onClick={() => updateScene(projectId, scene.id, { lighting: l.value }).then(refresh)}
-                          className={`px-2 py-1 text-[10px] rounded-lg border transition-all ${
-                            scene.lighting === l.value
-                              ? "border-studio-accent bg-studio-accent/15 text-studio-accent"
-                              : "border-studio-border text-studio-muted hover:text-studio-text hover:border-studio-accent/40"
-                          }`}
-                        >
-                          {l.label}
-                        </button>
-                      ))}
-                    </div>
+                    <select
+                      value={scene.lighting || "natural"}
+                      onChange={(e) => updateScene(projectId, scene.id, { lighting: e.target.value }).then(refresh)}
+                      className="w-full bg-studio-bg border border-studio-border rounded-lg px-2 py-1 text-[10px] focus:border-studio-accent focus:outline-none"
+                    >
+                      {LIGHTINGS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                    </select>
                   </div>
 
                   {/* Screenplay Breakdown — reference for manually building shots */}
@@ -749,6 +866,46 @@ export function ScenePanel({ projectId }: { projectId: string }) {
           </div>
         );
       })()}
+    {ringLightbox && (
+      <div
+        className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center"
+        onClick={() => setRingLightbox(null)}
+      >
+        {/* prev */}
+        <button
+          type="button"
+          className="absolute left-6 z-10 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/25 text-white text-lg font-bold transition-colors"
+          onClick={(e) => { e.stopPropagation(); setRingLightbox((lb) => lb ? { ...lb, index: (lb.index - 1 + lb.views.length) % lb.views.length } : lb); }}
+        >‹</button>
+        <div className="max-w-[80vw] max-h-[85vh] flex flex-col items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          <img
+            src={ringLightbox.views[ringLightbox.index].url}
+            alt={`Ring view ${ringLightbox.views[ringLightbox.index].deg}°`}
+            className="max-w-full max-h-[78vh] rounded-lg border border-emerald-400/40 shadow-2xl object-contain"
+          />
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-bold text-emerald-300">{ringLightbox.views[ringLightbox.index].deg}°</span>
+            <div className="flex gap-1.5">
+              {ringLightbox.views.map((v, i) => (
+                <button
+                  key={v.deg}
+                  type="button"
+                  onClick={() => setRingLightbox((lb) => lb ? { ...lb, index: i } : lb)}
+                  className={`w-2 h-2 rounded-full transition-colors ${i === ringLightbox.index ? "bg-emerald-400" : "bg-white/30 hover:bg-white/60"}`}
+                />
+              ))}
+            </div>
+            <span className="text-[10px] text-white/50">← → cycle · esc close</span>
+          </div>
+        </div>
+        {/* next */}
+        <button
+          type="button"
+          className="absolute right-6 z-10 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/25 text-white text-lg font-bold transition-colors"
+          onClick={(e) => { e.stopPropagation(); setRingLightbox((lb) => lb ? { ...lb, index: (lb.index + 1) % lb.views.length } : lb); }}
+        >›</button>
+      </div>
+    )}
     </div>
   );
 }
