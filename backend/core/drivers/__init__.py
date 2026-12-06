@@ -15,6 +15,7 @@ from .base import (
 # Singleton cache for local ComfyUI drivers so jobs persist across requests
 _comfy_image_cache: Dict[str, ImageDriver] = {}
 _comfy_video_cache: Dict[str, object] = {}
+_comfy_audio_cache: Dict[str, AudioDriver] = {}
 
 
 async def close_cached_drivers() -> None:
@@ -27,8 +28,13 @@ async def close_cached_drivers() -> None:
         close = getattr(driver, "close", None)
         if close:
             await close()
+    for driver in list(_comfy_audio_cache.values()):
+        close = getattr(driver, "close", None)
+        if close:
+            await close()
     _comfy_image_cache.clear()
     _comfy_video_cache.clear()
+    _comfy_audio_cache.clear()
 
 
 def get_image_driver(model_id: str) -> Optional[ImageDriver]:
@@ -106,8 +112,10 @@ def get_audio_driver(model_id: str = "fish_speech") -> Optional[AudioDriver]:
         from .fish_speech import FishSpeechDriver
         return FishSpeechDriver()
     if model_id in ("comfy_audio", "minimax_music3", "chatterbox_tts", "hunyuan_foley"):
-        from .comfy_audio import ComfyAudioDriver
-        return ComfyAudioDriver(model_id=model_id)
+        if model_id not in _comfy_audio_cache:
+            from .comfy_audio import ComfyAudioDriver
+            _comfy_audio_cache[model_id] = ComfyAudioDriver(model_id=model_id)
+        return _comfy_audio_cache[model_id]
     if model_id in ("fal_music", "fal_foley", "fal_elevenlabs", "fal_chatterbox_hd", "fal_chatterbox"):
         from .fal_audio import FalAudioDriver
         return FalAudioDriver(model_id=model_id)
