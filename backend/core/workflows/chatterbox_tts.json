@@ -1,20 +1,36 @@
 {
   "4": {
     "inputs": {
-      "UNKNOWN": "This is Chatterbox—and it just recreated my voice from a nine-second recording.\n\nGive it a shot with your own voice and hear the results for yourself.",
-      "UNKNOWN_1": 0.5,
-      "UNKNOWN_2": 0.5,
-      "UNKNOWN_3": 0.8,
-      "UNKNOWN_4": 390519100,
-      "UNKNOWN_5": "randomize",
-      "UNKNOWN_6": false,
-      "UNKNOWN_7": false,
+      "model_pack_name": "chatterbox",
+      "text": "This is Chatterbox, running locally on the V100.",
+      "max_new_tokens": 1000,
+      "flow_cfg_scale": 0.7,
+      "exaggeration": 0.5,
+      "temperature": 0.8,
+      "cfg_weight": 0.5,
+      "repetition_penalty": 1.2,
+      "min_p": 0.05,
+      "top_p": 1.0,
+      "seed": 390519100,
+      "use_watermark": false,
+      "device": "default",
+      "dtype": "auto",
+      "attention_mode": "sdpa",
+      "top_k": 1000,
+      "normalize_loudness": true,
+      "num_steps": 10,
+      "cfg_scale": 1.0,
+      "enable_chunking": true,
+      "max_chars_per_chunk": 400,
+      "chunk_combination_method": "concatenate",
+      "silence_between_chunks_ms": 0,
       "audio_prompt": [
         "6",
         0
       ]
     },
-    "_meta": {}
+    "_meta": {"title": "Chatterbox TTS"},
+    "class_type": "ChatterboxTTS"
   },
   "5": {
     "inputs": {
