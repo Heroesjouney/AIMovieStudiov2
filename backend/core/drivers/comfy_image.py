@@ -189,11 +189,11 @@ class ComfyImageDriver(ImageDriver):
                 if "denoise" in inputs:
                     dv = inputs["denoise"]
                     if isinstance(dv, str) and ("{denoise}" in dv or "__DENOISE__" in dv):
-                        # qwen_image_edit with TextEncodeQwenImageEditPlus uses references
+                        # qwen_image_edit and qwen_multiangle with TextEncodeQwenImageEditPlus use references
                         # as visual context via Qwen VL encoder, not as a base latent to edit.
                         # denoise=1.0 generates from noise using all images as references.
                         # Lower values (0.55) just reproduce image1 with light edits.
-                        if self._model_id == "qwen_image_edit":
+                        if self._model_id in ("qwen_image_edit", "qwen_multiangle"):
                             inputs["denoise"] = denoise if denoise is not None else 1.0
                         else:
                             inputs["denoise"] = denoise if denoise is not None else (0.55 if ref_paths else 1.0)
@@ -226,7 +226,7 @@ class ComfyImageDriver(ImageDriver):
                 if "denoise" in inputs:
                     dv = inputs["denoise"]
                     if isinstance(dv, str) and ("{denoise}" in dv or "__DENOISE__" in dv):
-                        if self._model_id == "qwen_image_edit":
+                        if self._model_id in ("qwen_image_edit", "qwen_multiangle"):
                             inputs["denoise"] = denoise if denoise is not None else 1.0
                         else:
                             inputs["denoise"] = denoise if denoise is not None else (0.55 if ref_paths else 1.0)
