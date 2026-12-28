@@ -366,3 +366,100 @@ function workflowFacts(workflow) {
 }
 
 Object.assign(module.exports, { validateSources, readSources, workflowFacts });
+
+function removeConfirmation(record, model, reason, detail, at) {
+  const state = record.models[model];
+  if (!state.confirmation) return false;
+  delete state.confirmation;
+  state.removal = { at, reason, detail };
+  record.refusals = record.refusals.filter((refusal) => refusal.kind !== 'recheck' || refusal.model !== model);
+  return true;
+}
+
+function statusFromRecord(record) {
+  const states = record?.models ?? { image: {}, video: {} };
+  const complete = modelIds.every((model) => Boolean(states[model].confirmation));
+  const changed = record?.completedAt ? modelIds.filter((model) => {
+    const removal = states[model].removal;
+    return removal && !record.refusals.some((refusal) => refusal.kind === 'recheck'
+      && refusal.model === model && refusal.removedAt === removal.at);
+  }) : [];
+  let ask = null;
+  if (!record?.launchChoice && !complete) {
+    if (changed.length > 0) ask = 'recheck';
+    else if (!record?.startedAt && !record?.completedAt) ask = 'first_launch';
+    else if (!record.completedAt && !record.refusals.some((refusal) => refusal.kind === 'continue')) ask = 'continue';
+  }
+  const models = Object.fromEntries(modelIds.map((model) => {
+    const { confirmation, removal } = states[model];
+    return [model, {
+      confirmed: Boolean(confirmation),
+      ...(confirmation ? { confirmedAt: confirmation.at } : {}),
+      ...(removal ? { removal } : {}),
+    }];
+  }));
+  const tests = Object.values(states).flatMap((state) => state.test ? [state.test] : []);
+  const test = tests.find((entry) => !finalStates.includes(entry.state))
+    ?? tests.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0];
+  const download = record?.download;
+  return { ask, complete, models, changed,
+    download: !download ? 'none' : download.endedAt ? (download.files[0]?.state ?? 'completed') : 'running',
+    test: test?.state ?? 'none' };
+}
+
+function assessConfirmationChanges(record, sources, facts) {
+  const changes = [];
+  for (const model of modelIds) {
+    if (!record.models[model].confirmation) continue;
+    if (facts.engine === 'missing') {
+      changes.push({ model, reason: 'engine_missing', detail: record.engine.folder });
+      continue;
+    }
+    const names = new Set(sources.models.find((entry) => entry.id === model)?.files.map((file) => file.name));
+    for (const file of record.files) {
+      if (!names.has(file.name)) continue;
+      const observed = facts.files.get(file.path);
+      if (!observed) continue;
+      const reason = observed.missing ? 'file_missing'
+        : observed.size !== file.size || observed.modifiedAt !== file.modifiedAt ? 'file_changed' : null;
+      if (reason) {
+        changes.push({ model, reason, detail: file.name });
+        break;
+      }
+    }
+  }
+  return changes;
+}
+
+function saveAnswer(record, input, at) {
+  const { answer, words, model, value } = input;
+  const notAsked = () => new SetupError('answer.not_asked', 'This answer was not requested.', {}, 2);
+  switch (answer) {
+    case 'just_launch':
+      record.launchChoice = { at, words };
+      break;
+    case 'decline_continue':
+      record.refusals = record.refusals.filter((entry) => entry.kind !== 'continue');
+      record.refusals.push({ kind: 'continue', at, words });
+      break;
+    case 'decline_recheck': {
+      const removal = record.models[model].removal;
+      if (!removal) throw notAsked();
+      record.refusals = record.refusals.filter((entry) => entry.model !== model);
+      record.refusals.push({ kind: 'recheck', model, removedAt: removal.at, at, words });
+      break;
+    }
+    case 'engine_installed':
+      if (record.engine?.folder) throw notAsked();
+      record.engine = { ...record.engine, installed: { value, at, words } };
+      if (!value) {
+        for (const id of modelIds) removeConfirmation(record, id, 'engine_missing', 'ComfyUI', at);
+      }
+      break;
+    default:
+      throw notAsked();
+  }
+  return { saved: true };
+}
+
+Object.assign(module.exports, { removeConfirmation, statusFromRecord, assessConfirmationChanges, saveAnswer });

@@ -73,7 +73,7 @@
         "tests/skills/setup-status.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/04-status-and-answer.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",
