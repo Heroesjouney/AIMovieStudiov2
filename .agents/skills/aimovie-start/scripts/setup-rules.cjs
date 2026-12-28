@@ -289,3 +289,80 @@ async function updateRecord(mutate, directory = progressDirectory()) {
 
 module.exports = { SetupError, validateRecord, progressDirectory, readRecord, updateRecord,
   modelIds, finalStates, text, object, utc, absolute, integer, digest, httpsUrl, assert, fields, rows, oneOf };
+
+const fileName = (value) => typeof value === 'string' && /^[\w.-]+\.safetensors$/.test(value);
+const directoryName = (value) => text(value) && /^[\w-]+$/.test(value);
+const positive = (value) => integer(value) && value > 0;
+
+function validateSources(data) {
+  try {
+    fields(data, { hosts: Array.isArray, models: Array.isArray });
+    const hosts = new Set(data.hosts);
+    assert(hosts.size > 0 && hosts.size === data.hosts.length, 'source hosts');
+    for (const host of hosts) {
+      assert(text(host) && /^[a-z0-9]+(?:[a-z0-9.-]*[a-z0-9])?$/.test(host)
+        && new URL('https://' + host).hostname === host, 'source host');
+    }
+    const files = new Set();
+    const models = [];
+    rows(data.models, 'source models', 'id', (model) => {
+      fields(model, { id: modelId, studioModelId: text, workflow: (value) => text(value)
+        && /^[\w-]+\.json$/.test(value), memory: object, files: Array.isArray, nodes: Array.isArray });
+      fields(model.memory, { bytes: (value) => value === null || positive(value), note: text });
+      rows(model.nodes, 'add-on nodes', 'type', (node) => {
+        fields(node, { type: text, purpose: text, instructions: httpsUrl });
+      });
+      const incomplete = [];
+      rows(model.files, 'source files', 'name', (file) => {
+        fields(file, { name: fileName }, {
+          purpose: text, folder: directoryName, size: positive, sha256: (value) => value === null || digest(value),
+          license: object, access: oneOf('open', 'account', 'terms'), source: object, checkedAt: utc,
+        });
+        if (file.license) {
+          fields(file.license, { name: text, url: httpsUrl }, { additional: Array.isArray });
+          rows(file.license.additional ?? [], 'additional licenses', 'url', (license) => {
+            fields(license, { name: text, url: httpsUrl });
+          });
+        }
+        if (file.source) {
+          fields(file.source, { revision: text, url: (value) => httpsUrl(value)
+            && hosts.has(new URL(value).hostname) && !new URL(value).search });
+        }
+        assert(!files.has(file.name), 'duplicate source file');
+        files.add(file.name);
+        const required = ['purpose', 'folder', 'size', 'sha256', 'license', 'access', 'source', 'checkedAt'];
+        if (required.some((key) => !Object.hasOwn(file, key))) incomplete.push(file.name);
+      });
+      models.push({ ...model, incomplete });
+    });
+    return { ...data, models };
+  } catch {
+    throw new SetupError('sources.invalid', 'Could not validate the approved source list.');
+  }
+}
+
+function readSources(file = path.resolve(__dirname, '../references/sources.json')) {
+  try {
+    return validateSources(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch {
+    throw new SetupError('sources.invalid', 'Could not read the approved source list.');
+  }
+}
+
+function workflowFacts(workflow) {
+  const nodes = new Set();
+  const files = [];
+  for (const definition of Object.values(workflow)) {
+    if (!text(definition?.class_type) || !object(definition.inputs)) continue;
+    const node = definition.class_type;
+    nodes.add(node);
+    for (const [input, name] of Object.entries(definition.inputs)) {
+      if (typeof name === 'string' && /\.(safetensors|ckpt|pth|pt|bin|gguf)$/i.test(name)) {
+        files.push({ name, node, input });
+      }
+    }
+  }
+  return { nodes: [...nodes], files };
+}
+
+Object.assign(module.exports, { validateSources, readSources, workflowFacts });

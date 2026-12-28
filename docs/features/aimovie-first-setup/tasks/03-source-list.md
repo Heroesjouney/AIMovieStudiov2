@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/references/sources.json", ".agents/sk
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Create the approved source list and check it against the studio workflows
@@ -53,7 +53,7 @@ This task decides which files may be downloaded at all.
 >
 > — `data-model.md §Entities: approved source list, abridged` · full text: [data-model.md](../data-model.md)
 
-**Proposed entries**, read from the Hugging Face API on 2026-12-28. They are not approved: compare each with its page again, then ask the owner.
+**Proposed entries**, read from the Hugging Face API on 2026-12-28. The owner approved all five pinned entries in writing during implementation, after the source metadata and license links were checked again. This approval covers the list of sources.
 
 | File | Repository and revision | Path | Size | SHA-256 | License |
 |---|---|---|---|---|---|

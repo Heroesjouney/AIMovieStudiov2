@@ -51,7 +51,7 @@
         "tests/skills/setup-sources.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/03-source-list.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",
