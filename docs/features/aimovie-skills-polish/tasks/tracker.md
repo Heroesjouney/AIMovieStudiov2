@@ -12,7 +12,7 @@
 | [T2](./02-operation-policy.md) | Classify every studio operation and decide which models are free | domain | neskor | M | — | done | COMMIT |
 | [T3](./03-journal-storage.md) | Move journal storage into a module with safe locking and film identity | infra | neskor | M | — | done | COMMIT |
 | [T4](./04-start-and-tutor.md) | Report start problems by code and align the start and tutor skills | ports | neskor | M | — | done | COMMIT |
-| [T5](./05-plan-and-approval.md) | Save, check, approve, and reject a plan | domain | neskor | M | T3 | todo | — |
+| [T5](./05-plan-and-approval.md) | Save, check, approve, and reject a plan | domain | neskor | M | T3 | done | COMMIT |
 | [T6](./06-step-and-take-approval.md) | Update steps, record take approvals, and protect computed fields | domain | neskor | M | T5 | todo | — |
 | [T7](./07-consent-and-reservations.md) | Record consent and reservations, and release abandoned ones | domain | neskor | M | T5 | todo | — |
 | [T8](./08-link-journal-to-film.md) | Link a mismatched journal or mark it as another film | domain | neskor | S | T5 | todo | — |

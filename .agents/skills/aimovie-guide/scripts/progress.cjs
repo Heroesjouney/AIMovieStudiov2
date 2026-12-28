@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
-const { JournalError, projects, read, save } = require('./journal.cjs');
+const { JournalError, projects, read, save, changePlan } = require('./journal.cjs');
 
 try {
   const [action, key, ...extra] = process.argv.slice(2);
@@ -11,10 +11,11 @@ try {
       ({ key, projectId, name, stage, stages, next, updatedAt, verifiedAt, revision }));
   } else if (action === 'read' && key && !extra.length) {
     output = read(key);
-  } else if (action === 'save' && key === undefined) {
-    output = save(JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, '')));
+  } else if (['save', 'draft', 'approve', 'reject'].includes(action) && key === undefined) {
+    const input = JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
+    output = action === 'save' ? save(input) : changePlan(input, action);
   } else {
-    throw new JournalError('input.invalid', 'Use list, read KEY or save with JSON on stdin');
+    throw new JournalError('input.invalid', 'Use list, read KEY, or save, draft, approve, reject with JSON on stdin');
   }
   console.log(JSON.stringify(output, null, 2));
 } catch (error) {

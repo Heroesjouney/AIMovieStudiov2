@@ -61,4 +61,12 @@ async function journalWorkspace(t) {
   return { directory, fixture, run, readFile };
 }
 
-module.exports = { fixtureSequence, journalWorkspace, legacyJournal, projectKey };
+function planStep(id, dependsOn = [], overrides = {}) {
+  return {
+    id, stage: '1', action: 'Finish ' + id, dependsOn,
+    criterion: { text: 'The director confirmed the step', check: 'director_confirmed' },
+    ...overrides,
+  };
+}
+
+module.exports = { fixtureSequence, journalWorkspace, legacyJournal, projectKey, planStep };

@@ -54,8 +54,15 @@ function validate(project) {
       }
     }
   }
-  for (const field of ['plan', 'draftPlan']) {
-    if (field in project) check(object(project[field]), 'Invalid ' + field);
+  if ('plan' in project) {
+    check(object(project.plan) && text(project.plan.approval?.at) && text(project.plan.approval?.words),
+      'Invalid plan approval');
+    verifyPlan(project.plan.steps, 'approved');
+  }
+  if ('draftPlan' in project) {
+    check(object(project.draftPlan) && text(project.draftPlan.proposedAt) && text(project.draftPlan.note),
+      'Invalid draft proposal');
+    verifyPlan(project.draftPlan.steps, 'draft', new Set(project.plan?.steps.map(({ id }) => id)));
   }
   for (const field of ['consents', 'reservations', 'otherFilms']) {
     if (field in project) check(Array.isArray(project[field]) && project[field].every(object), 'Invalid ' + field);
@@ -154,8 +161,8 @@ function update(input) {
   if (last?.source === source && last.note === note && isDeepStrictEqual(last.changes, changes) && !verified) {
     return { key, revision, stage: current.stage, next: current.next };
   }
-  const first = stages.find(id => !['done', 'skipped'].includes(data.stages[id]));
-  data.stage = first && data.stages[first] !== 'unknown' ? Number(first) : null;
+  derivePlan(data);
+  setStage(data);
   const now = new Date().toISOString();
   data.updatedAt = now;
   if (verified) data.verifiedAt = now;
@@ -164,6 +171,200 @@ function update(input) {
   data.key = key ?? (data.projectId ? newProjectKey(data, all) : 'draft-' + randomUUID());
   write(data, key ? journal(key) : null);
   return { key: data.key, revision: data.revision, stage: data.stage, next: data.next };
+}
+
+const stepIdPattern = /^step-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const stepStates = new Set(['todo', 'in_progress', 'blocked', 'needs_recheck', 'unknown_result', 'done', 'skipped']);
+const doneChecks = new Set([
+  'scene_saved', 'shot_saved', 'asset_image_saved', 'references_linked', 'establishing_frame_set',
+  'frame_saved', 'take_approved', 'sound_saved', 'clips_in_edit', 'export_matches', 'director_confirmed',
+]);
+const definitionFields = ['id', 'stage', 'action', 'dependsOn', 'criterion'];
+const linkFields = ['sceneId', 'shotId', 'assetId', 'takeId', 'path'];
+const settled = new Set(['done', 'skipped']);
+
+function verifyPlan(steps, mode, existing = new Set()) {
+  const faults = [];
+  const fault = (step, reason, refs = []) => faults.push({ step, reason, refs });
+  if (!Array.isArray(steps) || steps.length === 0) {
+    fault(null, 'invalid_field', ['steps']);
+    throw new JournalError('plan.invalid', 'A plan needs at least one step', { faults }, 2);
+  }
+  const indexes = new Map();
+  const graph = new Map();
+  for (const [index, step] of steps.entries()) {
+    const id = text(step?.id) ? step.id : index + 1;
+    if (!object(step) || !text(step.id)) {
+      fault(id, 'invalid_field', ['id']);
+      continue;
+    }
+    if (indexes.has(id) || (mode !== 'proposal' && !stepIdPattern.test(id))) {
+      fault(id, 'invalid_field', ['id']);
+    }
+    indexes.set(id, index);
+    if (!stages.includes(step.stage)) fault(id, 'invalid_field', ['stage']);
+    if (!text(step.action)) fault(id, 'invalid_field', ['action']);
+    if (!object(step.criterion) || !text(step.criterion.text) || !doneChecks.has(step.criterion.check)) {
+      fault(id, 'missing_criterion', ['criterion']);
+    }
+    if (!Array.isArray(step.dependsOn) || !step.dependsOn.every(text)
+      || new Set(step.dependsOn).size !== step.dependsOn.length) {
+      fault(id, 'invalid_field', ['dependsOn']);
+    } else {
+      graph.set(id, step.dependsOn);
+    }
+    if ('links' in step && (!object(step.links)
+      || Object.entries(step.links).some(([key, val]) => !linkFields.includes(key) || !text(val)))) {
+      fault(id, 'invalid_field', ['links']);
+    }
+    if ('notes' in step && typeof step.notes !== 'string') fault(id, 'invalid_field', ['notes']);
+
+    if (mode !== 'approved') {
+      const allowed = [...definitionFields];
+      if (!existing.has(id)) {
+        allowed.push('links', 'notes');
+        if (mode === 'draft') allowed.push('status');
+      }
+      const extra = Object.keys(step).filter((name) => !allowed.includes(name));
+      if (extra.length) fault(id, 'invalid_field', extra);
+    }
+    if ((mode === 'approved' || (mode === 'draft' && !existing.has(id))) && !stepStates.has(step.status)) {
+      fault(id, 'invalid_field', ['status']);
+    }
+  }
+
+  function reaches(start, target) {
+    const seen = new Set();
+    const pending = [start];
+    while (pending.length) {
+      const id = pending.pop();
+      if (id === target) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const dep of graph.get(id) ?? []) pending.push(dep);
+    }
+    return false;
+  }
+
+  for (const [id, deps] of graph) {
+    for (const dep of deps) {
+      if (id === dep) fault(id, 'self_dependency', [dep]);
+      else if (!indexes.has(dep)) fault(id, 'missing_dependency', [dep]);
+      else if (reaches(dep, id)) fault(id, 'circular_dependency', [dep]);
+      else if (indexes.get(dep) > indexes.get(id)) fault(id, 'wrong_order', [dep]);
+    }
+  }
+  if (faults.length) throw new JournalError('plan.invalid', 'Some plan steps need changes', { faults }, 2);
+}
+
+function nextStep(plan) {
+  if (!plan) return null;
+  const done = new Set(plan.steps.filter((step) => settled.has(step.status)).map(({ id }) => id));
+  return plan.steps.find((step) => ['todo', 'needs_recheck', 'unknown_result'].includes(step.status)
+    && step.dependsOn.every((dependency) => done.has(dependency))) ?? null;
+}
+
+function stageStatus(steps) {
+  if (steps.every((step) => step.status === 'skipped')) return 'skipped';
+  const unfinished = steps.filter((step) => !settled.has(step.status));
+  if (!unfinished.length) return 'done';
+  if (unfinished.every((step) => step.status === 'blocked')) return 'blocked';
+  return steps.every((step) => step.status === 'todo') ? 'pending' : 'active';
+}
+
+function setStage(data) {
+  const first = stages.find((id) => !settled.has(data.stages[id]));
+  data.stage = first && data.stages[first] !== 'unknown' ? Number(first) : null;
+}
+
+function derivePlan(data) {
+  if (!data.plan) return null;
+  const next = nextStep(data.plan);
+  data.next = next?.action ?? '';
+  data.stages = Object.fromEntries(stages.map((id) =>
+    [id, stageStatus(data.plan.steps.filter((step) => step.stage === id))]));
+  setStage(data);
+  return next;
+}
+
+function preventDroppingReserved(journal, from, remaining) {
+  const keep = new Set(remaining.map(({ id }) => id));
+  const removed = new Set(from.filter(({ id }) => !keep.has(id)).map(({ id }) => id));
+  const reservations = (journal.reservations ?? []).filter(({ stepId }) => removed.has(stepId));
+  check(!reservations.length, 'A step is reserved by another action', 'plan.step_reserved', { reservations }, 2);
+}
+
+function initialStepStatus(step, journal) {
+  const { shotId, takeId } = step.links ?? {};
+  if (step.criterion.check !== 'take_approved' || !takeId) return 'todo';
+  const shot = journal.shots.find(({ id }) => id === shotId);
+  return shot?.approvedTakes?.some((take) => take === takeId || take?.takeId === takeId) ? 'todo' : 'needs_recheck';
+}
+
+function changeJournal(input, operation, change) {
+  check(object(input), 'Expected a JSON object');
+  return withLock(() => {
+    const data = read(input.key);
+    check(input.revision === data.revision, 'Stale revision. Read again and reconcile changes',
+      'journal.stale_revision', { revision: data.revision });
+    const now = new Date().toISOString();
+    const history = { at: now, source: 'plan', operation };
+    const result = change(data, history, now) ?? {};
+    data.history.push(history);
+    data.updatedAt = now;
+    data.revision++;
+    const next = derivePlan(data);
+    write(data, journal(data.key));
+    return { key: data.key, revision: data.revision, next, ...result };
+  });
+}
+
+function changePlan(input, operation) {
+  return changeJournal(input, operation, (data, history, now) => {
+    const previous = data.draftPlan;
+    const approved = new Map(data.plan?.steps.map((step) => [step.id, step]));
+    if (operation === 'draft') {
+      check(text(input.note), 'Expected a note for the draft');
+      verifyPlan(input.steps, 'proposal', new Set(approved.keys()));
+      const previousIds = new Set(previous?.steps.map(({ id }) => id));
+      const ids = Object.fromEntries(input.steps.map(({ id }) => [
+        id, approved.has(id) || previousIds.has(id) ? id : 'step-' + randomUUID(),
+      ]));
+      const steps = input.steps.map((step) => {
+        const definition = { ...step, id: ids[step.id], dependsOn: step.dependsOn.map((id) => ids[id]) };
+        return approved.has(step.id) ? definition : { ...definition, status: initialStepStatus(step, data) };
+      });
+      preventDroppingReserved(data, previous?.steps ?? [], [...approved.values(), ...steps]);
+      data.draftPlan = { steps, proposedAt: now, note: input.note };
+      history.note = input.note;
+      history.draft = data.draftPlan;
+      if (previous) history.previousDraft = previous;
+      return { ids, awaitingApproval: true, next: undefined };
+    }
+
+    check(text(input.words), 'Expected the director’s words');
+    check(previous, 'No draft awaits approval', 'plan.no_draft', {}, 2);
+    history.words = input.words;
+    history.draft = previous;
+    if (operation === 'approve') {
+      verifyPlan(previous.steps, 'draft', new Set(approved.keys()));
+      preventDroppingReserved(data, [...approved.values()], previous.steps);
+      const steps = previous.steps.map((step) => {
+        const existing = approved.get(step.id);
+        if (!existing) return step;
+        const updated = { ...existing, ...step };
+        if (existing.status === 'done' && !isDeepStrictEqual(existing.criterion, step.criterion)) {
+          updated.status = 'needs_recheck';
+        }
+        return updated;
+      });
+      data.plan = { steps, approval: { at: now, words: input.words } };
+      history.approval = data.plan.approval;
+    } else {
+      preventDroppingReserved(data, previous.steps, [...approved.values()]);
+    }
+    delete data.draftPlan;
+  });
 }
 
 function projectKey(identity) {
@@ -308,4 +509,4 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { JournalError, folder, read, projects, save, validate, withLock, write };
+module.exports = { JournalError, folder, read, projects, save, changePlan, changeJournal, derivePlan, nextStep, validate, withLock, write };
