@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
-const { JournalError, projects, read, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation } = require('./journal.cjs');
+const { JournalError, projects, read, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm } = require('./journal.cjs');
 
 const writes = new Map([
   ['save', save],
@@ -11,6 +11,8 @@ const writes = new Map([
   ['accept-losses', acceptLosses],
   ['consent', recordConsent],
   ['release', releaseReservation],
+  ['link-project', linkProject],
+  ['other-film', otherFilm],
 ]);
 
 try {

@@ -15,7 +15,7 @@
 | [T5](./05-plan-and-approval.md) | Save, check, approve, and reject a plan | domain | neskor | M | T3 | done | COMMIT |
 | [T6](./06-step-and-take-approval.md) | Update steps, record take approvals, and protect computed fields | domain | neskor | M | T5 | done | COMMIT |
 | [T7](./07-consent-and-reservations.md) | Record consent and reservations, and release abandoned ones | domain | neskor | M | T5 | done | COMMIT |
-| [T8](./08-link-journal-to-film.md) | Link a mismatched journal or mark it as another film | domain | neskor | S | T5 | todo | — |
+| [T8](./08-link-journal-to-film.md) | Link a mismatched journal or mark it as another film | domain | neskor | S | T5 | done | COMMIT |
 | [T9](./09-fingerprints.md) | Compute fingerprints and mark steps that need a recheck | domain | neskor | M | T5 | todo | — |
 | [T10](./10-gateway-guard.md) | Guard every studio call before it is sent | app | neskor | M | T1, T2, T7 | todo | — |
 | [T11](./11-gateway-recording.md) | Record every change in the journal and update its step | app | neskor | M | T9, T10 | todo | — |

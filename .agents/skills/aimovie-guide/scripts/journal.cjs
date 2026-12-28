@@ -65,8 +65,11 @@ function validate(project) {
     verifyPlan(project.draftPlan.steps, 'draft', new Set(project.plan?.steps.map(({ id }) => id)));
   }
   validateReservations(project);
-  for (const field of ['otherFilms']) {
-    if (field in project) check(Array.isArray(project[field]) && project[field].every(object), 'Invalid ' + field);
+  if ('otherFilms' in project) {
+    check(Array.isArray(project.otherFilms) && project.otherFilms.every((entry) =>
+      object(entry) && keyPattern.test(entry.key) && text(entry.at) && text(entry.words))
+      && new Set(project.otherFilms.map(({ key }) => key)).size === project.otherFilms.length,
+    'Invalid list of other films');
   }
 }
 
@@ -751,6 +754,65 @@ function finishReservation(input) {
   }, { requireRevision: false });
 }
 
+function filmIdentity({ key, projectId, createdAt, name }) {
+  return { key, projectId, createdAt, name };
+}
+
+function findFilm(project, all = projects()) {
+  const exact = all.filter((entry) => entry.projectId === project.projectId &&
+    text(entry.createdAt) && entry.createdAt === project.createdAt);
+  check(exact.length <= 1, 'Multiple journals hold this film identity',
+    'project.identity_conflict', { candidates: exact.map(filmIdentity) }, 2);
+  if (exact.length) return exact[0];
+  const excluded = new Set(project.otherFilms?.map(({ key }) => key));
+  const candidates = all.filter((entry) => !excluded.has(entry.key) &&
+    (entry.projectId === project.projectId || entry.name === project.name));
+  if (!candidates.length) return null;
+  const code = !project.createdAt || candidates.some((entry) => !entry.createdAt)
+    ? 'project.identity_uncertain' : 'project.identity_mismatch';
+  throw new JournalError(code, 'Confirm which saved film matches this studio project',
+    { project: filmIdentity(project), candidates: candidates.map(filmIdentity) }, 2);
+}
+
+function linkProject(input) {
+  return changeJournal(input, 'link-project', (data, history) => {
+    const { projectId, createdAt, words } = input;
+    check(text(projectId) && text(createdAt) && text(words), 'Expected a film identity and the director’s words');
+    const conflict = projects().find((entry) => entry.key !== data.key
+      && entry.projectId === projectId && entry.createdAt === createdAt);
+    check(!conflict, 'A different journal already holds this film identity',
+      'project.identity_conflict', { key: conflict?.key, projectId, createdAt }, 2);
+    history.before = filmIdentity(data);
+    data.projectId = projectId;
+    data.createdAt = createdAt;
+    data.verifiedAt = null;
+    history.after = filmIdentity(data);
+    history.words = words;
+    const recheck = [];
+    for (const step of data.plan?.steps ?? []) {
+      if (step.status !== 'done') continue;
+      step.status = 'needs_recheck';
+      recheck.push(step.id);
+    }
+    return { recheck, next: undefined };
+  });
+}
+
+function otherFilm(input) {
+  return changeJournal(input, 'other-film', (data, history, now) => {
+    const { otherKey, words } = input;
+    check(text(words) && otherKey !== data.key, 'Expected a different journal and the director’s words');
+    read(otherKey);
+    data.otherFilms ??= [];
+    const existing = data.otherFilms.find((item) => item.key === otherKey);
+    if (existing) Object.assign(existing, { at: now, words });
+    else data.otherFilms.push({ key: otherKey, at: now, words });
+    history.otherKey = otherKey;
+    history.words = words;
+    return { next: undefined };
+  }, { allowCreate: true });
+}
+
 function projectKey(identity) {
   return 'project-' + createHash('sha256').update(identity).digest('hex');
 }
@@ -893,5 +955,5 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation,
+module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };
