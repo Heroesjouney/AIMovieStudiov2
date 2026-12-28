@@ -1,5 +1,5 @@
 ---
-status: Accepted
+status: Superseded by 0005
 owner: "neskor"
 reviewers: ["Tech Lead", "Security Lead"]
 updated_at: "2026-12-28"
@@ -9,7 +9,7 @@ ticket: "none"
 
 # 0004 — Refuse models that are not local
 
-- **Status:** Accepted
+- **Status:** Superseded by [0005](./0005-require-consent-for-paid-generation.md)
 - **Date:** 2026-12-28
 - **Deciders:** neskor
 
