@@ -509,8 +509,11 @@ async function stepSnapshot(projectId, step, read = (target) => readFilmObject(p
     .map((id) => read({ type: 'asset', id })));
   const timeline = ['export_matches', 'clips_in_edit'].includes(step.criterion.check)
     ? await read({ type: 'edit', id: projectId }) : undefined;
-  const approvedTakes = step.criterion.check === 'export_matches'
-    ? (step.approvedTakes ?? []) : undefined;
+  let approvedTakes;
+  if (step.criterion.check === 'export_matches') {
+    const report = await inspectEdit({ project_id: projectId });
+    approvedTakes = report.approvedTakes;
+  }
   const files = new Set([links.path, shot?.frame_image_path, scene?.establishing_frame_path,
     asset?.primary_image, take?.path, earlierTake?.path, ...references.map((ref) => ref.image_path),
     ...assets.map((entry) => entry?.primary_image), ...(approvedTakes ?? []).map((entry) => entry.path)].filter(Boolean));
@@ -1386,6 +1389,7 @@ async function inspectEdit(args) {
     [id, new Set(approvedTakes?.map(({ takeId }) => takeId))]));
   const unavailable = [];
   const unapproved = [];
+  const approvedTakes = new Map();
   const losses = [];
   const add = (kind, detail) => losses.push({ kind, detail });
   let duration = 0;
@@ -1399,6 +1403,7 @@ async function inspectEdit(args) {
       ...(match ? { shotId: match.shot.id, shotName: match.shot.name, takeId: match.take.id } : {}) };
     if (!file?.available) unavailable.push(detail);
     if (match && !approvals.get(match.shot.id)?.has(match.take.id)) unapproved.push(detail);
+    else if (match) approvedTakes.set(match.take.id, { id: match.take.id, path: media });
     const time = editTiming(clip, file?.probe);
     duration = Math.max(duration, time.end);
     const label = (clip.name ?? clip.id) + ' (' + clip.id + ')';
@@ -1436,7 +1441,7 @@ async function inspectEdit(args) {
     edit: { aspectRatio: format.aspectRatio, width, height, duration, fps: timeline.fps ?? 24 },
     editorHandoff,
   };
-  return { report, project, data, timeline, exportStep, media: [...sources.keys()], preset };
+  return { report, project, data, timeline, exportStep, media: [...sources.keys()], preset, approvedTakes: [...approvedTakes.values()] };
 }
 
 async function handoffExport(args, mode, edit) {
@@ -1450,10 +1455,175 @@ async function handoffExport(args, mode, edit) {
   return { file: flags.out, media: edit.media, ...editorHandoff };
 }
 
+function filmExportReady(report) {
+  if (!report.ready) {
+    refuse('export.not_ready', 'The edit has no picture, unavailable files, or unapproved takes',
+      { unavailable: report.unavailable, unapproved: report.unapproved }, 2);
+  }
+  const losses = report.losses.filter((loss) => !report.accepted.some((item) =>
+    item.kind === loss.kind && item.detail === loss.detail));
+  if (losses.length) {
+    refuse('export.losses_not_accepted', 'Review the losses before rendering the finished film', { losses }, 2);
+  }
+}
+
+function recordExport(edit, holder, { file, actual, draft, differences, fingerprint, accepted, finding }) {
+  return journal.changeJournal({ key: holder.key }, 'render_timeline', (data, history, at) => {
+    const live = data.reservations?.find(({ id }) => id === holder.entry.id);
+    if (!live || live.session !== session) refuse('reservation.not_found', 'The render is no longer reserved');
+    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const step = steps.find(({ id }) => id === live.stepId);
+    if (finding !== 'unknown') data.reservations = data.reservations.filter(({ id }) => id !== live.id);
+    if (step) {
+      if (fingerprint && !draft && !differences.length) {
+        step.links = { ...step.links, path: file };
+        journal.markConfirmed(step, fingerprint, at);
+      } else {
+        step.status = finding === 'unknown' ? 'unknown_result' : 'todo';
+      }
+    }
+    history.source = 'studio';
+    history.note = 'Recorded the result of rendering the film edit';
+    if (step) history.stepId = step.id;
+    history.reservation = reservationView(live);
+    history.before = edit.report.edit;
+    history.after = { file, actual, draft, differences, finding };
+    history.acceptedLosses = accepted;
+    if (finding === 'result_saved') data.verifiedAt = at;
+    return { step: step ? { id: step.id, status: step.status } : null, next: undefined,
+      outsidePlan: Boolean(data.plan && !step), recheck: [] };
+  }, { requireRevision: false });
+}
+
+async function downloadRender(file, destination) {
+  check(vaultPath(file), 'The studio returned a non-local render file');
+  const response = await request(vaultPath(file));
+  await pipeline(response.body, fs.createWriteStream(destination, { flags: 'wx' }));
+}
+
+async function renderFilm(args, mode, edit) {
+  const draft = mode === 'draft';
+  if (!draft) filmExportReady(edit.report);
+  if (!session) refuse('reservation.session_required', 'Rendering needs a session name', { suggested: 'session-' + randomUUID() });
+  const target = { type: 'edit', id: args.project_id };
+  const available = edit.data ?? journal.save({
+    revision: 0, source: 'studio', note: 'Linked the film before rendering',
+    changes: { name: edit.project.name, projectId: args.project_id, createdAt: edit.project.createdAt },
+  });
+  const locked = journal.reserve({
+    key: available.key, session, stepId: edit.exportStep?.id ?? null, objects: [target], operation: 'render_timeline',
+  });
+  const holder = { key: locked.key, entry: locked.reservation, data: journal.read(locked.key) };
+  let result;
+  try {
+    const fresh = await inspectEdit(args);
+    if (!draft) filmExportReady(fresh.report);
+    if (journal.hashValue(edit.timeline) !== journal.hashValue(fresh.timeline)) {
+      refuse('export.not_ready', 'The edit changed before rendering. Check it again.',  { unavailable: [], unapproved: [] });
+    }
+    result = await call('render_timeline', { project_id: args.project_id, query: { preset: edit.preset } }, { skipGuard: true });
+  } catch (error) {
+    if (error.code === 'studio.unavailable' || error.details?.status >= 500) {
+      recordExport(edit, holder, { draft, differences: [], finding: 'unknown' });
+      refuse('generation.unknown_result', 'The render submission could not be confirmed',
+        { reservation: reservationView(holder.entry) }, 3);
+    }
+    recordExport(edit, holder, { draft, differences: [], finding: 'failed' });
+    throw error;
+  }
+  const jobId = result?.job_id;
+  if (!jobId) {
+    recordExport(edit, holder, { draft, differences: [], finding: 'unknown' });
+    refuse('generation.unknown_result', 'The studio did not return a render job ID',
+      { reservation: reservationView(holder.entry) }, 3);
+  }
+  const job = { name: 'render_timeline', project_id: args.project_id, result };
+  journal.attachJob({ key: holder.key, reservationId: holder.entry.id, session, job });
+  const deadline = Date.now() + timeout * 1000;
+  while (!['completed', 'failed', 'error', 'cancelled'].includes(result.status) && Date.now() < deadline) {
+    await sleep(Math.min(interval * 1000, Math.max(0, deadline - Date.now())));
+    try {
+      result = await call('get_render_status', { project_id: args.project_id, path: { job_id: jobId } }, { skipGuard: true });
+    } catch (error) {
+      if (error.code !== 'studio.unavailable' && error.details?.status !== 404 && !(error.details?.status >= 500)) throw error;
+      recordExport(edit, holder, { draft, differences: [], finding: 'unknown' });
+      refuse('generation.unknown_result', 'The studio could not confirm the render result',
+        { reservation: reservationView(holder.entry) }, 3);
+    }
+  }
+  if (!['completed', 'failed', 'error', 'cancelled'].includes(result.status)) {
+    return { ...pendingJob(holder, job), draft };
+  }
+  if (result.status !== 'completed') {
+    recordExport(edit, holder, { draft, differences: [], finding: 'failed' });
+    refuse('generation.failed', 'The studio did not finish the render', { reason: result.status }, 1);
+  }
+  const file = vaultPath(result.video_url);
+  if (!file) {
+    recordExport(edit, holder, { draft, differences: [], finding: 'failed' });
+    refuse('generation.no_file', 'The studio did not return the rendered file', {}, 1);
+  }
+  const differences = [];
+  let actual;
+  let fileHash;
+  const temporary = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'aimovie-export-'));
+  try {
+    const destination = path.join(temporary, 'export.mp4');
+    await downloadRender(file, destination);
+    actual = await probeFile(destination);
+    const hash = createHash('sha256');
+    for await (const chunk of fs.createReadStream(destination)) hash.update(chunk);
+    fileHash = hash.digest('hex');
+    if (flags.out) await fs.promises.copyFile(destination, flags.out, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    differences.push({ field: 'file', reason: error.message });
+  } finally {
+    await fs.promises.rm(temporary, { recursive: true, force: true });
+  }
+  if (!draft) {
+    const after = await inspectEdit(args);
+    const expected = edit.report.edit;
+    const expectedShape = String(expected.aspectRatio).split(':').map(Number);
+    if (!actual || !Number.isFinite(actual.duration) || !actual.width || !actual.height) {
+      differences.push({ field: 'file', reason: 'The output could not be checked with ffprobe' });
+    } else {
+      if (!sameShape(actual.width, actual.height, ...expectedShape)) {
+        differences.push({ field: 'picture_shape', expected: expected.aspectRatio, actual: [actual.width, actual.height] });
+      }
+      if (actual.width !== expected.width || actual.height !== expected.height) {
+        differences.push({ field: 'resolution', expected: [expected.width, expected.height], actual: [actual.width, actual.height] });
+      }
+      if (Math.abs(actual.duration - expected.duration) > 0.500001) {
+        differences.push({ field: 'length', expected: expected.duration, actual: actual.duration });
+      }
+    }
+    if (journal.hashValue(after.timeline) !== journal.hashValue(edit.timeline)) differences.push({ field: 'edit', reason: 'The edit changed during rendering' });
+    if (after.report.unavailable.length) differences.push({ field: 'unavailable', clips: after.report.unavailable });
+    if (after.report.unapproved.length) differences.push({ field: 'unapproved', clips: after.report.unapproved });
+    const newLosses = after.report.losses.filter((loss) => !edit.report.losses.some(({ kind, detail }) =>
+      loss.kind === kind && loss.detail === detail));
+    if (newLosses.length) differences.push({ field: 'new_losses', losses: newLosses });
+  }
+  const verifiedSnapshot = !draft && !differences.length ? {
+    timeline: edit.timeline, approvedTakes: edit.approvedTakes,
+    fileHashes: Object.fromEntries([[file, fileHash], ...await Promise.all(edit.approvedTakes.map(async (take) =>
+      [take.path, await mediaHash(take.path)]))]),
+  } : null;
+  const saved = recordExport(edit, holder, {
+    file, actual, draft, differences, fingerprint: verifiedSnapshot,
+    accepted: edit.report.accepted, finding: 'result_saved',
+  });
+  if (!draft && differences.length) {
+    refuse('export.mismatch', 'The rendered file did not match the approved edit', { file: flags.out ?? file, differences }, 1);
+  }
+  return { outcome: 'done', file: flags.out ?? file, ...(draft ? { draft: true } : {}), actual, ...saved };
+}
+
 async function exportCommand(args, mode) {
-  check(['check', 'edl', 'xml'].includes(mode), 'Use export check, export edl, or export xml');
+  check(['check', 'edl', 'xml', 'film', 'draft'].includes(mode), 'Use export check, film, draft, edl, or xml');
   const edit = await inspectEdit(args);
   if (mode === 'check') return edit.report;
+  if (mode === 'film' || mode === 'draft') return renderFilm(args, mode, edit);
   return handoffExport(args, mode, edit);
 }
 

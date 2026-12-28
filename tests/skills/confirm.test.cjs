@@ -31,7 +31,7 @@ const steps = Object.entries(checks).map(([check, links], index) => {
   if (check === 'export_matches') {
     step.status = 'done';
     step.fingerprint = buildFingerprint(step, {
-      timeline, approvedTakes: [], fileHashes: { [exported]: checksum },
+      timeline, approvedTakes: [{ id: 'take', path: take }], fileHashes: { [exported]: checksum, [take]: checksum },
     });
   }
   return step;
