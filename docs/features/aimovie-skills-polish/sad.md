@@ -328,6 +328,358 @@ sequenceDiagram
 - The studio rewrites a shot's last frame after every new take, even an unselected one. Before a continuation, the gateway selects the already selected take again, which makes the studio extract the frame from it.
 - Before export, the gateway compares the edit with what the studio's export supports, checks every clip, and names any loss. Only takes need a recorded approval; other media only has to be available. Afterwards it checks the file's shape, resolution, and length. The export step is done only when the director accepted every named loss. A loss found later keeps it open.
 
+In the flows below, the client is the agent acting for the director, the service is the skill tools, the data store is the film's journal, and the external system is the studio.
+
+### Save and approve a plan
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+
+    Note over C,S: Precondition: the director described a film idea, or an approved plan needs a change
+    C->>S: propose the steps
+    S->>D: read the journal
+    D-->>S: current plan and draft, if any
+    S->>S: check done-criteria, dependencies and order
+    alt a step is faulty
+        S-->>C: refused, names the faulty steps and the reason
+        Note over S,D: the previous plan stays unchanged
+    else all steps are valid
+        S->>D: save the draft beside any approved plan
+        Note over S,D: persists draft plan
+        S-->>C: draft awaiting approval
+        alt the director approves, now or in a later session
+            C->>S: approve the draft
+            S->>D: make the draft the approved plan
+            Note over S,D: persists plan steps, approval record and history entry
+            S-->>C: approved plan and the first step to do
+        else no approval yet
+            Note over C,D: the draft is kept and a later session shows it as awaiting approval
+        end
+    end
+    Note over C,D: Postcondition: steps change only with approval, and each kept step has the same identity, status and links
+```
+
+### Take over an older or mismatched journal
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the director returns to a film that already has a journal
+    C->>S: review the film
+    S->>D: find the journal by project identity and creation date
+    D-->>S: journal, or several possible journals
+    S->>X: read the project and its saved results
+    X-->>S: current state
+    alt the journal matches but has no plan
+        S-->>C: existing record, confirmed work and takes without a recorded approval
+        C->>S: save a draft plan built from the confirmed work
+        S->>D: add the draft and leave the older history intact
+        Note over S,D: persists draft plan, with unapproved takes as needs recheck
+        S-->>C: draft and one list of takes to approve
+        opt the director approves all or some takes
+            C->>S: record the approvals
+            S->>D: mark the approved takes and their draft steps
+            Note over S,D: persists approved takes and step status
+        end
+    else the identity does not match or several journals fit
+        S-->>C: mismatch explained, nothing changed
+        Note over C: asks the director which film the journal is for
+        alt it is for this film
+            C->>S: link the journal to the current project
+            S->>D: keep the plan and history, mark done steps as needs recheck
+            Note over S,D: persists project link, step status and history entry
+        else it is for another film
+            C->>S: record that the journal is for another film
+            S->>D: save the answer in the current film's journal, created if needed
+            Note over S,D: persists other-film answer, the other journal stays unchanged
+        end
+        S-->>C: answer saved, the question is not asked again
+    end
+    Note over C,D: Postcondition: records of different films are never mixed
+```
+
+### Make a safe change
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the studio is running and the action is classed as safe
+    C->>S: make the change the director asked for
+    S->>X: read the current value
+    X-->>S: current value
+    alt a new film would get the identity of an existing one
+        S-->>C: refused, explains the conflict and offers a Latin-letter name
+        Note over S,X: the first film and its journal stay untouched
+    else the change is possible
+        S->>X: apply the change
+        S->>X: read the object back
+        X-->>S: new value
+        S->>D: record the change, creating the journal if there is none
+        Note over S,D: persists history entry with the previous and new values
+        alt an approved plan covers the work
+            S->>D: update the matching step and its scene or shot link
+            Note over S,D: persists step status and links, without a duplicate for a planned shot
+        else only a draft plan covers the work
+            S->>D: mark the matching draft step as done once confirmed
+            Note over S,D: persists draft step status, the draft still awaits approval
+        else no step covers the work
+            Note over S,D: the plan and its next step stay unchanged
+            opt the film has an approved plan
+                S-->>C: work outside the plan, propose matching steps
+            end
+        end
+        opt a done step was made from the changed value
+            S->>D: mark that step and the done steps that depend on it
+            Note over S,D: persists step status as needs recheck
+        end
+        S-->>C: what was added, or what changed from what to what
+    end
+    Note over C,D: Postcondition: the change is recorded and can be undone
+```
+
+### Check a job and accept its result
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: a generation was started and its step is reserved
+    C->>S: ask for the state of the job
+    S->>D: read the reservation and job record
+    D-->>S: holder, model and job identity
+    Note over S,D: the reservation is the idempotency key, so the same work is never submitted twice
+    alt long take on a paid model, or another session holds the reservation
+        S->>X: read saved results only
+        X-->>S: what exists
+        S-->>C: last known state, the job itself was not checked
+    else free long take or any other job of this session
+        S->>X: check the job
+        Note over S,X: no automatic retry, a paid retry needs new consent
+        alt still running
+            X-->>S: in progress
+            S-->>C: in progress since a given time
+        else the studio no longer knows the job
+            X-->>S: job not found
+            S->>D: mark the step as unknown result and keep the reservation
+            Note over S,D: persists step status, this is the dead-letter state
+            S-->>C: do not repeat, check saved results and ask the director
+        else failed, or finished without a file
+            X-->>S: failure or empty result
+            S->>D: record the failure and end the reservation
+            Note over S,D: persists history entry and reservation end, the step is not done
+            S-->>C: explains the problem, for sound offers to use a ready file
+        else finished with a file
+            X-->>S: saved result
+            S->>D: save links, check the done-criterion, end the reservation
+            Note over S,D: persists links, history entry and reservation end
+            S-->>C: result to show the director
+            opt the result is a take and the director approves it
+                C->>S: record the approval
+                S->>D: save the approved take
+                Note over S,D: persists approved take
+            end
+            alt criterion confirmed, and a take is also approved
+                S->>D: mark the step as done
+                Note over S,D: persists step status and fingerprint
+            else not confirmed or not approved
+                S-->>C: the step is not done, so its stage and film cannot be closed
+            end
+        end
+    end
+    Note over C,D: Postcondition: checking never starts paid work, and only confirmed work is done
+```
+
+### Choose inputs for a generation
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the director asked for a frame, a continuation, or another look of the shot
+    C->>S: read the scene, shot, references and models
+    S->>X: read the current inputs
+    X-->>S: references, establishing frame, selected take and model limits
+    S-->>C: inputs and limits
+    alt a storyboard frame, and a model accepts all its references
+        C->>S: generate with that model by name
+    else a storyboard frame, and no model accepts all its references
+        Note over C: explains the limit and offers a choice before anything starts
+        C->>S: generate with the inputs the director chose
+    else a continuation of an earlier shot
+        C->>S: continue from the earlier shot
+        S->>X: select its already selected take again
+        X-->>S: last frame taken from the selected take
+    else a style add-on or another base model
+        C->>S: generate with the named add-on or model
+    else a new establishing frame
+        C->>S: set the new establishing frame
+        alt the old frame would be lost
+            S-->>C: refused, names the loss and asks for consent
+        else the old frame stays in the studio
+            S->>X: set the new frame for later work in the scene
+            S->>D: record both frames, mark done steps made with the old one
+            Note over S,D: persists history entry and step status as needs recheck
+            S-->>C: existing frames and takes are unchanged, the director decides which to keep
+        end
+    end
+    opt a generation was requested
+        Note over C,X: consent, reservation and start follow critical flow 1
+        S->>X: read the saved recipe of the result
+        X-->>S: model, add-ons and references used
+        S->>D: record the recipe with the result
+        Note over S,D: persists history entry with the recipe
+        S-->>C: confirms that the chosen inputs were used, or names the difference
+    end
+    Note over C,D: Postcondition: the result comes from inputs the director knows about
+```
+
+### Export the film
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the edit contains takes, other media or sound
+    C->>S: check the edit before export
+    S->>X: read the edit and every clip
+    S->>D: read approved takes and losses already accepted
+    S-->>C: unavailable clips, unapproved takes and losses the export would cause
+    alt the director wants to continue in an editor
+        Note over C: says before the export that sound is not included and media must be relinked
+        C->>S: prepare the editor handoff
+        S->>X: export the edit for an editor
+        X-->>S: handoff file
+        S->>D: record the handoff
+        Note over S,D: persists history entry
+        S-->>C: list of files to pass on
+    else a clip is missing or a take is not approved
+        Note over C: stops and names the affected shots
+        opt the director still wants the export
+            C->>S: export as a draft
+            S->>X: export the edit
+            X-->>S: draft film
+            S->>D: record the draft
+            Note over S,D: persists history entry, the export step stays open
+            S-->>C: draft film
+        end
+    else every clip is ready
+        opt the export would lose something
+            Note over C: names each loss, offers to adjust the edit or hand it to an editor
+            C->>S: record the losses the director accepts
+            S->>D: save the accepted losses
+            Note over S,D: persists accepted losses on the export step
+        end
+        C->>S: export the film
+        S->>X: export the edit
+        X-->>S: finished file
+        S->>S: compare shape, resolution and length with the edit
+        alt the file matches and every loss was accepted
+            S->>D: mark the export step as done
+            Note over S,D: persists step status, link and fingerprint
+            S-->>C: finished film
+        else the file differs or a new loss is found
+            S->>D: record the finding
+            Note over S,D: persists history entry, the export step stays open
+            S-->>C: names the difference
+        end
+    end
+    Note over C,D: Postcondition: export is done only when nothing is lost without the director's agreement
+```
+
+### Open the studio
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant X as External system
+
+    Note over C,S: Precondition: the director asked to open the studio
+    C->>S: open the studio
+    S->>X: check whether the studio already responds
+    alt the studio already responds
+        X-->>S: ready
+    else a required part is missing
+        S-->>C: refused, says in plain words what is missing
+        Note over S,X: nothing is started
+    else another program occupies its place
+        S-->>C: refused, says that the place is taken
+        Note over S,X: nothing is started and the other program keeps running
+    else the studio can be started
+        S->>X: start the studio
+        S->>X: check until it responds
+        alt it responds
+            X-->>S: ready
+        else it does not respond in time
+            S-->>C: says that the start failed and why, if known
+        end
+    end
+    opt the studio is ready
+        S->>X: check whether local generation is ready
+        X-->>S: generation state
+        S-->>C: link to the studio, and separately whether local generation is ready
+    end
+    Note over C,X: Postcondition: the studio is confirmed to respond, or the director knows what is wrong
+```
+
+### Explain the interface or connect a service
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant X as External system
+
+    Note over C,S: Precondition: the director asks how to do something in the studio
+    C->>S: read the instructions for the interface
+    S-->>C: steps with the exact names shown in the interface
+    alt a general question
+        Note over C: explains in the director's language what to do and what should be visible after each action
+    else a cloud service needs a key
+        C->>S: check whether the key is set
+        S->>X: read the settings
+        X-->>S: settings
+        S-->>C: set or not set, any key value is hidden
+        Note over C: points to the settings screen and never asks for the key in the conversation
+    else the director asks to see a saved key
+        Note over C: declines and says only whether the key is set
+    end
+    Note over C,X: Postcondition: nothing in the film changed and no key appeared in the conversation
+```
+
+**Flagged for design.**
+
+- The §5 container diagram does not show `start.cjs`, which starts the studio in "Open the studio". The file tree in §5 does list it.
+- The spec does not say what happens when the studio is started but does not respond in time. "Open the studio" shows it as a failed start. The waiting time is not set yet.
+
 ## 7. Deployment view
 
 <!-- N/A: no deployment unit changes -->
