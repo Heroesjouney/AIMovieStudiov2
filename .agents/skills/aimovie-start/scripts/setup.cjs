@@ -3,7 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const execLocal = promisify(execFile);
 const { setTimeout: delay } = require('node:timers/promises');
 const rules = require('./setup-rules.cjs');
 const engine = require('./engine.cjs');
@@ -805,6 +807,222 @@ async function testStart(options = {}) {
     startedAt: reserved.startedAt, project: { id: project.id, name: project.name } };
 }
 
+
+function clockNow(options) {
+  return options.now?.() ?? new Date();
+}
+
+function testView(record, now, observed = 'not_responding') {
+  const latest = rules.latestTest(record);
+  if (!latest) return { state: 'none' };
+  const { model, test } = latest;
+  const consent = record.consents.find(({ id }) => id === test.consentId);
+  const nextTest = model === 'image' && test.state === 'succeeded'
+    && consent.items.some((item) => item.model === 'video' && !item.usedAt) ? 'video' : null;
+  const result = test.result ?? record.models[model].confirmation?.result;
+  return { testId: test.id, model, state: test.state, engine: observed,
+    elapsedSeconds: Math.max(0, Math.floor((+now - Date.parse(test.startedAt)) / 1000)),
+    waitingLimitReached: test.state === 'running' && +now - Date.parse(test.waitFrom) >= 30 * 60_000,
+    cause: test.cause ?? null, nextTest,
+    ...(result && ['succeeded', 'awaiting_director'].includes(test.state)
+      ? { result: { path: result.path, file: result.file ?? mediaFile(result.path) } } : {}) };
+}
+
+async function testServices(record, options) {
+  if (options.services) return options.services();
+  try {
+    const studio = await engine.readStudio(options.studio);
+    const observed = await engine.readEngine(studio.engine, { docker: studio.docker, ...options.engine });
+    if (record.engine?.folder && observed.folder && record.engine.folder !== observed.folder) {
+      return { studio, observed: { scope: 'unconfirmed', state: 'not_responding' } };
+    }
+    return { studio, observed };
+  } catch (error) {
+    if (!(error instanceof rules.SetupError)) throw error;
+    return { studio: null, observed: { scope: 'unconfirmed', state: 'not_responding' } };
+  }
+}
+
+async function jobFacts(observed, test) {
+  const [history, queue] = await Promise.all([
+    observed.request('/history/' + segment(test.engineJobId)).catch(() => null),
+    observed.request('/queue').catch(() => null),
+  ]);
+  if (!rules.object(history) || !Array.isArray(queue?.queue_running) || !Array.isArray(queue.queue_pending)) return null;
+  const entry = history[test.engineJobId];
+  const error = entry?.status?.messages?.find((message) => ['execution_error', 'execution_interrupted'].includes(message[0]));
+  return { failed: entry?.status?.status_str === 'error' || Boolean(error),
+    cause: error ? knownCause({ error_message: error[1]?.exception_message }) : null,
+    complete: entry?.status?.completed === true || entry?.status?.status_str === 'success',
+    queued: [...queue.queue_pending, ...queue.queue_running].some((row) => row[1] === test.engineJobId) };
+}
+
+async function proveMedia(model, resource, shot) {
+  const file = mediaFile(resource);
+  if (!file) return null;
+  const handle = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW).catch(() => null);
+  if (!handle) return null;
+  try {
+    const before = await handle.stat();
+    if (!before.size) return null;
+    const sha256 = await hashFile(handle);
+    if (!sameFile(before, await fs.promises.stat(file))) return null;
+    if (model === 'video') {
+      if (!shot?.last_frame_path || !mediaFile(shot.last_frame_path)) return { path: resource, file, sha256, opens: false };
+      return { path: resource, file, sha256, opens: true };
+    }
+    let opens = false;
+    try {
+      await execLocal('ffmpeg', ['-v', 'error', '-xerror', '-i', file, '-f', 'null', '-'],
+        { timeout: 15_000, maxBuffer: 64 * 1024, windowsHide: true });
+      opens = true;
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        try {
+          const { findPython } = require('../../aimovie-cli/scripts/python.cjs');
+          const root = process.env.AIMOVIE_ROOT || path.resolve(__dirname, '../../../..');
+          const python = findPython(root, 'PIL');
+          await execLocal(python, ['-c', 'from PIL import Image; import sys; Image.open(sys.argv[1]).load()', file],
+            { timeout: 15_000, maxBuffer: 64 * 1024, windowsHide: true });
+          opens = true;
+        } catch { /* The image could not be verified. */ }
+      }
+    }
+    return { path: resource, file, sha256, opens };
+  } finally {
+    await handle.close();
+  }
+}
+
+async function collectTestResult(studio, record, model, test, options) {
+  const project = record.testProject;
+  const modelId = record.consents.find(({ id }) => id === test.consentId).items.find((item) => item.model === model).studioModelId;
+  const endpoint = model === 'image' ? '/api/generate/status/' : '/api/shots/video/status/';
+  const reply = await studio.request(endpoint + segment(test.studioJobId) + '?model_id=' + encodeURIComponent(modelId));
+  if (reply?.status === 'failed') {
+    const cause = /job not found|unknown job/i.test(reply.error_message ?? '')
+      ? 'The studio no longer knows this job.' : knownCause(reply);
+    return { state: 'failed', cause };
+  }
+  if (reply?.status !== 'completed') return null;
+  if (!project?.id || !rules.matchingProject(project, await studio.request('/api/projects/' + segment(project.id)))) {
+    return { state: 'failed', cause: 'The test project is no longer available.' };
+  }
+  const shot = model === 'video' && test.shotId
+    ? await studio.request('/api/shots/' + segment(project.id) + '/' + segment(test.shotId)).catch(() => null) : null;
+  const resource = model === 'image' ? reply.image_paths?.[0] ?? reply.image_urls?.[0] : reply.video_url;
+  const proof = await (options.prove ?? proveMedia)(model, resource, shot);
+  if (!proof || (model === 'image' && !proof.opens)) {
+    return { state: 'failed', cause: 'The result file could not be opened.' };
+  }
+  const result = { path: proof.path, sha256: proof.sha256, file: proof.file };
+  if (model === 'image' && !options.prove) {
+    const existing = await studio.request('/api/shots/' + segment(project.id));
+    const captured = Array.isArray(existing) && existing.find((item) => item.frame_image_path === result.path);
+    if (!captured) {
+      const reference = await studio.request('/api/shots/', { method: 'POST', body: {
+        project_id: project.id, name: 'Setup image test', description: 'Verified local setup image', hidden: true,
+      } });
+      await studio.request('/api/shots/' + segment(project.id) + '/' + segment(reference.id), {
+        method: 'PUT', body: { frame_image_path: result.path },
+      });
+    }
+  }
+  return { state: proof.opens ? 'succeeded' : 'awaiting_director', result,
+    ...(proof.opens ? { provenBy: 'tool' } : {}) };
+}
+
+async function saveTestOutcome(directory, current, outcome, now) {
+  return updateTest(directory, current.model, current.test.id, (test, record) => {
+    if (test.state === current.test.state) rules.setTestOutcome(record, current.model, test, outcome, now.toISOString());
+    return record;
+  });
+}
+
+async function testStatus(options = {}) {
+  const directory = options.directory ?? rules.progressDirectory();
+  const record = rules.readRecord(directory);
+  const current = rules.latestTest(record);
+  const now = clockNow(options);
+  if (!current) return { state: 'none' };
+  const { test, model } = current;
+  if (test.state === 'starting' && +now - Date.parse(test.startedAt) >= 120_000) {
+    return testView(await saveTestOutcome(directory, current, { state: 'unknown' }, now), now);
+  }
+  if (test.state !== 'running') return testView(record, now);
+  const services = await testServices(record, options);
+  if (services.observed.state !== 'running' || services.observed.scope !== 'local') return testView(record, now);
+  const facts = await jobFacts(services.observed, test);
+  if (!facts) return testView(record, now);
+  let outcome;
+  if (facts.failed) outcome = { state: 'failed', cause: facts.cause };
+  else if (facts.complete) {
+    try {
+      outcome = await collectTestResult(services.studio, record, model, test, options);
+    } catch (error) {
+      if (error.details?.status === 404) outcome = { state: 'failed', cause: 'The studio no longer knows this job.' };
+    }
+  } else if (!facts.queued) outcome = { state: 'failed', cause: 'The engine no longer knows this job.' };
+  const updated = outcome ? await saveTestOutcome(directory, current, outcome, now) : record;
+  return testView(updated, now, 'responding');
+}
+
+function notRunning() {
+  return new rules.SetupError('test.not_running', 'There is no running setup test.', {}, 2);
+}
+
+async function testWait(options = {}) {
+  const directory = options.directory ?? rules.progressDirectory();
+  const now = clockNow(options);
+  await rules.updateRecord((record) => {
+    const current = rules.activeTest(record);
+    if (current?.test.state !== 'running') throw notRunning();
+    current.test.waitFrom = now.toISOString();
+  }, directory);
+  return testStatus(options);
+}
+
+async function testCancel(options = {}) {
+  const directory = options.directory ?? rules.progressDirectory();
+  const record = rules.readRecord(directory);
+  const current = rules.activeTest(record);
+  if (current?.test.state !== 'running') throw notRunning();
+  const { observed } = await testServices(record, options);
+  if (observed.scope !== 'local' || observed.state !== 'running') {
+    throw new rules.SetupError('engine.not_responding', 'The local engine could not be reached to cancel this test.', {}, 2);
+  }
+  const facts = await jobFacts(observed, current.test);
+  if (!facts) throw new rules.SetupError('engine.not_responding', 'The engine queue could not be read.', {}, 2);
+  if (facts.failed || facts.complete || !facts.queued) return testStatus(options);
+  const latest = rules.activeTest(rules.readRecord(directory));
+  if (latest?.test.id !== current.test.id || latest.test.state !== 'running') return testStatus(options);
+  let cancelled;
+  try {
+    const reply = await observed.request('/api/jobs/' + segment(current.test.engineJobId) + '/cancel', { method: 'POST' });
+    cancelled = reply?.cancelled === true;
+  } catch {
+    throw new rules.SetupError('engine.not_responding', 'The engine could not confirm targeted cancellation.', {}, 2);
+  }
+  if (!cancelled) return testStatus(options);
+  const now = clockNow(options);
+  return testView(await saveTestOutcome(directory, current, { state: 'stopped' }, now), now, 'responding');
+}
+
+async function answerVideo(input, options = {}) {
+  const directory = options.directory ?? rules.progressDirectory();
+  const now = clockNow(options).toISOString();
+  return rules.updateRecord((record) => {
+    const test = record.models.video.test;
+    if (test?.state !== 'awaiting_director' || !test.result) {
+      throw new rules.SetupError('answer.not_asked', 'No test video is waiting for this answer.', {}, 2);
+    }
+    rules.setTestOutcome(record, 'video', test, input.value
+      ? { state: 'succeeded', result: test.result, provenBy: 'director', words: input.words }
+      : { state: 'failed', cause: 'The director could not play the test video.', words: input.words }, now);
+    return { saved: true };
+  }, directory);
+}
+
 async function main(args) {
   const [command] = args;
   if (command === 'compare') return compare(readModelOption(args.slice(1)));
@@ -812,8 +1030,12 @@ async function main(args) {
   if (command === 'test') {
     const [, action, ...options] = args;
     if (action === 'offer') return testOffer(readModelOption(options));
-    if (action === 'start' && !options.length) return testStart();
-    throw inputError('Expected test offer or test start.');
+    if (options.length) throw inputError('This test command takes no options.');
+    if (action === 'start') return testStart();
+    if (action === 'status') return testStatus();
+    if (action === 'wait') return testWait();
+    if (action === 'cancel') return testCancel();
+    throw inputError('Expected test offer, start, status, wait, or cancel.');
   }
   if (command === 'download') {
     const [, action, ...options] = args;
@@ -832,6 +1054,7 @@ async function main(args) {
       return status();
     case 'answer': {
       const input = readAnswer(await jsonInput());
+      if (input.answer === 'video_plays') return answerVideo(input);
       return rules.updateRecord((record) => rules.saveAnswer(record, input, new Date().toISOString()));
     }
     default:
@@ -854,4 +1077,4 @@ if (require.main === module) {
 }
 
 module.exports = { main, check, readStudio: engine.readStudio,
-  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare, testOffer, testStart };
+  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare, testOffer, testStart, testStatus, testWait, testCancel, answerVideo };

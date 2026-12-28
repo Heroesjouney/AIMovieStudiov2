@@ -701,3 +701,33 @@ function emptyRecoveryProject(saved, project) {
 }
 
 Object.assign(module.exports, { activeTest, testSelection, matchingProject, emptyRecoveryProject });
+
+function latestTest(record) {
+  return activeTest(record) ?? modelIds.map((model) => ({ model, test: record?.models[model].test }))
+    .filter(({ test }) => test).sort((a, b) => Date.parse(b.test.startedAt) - Date.parse(a.test.startedAt))[0];
+}
+
+function setTestOutcome(record, model, test, outcome, at) {
+  const { state, cause, result, provenBy } = outcome;
+  test.state = state;
+  if (finalStates.includes(state)) test.endedAt = at;
+  if (state === 'failed' && cause) test.cause = cause;
+  if (result) test.result = result;
+  if (outcome.words) test.playback = { at, words: outcome.words };
+  if (state === 'failed' || state === 'stopped') {
+    removeConfirmation(record, model, state === 'failed' ? 'test_failed' : 'test_stopped', model, at);
+    if (model === 'image' && state === 'failed') removeConfirmation(record, 'video', 'test_failed', 'image', at);
+  }
+  if (state === 'succeeded') {
+    const modelState = record.models[model];
+    const studioModelId = record.consents.find(({ id }) => id === test.consentId).items
+      .find((item) => item.model === model).studioModelId;
+    modelState.confirmation = { at, studioModelId, testId: test.id, provenBy,
+      result: { path: result.path, sha256: result.sha256 } };
+    delete modelState.removal;
+    record.refusals = record.refusals.filter((item) => item.model !== model);
+    if (modelIds.every((id) => record.models[id].confirmation)) record.completedAt ??= at;
+  }
+}
+
+Object.assign(module.exports, { latestTest, setTestOutcome });

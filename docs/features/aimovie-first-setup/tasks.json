@@ -264,7 +264,7 @@
         "tests/skills/setup-test-status.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/13-follow-test.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",

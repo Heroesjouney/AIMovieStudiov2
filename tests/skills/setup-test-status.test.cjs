@@ -1,0 +1,108 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { randomUUID } = require('node:crypto');
+const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
+
+const load = () => require('../../.agents/skills/aimovie-start/scripts/setup.cjs');
+const started = '2026-12-28T18:00:00.000Z';
+const result = { path: '/assets/generated/test.png', sha256: 'a'.repeat(64) };
+
+async function fixture(t, model = 'image', state = 'running') {
+  const directory = await fs.mkdtemp(join(tmpdir(), 'aimovie-test-status-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const id = 'test-' + randomUUID();
+  const engineId = 'engine-job';
+  const job = { status: null, history: {}, queue: { queue_running: [[0, engineId]], queue_pending: [[1, 'other']] } };
+  const requests = [];
+  const item = { model, studioModelId: model === 'image' ? 'z_image' : 'ltx_video_2_3', usedAt: started };
+  await rules.updateRecord((record) => {
+    const consentId = 'consent-' + randomUUID();
+    record.consents.push({ id: consentId, kind: 'test', at: started, words: 'Run the test', items: [item] });
+    record.testProject = { id: 'setup', name: 'Setup Test', requestedAt: started, createdAt: started };
+    record.models[model].test = { id, consentId, state, startedAt: started,
+      ...(state === 'running' ? { engineJobId: engineId, studioJobId: 'studio-job', waitFrom: started } : {}) };
+    if (model === 'video') record.models.image.confirmation = { at: started, studioModelId: 'z_image',
+      testId: 'test-' + randomUUID(), provenBy: 'tool', result };
+  }, directory);
+  const options = {
+    directory, now: () => new Date('2026-12-28T18:30:01.000Z'),
+    services: async () => ({
+      observed: { state: job.silent ? 'not_responding' : 'running', scope: 'local',
+        async request(resource, request) {
+          requests.push({ resource, request });
+          if (resource.startsWith('/history/')) return job.history;
+          if (resource === '/queue') return job.queue;
+          if (resource === '/api/jobs/engine-job/cancel') {
+            job.queue.queue_running = [];
+            return { cancelled: true };
+          }
+          assert.fail(resource);
+        },
+      },
+      studio: { request: async (resource) => resource === '/api/projects/setup'
+        ? { id: 'setup', created_at: started } : job.status },
+    }),
+    prove: async () => job.proof ?? null,
+  };
+  return { directory, options, engineId, job, requests };
+}
+
+test('silent engines preserve running tests, wait moves the period, and stale starts are unknown', async (t) => {
+  const { testStatus, testWait } = load();
+  const live = await fixture(t);
+  live.job.silent = true;
+  const status = await testStatus(live.options);
+  assert.equal(status.state, 'running');
+  assert.equal(status.waitingLimitReached, true);
+  assert.equal((await testWait(live.options)).waitingLimitReached, false);
+  assert.equal((await testStatus((await fixture(t, 'image', 'starting')).options)).state, 'unknown');
+});
+
+test('a verified file confirms the image, while a lost studio job or engine failure does not', async (t) => {
+  const { testStatus } = load();
+  const good = await fixture(t);
+  good.job.history[good.engineId] = { status: { completed: true, status_str: 'success' } };
+  good.job.status = { status: 'completed', image_paths: [result.path] };
+  good.job.proof = { ...result, file: '/tmp/test.png', opens: true };
+  assert.equal((await testStatus(good.options)).state, 'succeeded');
+  assert.equal(rules.readRecord(good.directory).models.image.confirmation.result.path, result.path);
+
+  const lost = await fixture(t, 'video');
+  lost.job.history[lost.engineId] = { status: { completed: true, status_str: 'success' } };
+  lost.job.status = { status: 'failed', error_message: 'Job not found' };
+  assert.equal((await testStatus(lost.options)).state, 'failed');
+  assert.ok(rules.readRecord(lost.directory).models.image.confirmation);
+
+  const bad = await fixture(t);
+  bad.job.history[bad.engineId] = { status: { status_str: 'error',
+    messages: [['execution_error', { exception_message: 'out of memory (https://example.test/?secret=hidden)' }]] } };
+  const failure = await testStatus(bad.options);
+  assert.equal(failure.state, 'failed');
+  assert.match(failure.cause, /memory/);
+  assert.doesNotMatch(failure.cause, /hidden/);
+});
+
+test('an unreadable video awaits an explicit playback answer', async (t) => {
+  const { testStatus, answerVideo } = load();
+  const f = await fixture(t, 'video');
+  f.job.history[f.engineId] = { status: { completed: true, status_str: 'success' } };
+  f.job.status = { status: 'completed', video_url: '/assets/setup/test.mp4' };
+  f.job.proof = { path: '/assets/setup/test.mp4', sha256: 'b'.repeat(64), file: '/tmp/test.mp4', opens: false };
+  assert.equal((await testStatus(f.options)).state, 'awaiting_director');
+  await answerVideo({ value: true, words: 'The clip plays' }, f.options);
+  assert.equal(rules.readRecord(f.directory).models.video.confirmation.provenBy, 'director');
+  assert.ok(rules.readRecord(f.directory).completedAt);
+});
+
+test('cancel uses only the test job id and leaves the other queue item available', async (t) => {
+  const { testCancel } = load();
+  const f = await fixture(t);
+  const status = await testCancel(f.options);
+  assert.equal(status.state, 'stopped');
+  assert.deepEqual(f.job.queue.queue_pending, [[1, 'other']]);
+  assert.deepEqual(f.requests.filter(({ request }) => request?.method === 'POST').map(({ resource }) => resource),
+    ['/api/jobs/engine-job/cancel']);
+});
