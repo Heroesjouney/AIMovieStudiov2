@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
+const { createHash, randomUUID } = require('node:crypto');
+const journal = require('../../aimovie-guide/scripts/journal.cjs');
+const { classify, defaultModels, isFree, operationClasses } = require('./policy.cjs');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 const { pipeline } = require('node:stream/promises');
@@ -19,7 +22,7 @@ const usage = [
   'download: {url:"/assets/..."} --out FILE. call: --out FILE for EDL/XML or JSON.',
   'Options: --base http://127.0.0.1:8001 --timeout 3600 --interval 3 --out FILE --offline (routes/schema)'
 ].join('\n');
-const options = Object.fromEntries(['input','json','project','base','out','timeout','interval']
+const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step']
   .map(name => [name, {type:'string'}]));
 for (const name of ['preview','submit-only','help','offline']) options[name] = {type:'boolean'};
 const {values: flags, positionals: [command, operation, ...extra]} =
@@ -38,12 +41,14 @@ function object(value) {
   return value && typeof value === 'object' && !Array.isArray(value);
 }
 function redact(key, value) {
-  if (/^(auth_token|api_key|password|token|masked_value|authorization)$/i.test(key)) return '[redacted]';
+  if (/^(auth_token|api_key|password|token|masked_value|authorization|credentials|secret)$/i.test(key)) return '[redacted]';
+  if (typeof value === 'string' && /^https?:\/\//i.test(value) &&
+      /[?&](?:[^=&]*signature|[^=&]*token|[^=&]*credential|[^=&]*api_key|sig|key)=/i.test(value)) return '[redacted URL]';
   return value;
 }
 function clean(text) {
   for (const secret of secrets) text = text.replaceAll(secret, '[redacted]');
-  return text;
+  return text.replace(/https?:\/\/[^\s"'<>]+[?&](?:[^=&\s]*signature|[^=&\s]*token|[^=&\s]*credential|sig|key)=[^\s"'<>]+/gi, '[redacted URL]');
 }
 function print(result) {
   const text = typeof result === 'string' ? result : JSON.stringify(result, redact, 2);
@@ -67,12 +72,17 @@ function segment(value) {
   return encodeURIComponent(value);
 }
 async function request(url, init = {}) {
-  const response = await fetch(new URL(url, origin), {
-    ...init, redirect:'error', signal:AbortSignal.timeout(timeout * 1000)
-  });
+  let response;
+  try {
+    response = await fetch(new URL(url, origin), {
+      ...init, redirect:'error', signal:AbortSignal.timeout(timeout * 1000)
+    });
+  } catch (error) {
+    throw new journal.JournalError('studio.unavailable', 'The studio did not answer', {}, 1);
+  }
   if (!response.ok) {
     const error = await response.text();
-    throw Error('HTTP ' + response.status + ' ' + clean(error.slice(0,1500)));
+    throw new journal.JournalError('studio.request_failed', 'HTTP ' + response.status + ' ' + clean(error.slice(0,1500)), { status: response.status }, 1);
   }
   return response;
 }
@@ -97,7 +107,7 @@ async function discover() {
 }
 function route(name) {
   const value = routes.get(name);
-  check(value, 'Unknown operation ' + name + '. Use routes.');
+  if (!value) refuse('operation.unclassified', 'Unknown operation. Use routes.', { operation: name });
   return value;
 }
 function describe(name) {
@@ -121,7 +131,224 @@ function validateFields(values, allowed, required = []) {
   for (const key of Object.keys(values)) check(allowed.includes(key), 'Unexpected field ' + key);
   for (const key of required) check(values[key] != null, 'Missing field ' + key);
 }
-async function call(name, args = {}) {
+const stepChecks = {
+  create_scene: 'scene_saved', update_scene: 'scene_saved',
+  create_shot: 'shot_saved', update_shot: 'shot_saved',
+  create_asset: 'asset_image_saved', update_asset: 'asset_image_saved',
+  save_generated_image: 'asset_image_saved', generate_image: 'asset_image_saved',
+  generate_asset_sheet: 'asset_image_saved', generate_character_sheet: 'asset_image_saved',
+  generate_turnaround_sheet: 'asset_image_saved',
+  add_reference_asset: 'references_linked', remove_reference_asset: 'references_linked',
+  update_reference_asset_retention: 'references_linked', sync_recipe_to_shots: 'references_linked',
+  generate_shot_frame: 'frame_saved', generate_shot_variation: 'frame_saved',
+  generate_shot_video: 'take_approved', generate_retake: 'take_approved', generate_long_take: 'take_approved',
+  select_video_take: 'take_approved', start_audio_job: 'sound_saved', generate_tts: 'sound_saved',
+  upload_audio_file: 'sound_saved', save_timeline: 'clips_in_edit', save_timeline_post: 'clips_in_edit',
+};
+const session = flags.session ?? process.env.AIMOVIE_SESSION;
+
+function refuse(code, message, details = {}, exitCode = 2) {
+  throw new journal.JournalError(code, message, details, exitCode);
+}
+
+function workStep(data, name, references, body) {
+  if (flags.step === 'none') return null;
+  const steps = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+  if (flags.step) {
+    const explicit = steps.find(({ id }) => id === flags.step);
+    if (!explicit) refuse('step.not_found', 'The named step is missing', { stepId: flags.step });
+    return explicit;
+  }
+  const criterion = name === 'update_scene' && Object.hasOwn(body ?? {}, 'establishing_frame_path')
+    ? 'establishing_frame_set' : stepChecks[name];
+  if (!criterion) return null;
+  const matches = steps.filter(({ criterion: check }) => check.check === criterion);
+  const linked = matches.filter(({ links }) => links && references.some(({ type, id }) =>
+    links[type + 'Id'] === id || (type === 'media' && links.path === id)));
+  const available = linked.length ? linked : matches.filter(({ links, status }) =>
+    (!links || Object.keys(links).length === 0) && !['done', 'skipped'].includes(status));
+  if (available.length > 1) {
+    refuse('step.ambiguous', 'Several steps fit this action', { steps: available.map(({ id, action }) => ({ id, action })) });
+  }
+  return available[0] ?? null;
+}
+
+async function activeFilm(projectId) {
+  const first = await call('get_project', { project_id: projectId });
+  const second = await call('get_project', { project_id: projectId });
+  const project = { projectId, name: first.name,
+    createdAt: first.created_at && first.created_at === second.created_at ? first.created_at : null };
+  const data = journal.findFilm(project);
+  if (!project.createdAt && !data) {
+    refuse('project.identity_uncertain', 'The studio project has no stable creation date', { project, candidates: [] });
+  }
+  return { project, data };
+}
+
+function modelFor(name, op, query, body) {
+  if (!defaultModels[name]) return undefined;
+  if (name === 'start_audio_job') {
+    body.generator ??= defaultModels[name];
+    return body.generator;
+  }
+  if (op.body?.properties?.model_id && object(body)) {
+    body.model_id ??= defaultModels[name];
+    return body.model_id;
+  }
+  if (op.parameters.some(({ name, in: place }) => name === 'model_id' && place === 'query')) {
+    query.model_id ??= defaultModels[name];
+    return query.model_id;
+  }
+  return defaultModels[name];
+}
+
+function actionObjects(name, projectId, args, startingShot) {
+  const fields = { ...args.form, ...args.query, ...args.body, ...args.path };
+  const references = [];
+  const add = (type, id) => { if (typeof id === 'string' && id) references.push({ type, id }); };
+  if (!startingShot) {
+    add('take', fields.take_id);
+    add('shot', fields.shot_id ?? fields.source_shot_id);
+  }
+  add('asset', fields.asset_id);
+  add('scene', fields.scene_id);
+  if (/timeline|^export_/.test(name)) add('edit', projectId);
+  if (fields.filename) add('media', fields.filename);
+  if (!references.length) add('project', projectId);
+  return references;
+}
+
+async function previousState(name, projectId, references, project) {
+  if (!projectId) return undefined;
+  if (name === 'save_timeline' || name === 'save_timeline_post') return call('get_timeline', { project_id: projectId });
+  const target = references.find(({ type }) => ['shot', 'asset', 'scene'].includes(type));
+  if (target) return call('get_' + target.type, { project_id: projectId, path: { [target.type + '_id']: target.id } });
+  return references[0]?.type === 'project' ? project : undefined;
+}
+
+function assertAvailable(data, options, includeSession = false) {
+  if (!data) return;
+  const conflict = journal.findReservationConflict(data, options, { allowSameSession: !includeSession });
+  if (conflict) {
+    const { id, session, startedAt, stepId, objects } = conflict;
+    refuse('reservation.conflict', 'A session is already working on this step or object',
+      { reservation: { id, session, startedAt, stepId, objects } });
+  }
+}
+
+function requireHeldJob(data, name, jobId, modelId) {
+  const entry = data?.reservations?.find((reservation) => {
+    const job = reservation.job;
+    return job && (job.job_id === jobId || job.result?.job_id === jobId ||
+      job.result?.sub_jobs?.some((part) => [part.job_id, part.sub_job_id].includes(jobId)));
+  });
+  if (!entry || !session || entry.session !== session || jobs[entry.operation]?.[0] !== name ||
+    (modelId && entry.modelId && entry.modelId !== modelId)) {
+    refuse('reservation.not_found', 'No matching job reservation for this session', {});
+  }
+  return entry;
+}
+
+async function mediaHash(file) {
+  if (typeof file !== 'string' || !file.startsWith('/assets/')) return null;
+  const url = new URL(file, origin);
+  if (!url.pathname.startsWith('/assets/') || url.search || url.hash) return null;
+  try {
+    const response = await request(url);
+    const hash = createHash('sha256');
+    for await (const chunk of response.body) hash.update(chunk);
+    return hash.digest('hex');
+  } catch (error) {
+    if (error.details?.status === 404) return null;
+    throw error;
+  }
+}
+
+async function guard(name, op, args, modelId, { startingShot = false, assetToSave } = {}) {
+  const base = operationClasses[name] ?? 'unknown';
+  if (base === 'unknown') refuse('operation.unclassified', 'This operation has no policy', { operation: name });
+  if (base === 'read') return null;
+  if (base === 'export') refuse('operation.use_export', 'Use export for this operation', { operation: name });
+  if (base === 'studioWide') {
+    if (name.startsWith('delete_') || [true, 'true', '1', 1, 'on', 'yes', 'y', 't'].includes(args.query?.overwrite)) {
+      refuse('operation.unclassified', 'Make this change in studio settings', { doInStudio: true, operation: name });
+    }
+    return null;
+  }
+
+  const generation = ['generation', 'longTake'].includes(base);
+  let free = false;
+  if (generation) {
+    const [drivers, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
+    free = isFree(modelId, drivers, comfyConfig);
+    if (base === 'longTake' && !free) {
+      refuse('generation.paid_long_take', 'Use separate clips for this model', { model_id: modelId });
+    }
+  }
+  const projectId = args.project_id ?? args.path?.project_id ?? args.query?.project_id
+    ?? args.body?.project_id ?? args.form?.project_id;
+  if (base === 'jobCheck' && !projectId) {
+    refuse('reservation.not_found', 'A job check needs its film and reservation');
+  }
+  if (!projectId && (generation || base === 'loss' || base === 'dependent')) {
+    check(false, 'Provide the film project ID');
+  }
+  if (!projectId) return null;
+  const { project, data } = await activeFilm(projectId);
+  if (base === 'jobCheck') {
+    const entry = requireHeldJob(data, name, args.path?.job_id, args.query?.model_id);
+    if (entry.operation === 'generate_long_take') {
+      const [drivers, config] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
+      if (!isFree(entry.modelId, drivers, config)) {
+        refuse('generation.paid_long_take', 'This long-take model is no longer local', { model_id: entry.modelId });
+      }
+    }
+    return { project, data, reservation: entry, jobCheck: true, before: undefined };
+  }
+  const objects = actionObjects(name, projectId, args, startingShot);
+  if (assetToSave) objects.unshift({ type: 'asset', id: assetToSave });
+  const step = workStep(data, name, objects, args.body);
+  const before = startingShot ? undefined
+    : base === 'safe' ? undefined : await previousState(name, projectId, objects, project);
+  const policy = classify(name, before, args.body ?? args.query);
+  if (assetToSave && before?.primary_image) {
+    policy.losses.push({ type: 'media', id: before.primary_image, value: before.primary_image });
+  }
+  const target = objects[0];
+  const losses = await Promise.all(policy.losses.map(async ({ type, id, value }) => {
+    if (typeof value === 'string' && value.startsWith('/assets/')) {
+      return { type: 'media', id: value, sha256: await mediaHash(value) };
+    }
+    return { type, id, sha256: journal.hashValue(value) };
+  }));
+  if (base === 'loss' && !losses.length) losses.push({ ...target, sha256: journal.hashValue(before ?? target) });
+  const kind = generation && !free ? 'paid' : losses.length ? 'loss' : undefined;
+  const count = kind === 'paid' && name === 'generate_camera_angles' ? Math.max(1, args.body?.angles?.length ?? 0)
+    : kind === 'paid' && name === 'generate_turnaround_sheet' ? 4 : 1;
+  const request = { key: data?.key, ...project, kind, modelId, stepId: step?.id ?? null,
+    object: target, objects, operation: name, loses: losses, session, count };
+  if (!kind && !generation) {
+    assertAvailable(data, request);
+    return { project, data, step, before, objects };
+  }
+  if (!data) {
+    journal.requireConsent({ consents: [] }, request);
+    if (!session) refuse('reservation.session_required', 'Choose a session name', { suggested: 'session-' + randomUUID() });
+    const created = journal.save({ revision: 0, source: 'studio', note: 'Linked the current film',
+      changes: { name: project.name, projectId, createdAt: project.createdAt } });
+    request.key = created.key;
+  }
+  const reserved = journal.reserve(request);
+  return { project, data, step, before, objects, key: reserved.key, reservation: reserved.reservation };
+}
+
+async function call(name, args = {}, internal = {}) {
+  const baseClass = operationClasses[name];
+  if (!baseClass) refuse('operation.unclassified', 'This operation has no policy', { operation: name });
+  if (baseClass === 'export') refuse('operation.use_export', 'Use export for this operation', { operation: name });
+  if (baseClass === 'studioWide' && name.startsWith('delete_')) {
+    refuse('operation.unclassified', 'Make this change in studio settings', { doInStudio: true, operation: name });
+  }
   const op = route(name);
   validateFields(args,['path','query','body','form','project_id']);
   const params = {...args.path};
@@ -146,6 +373,7 @@ async function call(name, args = {}) {
       target.project_id = args.project_id;
     }
   }
+  const modelId = modelFor(name, op, query, body);
   validateFields(params, pathParams.map(p=>p.name), pathParams.map(p=>p.name));
   validateFields(query, queryParams.map(p=>p.name), queryParams.filter(p=>p.required).map(p=>p.name));
   let url = op.url.replace(/\{(\w+)\}/g, (_, key) => {
@@ -205,8 +433,33 @@ async function call(name, args = {}) {
     const {auth_token, ...config} = await rawConfig();
     return {...config, has_auth_token:!!auth_token};
   }
-  const res = await request(url, init);
+  const normalized = { ...args, path: params, query, body, form };
+  const decision = internal.permit ?? await guard(name, op, normalized, modelId, internal);
+  if (internal.preflight) return decision;
+  let res;
+  try {
+    res = await request(url, init);
+  } catch (error) {
+    if (decision?.reservation && !decision.jobCheck && error.details?.status >= 400 && error.details.status < 500) {
+      journal.finishReservation({ key: decision.key, reservationId: decision.reservation.id, session, finding: 'failed' });
+    }
+    throw error;
+  }
   const result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+  if (decision?.reservation && !decision.jobCheck) {
+    const job = result?.generation ?? result;
+    if (job?.job_id && !['failed', 'error'].includes(job.status)) {
+      journal.attachJob({
+        key: decision.key, reservationId: decision.reservation.id, session,
+        job: { name, project_id: decision.project.projectId, model_id: modelId, result: job },
+      });
+    } else {
+      journal.finishReservation({
+        key: decision.key, reservationId: decision.reservation.id, session,
+        finding: ['failed', 'error'].includes(job?.status) ? 'failed' : 'result_saved',
+      });
+    }
+  }
   if (['failed','partial_failure','error'].includes(result?.status)) process.exitCode = 1;
   return result;
 }
@@ -230,13 +483,12 @@ const jobs = {
   start_audio_job: ['get_audio_job_status'],
   render_timeline: ['get_render_status']
 };
-async function submit(name, args) {
+async function submit(name, args, permit) {
   check(jobs[name], 'Use call for this operation');
   const {save,...requestArgs} = args;
   const project_id = args.project_id || args.path?.project_id || args.body?.project_id || args.query?.project_id;
   const shot_id = args.body?.shot_id || args.query?.shot_id;
-  const model_id = name === 'generate_camera_angles' ? 'qwen_multiangle' :
-    args.body?.model_id || args.query?.model_id || jobs[name][1];
+  const model_id = args.body?.generator || args.body?.model_id || args.query?.model_id || defaultModels[name];
   const record = {name, project_id, shot_id, model_id, save, prompt:args.query?.prompt || args.body?.prompt,
     asset_id:args.body?.asset_id, angles:args.body?.angles};
   if (project_id) await call('get_project', {project_id});
@@ -261,7 +513,7 @@ async function submit(name, args) {
   if (name === 'generate_image' && save?.asset_type && save.asset_type!=='location' && args.query?.prompt) {
     requestArgs.query = {...args.query, prompt:args.query.prompt+', pure white background, isolated on white, no background'};
   }
-  const response = await call(name, requestArgs);
+  const response = await call(name, requestArgs, { permit, assetToSave: save?.asset_id });
   record.result = response.generation ?? response;
   if (response.shot) record.shot_id = response.shot.id;
   if (record.result.status === 'failed') {
@@ -391,7 +643,8 @@ async function main() {
     return;
   }
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
-    return print(await storyboard(command,args,call,submit));
+    return print(await storyboard(command, args, call, submit, (name, payload) =>
+      call(name, payload, { preflight: true, startingShot: true })));
   if (command === 'call') return print(await call(operation,args));
   if (command === 'job') return print(await submit(operation,args));
   if (command === 'resume') return print(args.saved ? args : await resume(args));
@@ -418,7 +671,9 @@ async function main() {
   }
   throw Error('Unknown command. Use help.');
 }
-main().catch(error=>{
-  console.error(clean(error.message + (error.cause ? ' ' + error.cause.message : '')));
-  process.exitCode = 1;
+main().catch(error => {
+  const code = error instanceof journal.JournalError ? error.code : 'input.invalid';
+  const message = clean(error.message);
+  console.error(JSON.stringify({ code, message, details: error.details ?? {} }, redact));
+  process.exitCode = error.exitCode ?? 1;
 });

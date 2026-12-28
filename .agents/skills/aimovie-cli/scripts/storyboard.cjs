@@ -14,7 +14,7 @@ function shotRecipe(shot) {
     extra_params:{loras,checkpoint_override,megapixels}
   };
 }
-async function storyboard(command,args,call,submit) {
+async function storyboard(command,args,call,submit,preflight) {
   const {project_id,scene_id,shot_id,asset_id} = args;
   if (!project_id) throw Error('Missing project_id');
   await call('get_project',{project_id});
@@ -48,13 +48,15 @@ async function storyboard(command,args,call,submit) {
         if (!body.first_frame_path) throw Error('Shot has no frame for image-to-video');
       }
     }
+    const operation = command === 'shot' ? 'generate_shot_frame' : 'generate_shot_video';
+    let permit;
     if (!target) {
+      permit = await preflight(operation, { project_id, body: { ...body, shot_id: 'new-shot' } });
       const created=await call('create_shot',{project_id,body:create});
       target=created.id;
       process.stderr.write(JSON.stringify({project_id,shot_id:target})+'\n');
     }
-    return submit(command==='shot'?'generate_shot_frame':'generate_shot_video',
-      {project_id,body:{...body,shot_id:target}});
+    return submit(operation, { project_id, body: { ...body, shot_id: target } }, permit);
   }
   if (command==='regenerate') {
     const shot=await getShot();

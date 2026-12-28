@@ -203,7 +203,7 @@
         "tests/skills/guard.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/10-gateway-guard.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",
