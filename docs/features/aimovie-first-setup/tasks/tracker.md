@@ -18,7 +18,7 @@
 | [T8](./08-consent-rules.md) | Decide what may be offered, agreed to, and downloaded | domain | neskor | M | T5 | done | COMMIT |
 | [T9](./09-download-process.md) | Download and verify files in a background process | infra | neskor | M | T1, T8 | done | COMMIT |
 | [T10](./10-download-commands.md) | Offer, agree to, start, follow, and stop a download | app | neskor | M | T7, T9 | done | COMMIT |
-| [T11](./11-compare-command.md) | Compare the checksums of files already in place | app | neskor | S | T7 | todo | — |
+| [T11](./11-compare-command.md) | Compare the checksums of files already in place | app | neskor | S | T7 | done | COMMIT |
 | [T12](./12-start-test.md) | Offer a test and start it in the test project | app | neskor | M | T10, T11 | todo | — |
 | [T13](./13-follow-test.md) | Follow a test, confirm the model, and cancel only that test | app | neskor | M | T12 | todo | — |
 | [T14](./14-finish-and-remove.md) | Give the final report and delete the test project after consent | app | neskor | M | T13 | todo | — |

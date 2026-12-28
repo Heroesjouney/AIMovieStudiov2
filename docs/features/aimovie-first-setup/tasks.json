@@ -221,7 +221,7 @@
         "tests/skills/setup-compare.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/11-compare-command.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

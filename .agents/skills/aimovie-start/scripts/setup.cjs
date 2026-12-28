@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const rules = require('./setup-rules.cjs');
@@ -500,8 +500,78 @@ async function downloadStop(options = {}) {
   return downloadStatus(options);
 }
 
+
+function sameFile(before, after) {
+  return before.ino === after.ino && before.dev === after.dev && before.size === after.size
+    && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs && after.isFile();
+}
+
+async function hashFile(handle) {
+  const digest = createHash('sha256');
+  for await (const bytes of handle.createReadStream({ autoClose: false, start: 0 })) digest.update(bytes);
+  return digest.digest('hex');
+}
+
+async function compare(chosen, options = {}) {
+  const context = await (options.inspect ?? collectCheck)(chosen, options);
+  const files = [];
+  const progress = options.report ?? ((message) => process.stderr.write(message + '\n'));
+  for (const { files: candidates } of context.modelFacts.values()) {
+    for (const { disk, entry } of candidates) {
+      if (!disk || !Object.hasOwn(entry, 'sha256')) continue;
+      const before = await fs.promises.lstat(disk.path).catch(() => null);
+      if (!before?.isFile()) continue;
+      if (before.size !== entry.size) {
+        files.push({ name: entry.name, checksum: 'mismatch' });
+        continue;
+      }
+      const latest = rules.readRecord(context.directory);
+      const cached = latest?.files.find((file) => file.name === entry.name && file.path === disk.path
+        && file.size === before.size && file.modifiedAt === before.mtime.toISOString()
+        && file.expectedSha256 === entry.sha256);
+      if (cached) {
+        files.push({ name: entry.name, checksum: cached.checksum });
+        continue;
+      }
+      let checksum = 'not_published';
+      if (entry.sha256 !== null) {
+        const handle = await fs.promises.open(disk.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+          .catch((error) => { if (!['ENOENT', 'ELOOP'].includes(error.code)) throw error; return null; });
+        if (!handle) continue;
+        let timer;
+        try {
+          if (!sameFile(before, await handle.stat())) continue;
+          const message = 'Comparing ' + entry.name;
+          progress(message);
+          timer = setInterval(() => progress(message), 9000);
+          timer.unref();
+          const actual = await (options.hash ?? hashFile)(handle, entry);
+          if (!sameFile(before, await handle.stat())) continue;
+          checksum = actual === entry.sha256.toLowerCase() ? 'match' : 'mismatch';
+        } finally {
+          if (timer) clearInterval(timer);
+          await handle.close();
+        }
+      }
+      const saved = await rules.updateRecord((record) => {
+        let current;
+        try { current = fs.lstatSync(disk.path); } catch { return false; }
+        if (!sameFile(before, current)) return false;
+        record.files = record.files.filter((file) => file.name !== entry.name);
+        record.files.push({ name: entry.name, path: disk.path, size: before.size,
+          modifiedAt: before.mtime.toISOString(), expectedSha256: entry.sha256,
+          checksum, at: new Date().toISOString() });
+        return true;
+      }, context.directory);
+      if (saved) files.push({ name: entry.name, checksum });
+    }
+  }
+  return { files };
+}
+
 async function main(args) {
   const [command] = args;
+  if (command === 'compare') return compare(readModelOption(args.slice(1)));
   if (command === 'check') return check(readModelOption(args.slice(1)));
   if (command === 'download') {
     const [, action, ...options] = args;
@@ -542,4 +612,4 @@ if (require.main === module) {
 }
 
 module.exports = { main, check, readStudio: engine.readStudio,
-  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent };
+  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare };
