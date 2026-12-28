@@ -63,7 +63,15 @@ function read(key) {
 function projects() {
   if (!fs.existsSync(folder)) return [];
   return [...new Set(fs.readdirSync(folder).map(entry => entry.replace(/\.json$/, '')).filter(key => keyPattern.test(key)))]
-    .map(read);
+    .flatMap(key => {
+      try {
+        return [read(key)];
+      } catch (error) {
+        // One damaged journal must not hide the others.
+        console.error('Warning: skipped journal ' + key + ': ' + error.message);
+        return [];
+      }
+    });
 }
 
 function mergeRows(rows, changes) {
@@ -143,10 +151,38 @@ function update(input) {
   return { key: data.key, revision: data.revision, stage: data.stage, next: data.next };
 }
 
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+}
+
+function acquire(lock) {
+  try {
+    return fs.openSync(lock, 'wx');
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+  let owner;
+  try {
+    owner = JSON.parse(fs.readFileSync(lock, 'utf8'));
+  } catch {
+    owner = null;
+  }
+  check(Number.isSafeInteger(owner?.pid) && owner.pid > 0 && !alive(owner.pid),
+    'Journal is locked by ' + (owner?.pid ? 'process ' + owner.pid : 'an unknown process') + '. Check ' + lock);
+  console.error('Warning: cleared a stale lock left by process ' + owner.pid);
+  fs.rmSync(lock, { force: true });
+  return fs.openSync(lock, 'wx');
+}
+
 function save(input) {
   fs.mkdirSync(folder, { recursive: true });
   const lock = path.join(folder, '.write.lock');
-  const fd = fs.openSync(lock, 'wx');
+  const fd = acquire(lock);
   try {
     fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
     return update(input);

@@ -1,41 +1,47 @@
 ---
 name: aimovie-cli
-description: Керуй локальною AI Movie Studio 2 через CLI без доступу до екрана. Використовуй для завдань у студії, зокрема роботи з проєктами, сценаріями, бібліотекою, сценами, розкадруванням, генерацією, камерами, 3D-превізом, звуком, монтажем, експортом і налаштуваннями моделей.
+description: Operate the local AI Movie Studio 2 through a CLI, without screen access. Use for tasks inside the studio, including work with projects, screenplays, the library, scenes, storyboards, generation, cameras, 3D previs, audio, editing, export, and model settings.
 ---
 
 # AI Movie Studio CLI
 
-Виконуй завдання самостійно через локальний FastAPI і модулі студії. Відповідай українською за замовчуванням. Для роботи з проєктом не відкривай браузер, не захоплюй екран і не редагуй файли сховища вручну. Для запуску самого інтерфейсу використовуй aimovie-start.
+Carry out tasks yourself through the local FastAPI backend and the studio's modules. Reply in the user's language, defaulting to Ukrainian. When working with a project, do not open a browser, capture the screen, or edit storage files by hand. To launch the interface itself, use aimovie-start.
 
-## Запуск
+## Startup
 
-У PowerShell використай шлях до цього скіла. Node 24 і проєкт . уже встановлені. Для іншої інсталяції задай AIMOVIE_ROOT. CLI звертається до http://127.0.0.1:8001. Інший локальний порт можна вказати через --base або AIMOVIE_URL.
+Run commands from the repository root. They work in PowerShell and in bash or zsh; only setting a variable differs (`$cli = '...'` or `cli='...'`). Node 24 and an installed studio checkout are required. For an installation elsewhere, set AIMOVIE_ROOT. The CLI connects to http://127.0.0.1:8001. Specify a different local port with --base or AIMOVIE_URL.
 
 ```powershell
-$cli = './.agents/skills\aimovie-cli\scripts\studio.cjs'
+$cli = './.agents/skills/aimovie-cli/scripts/studio.cjs'
 node $cli health
 node $cli call list_projects
 ```
 
-Якщо бекенд недоступний, запусти лише бекенд командою `& './.agents/skills\aimovie-cli\scripts\start.ps1'` і перевір health. Скрипт повторно використовує здоровий сервер і пише журнали в runtime цього скіла. Якщо локальний loopback недоступний через пісочницю, запроси дозвіл на відповідну локальну команду. Для генерації перевір доступність потрібного драйвера та його залежностей. Активуй ComfyUI за потреби через інструкції aimovie-start.
+If the backend is unavailable, start only the backend with `node ./.agents/skills/aimovie-cli/scripts/start.cjs` and check health. The script reuses a healthy server, looks for Python in the project's .venv or venv and then on PATH (override with AIMOVIE_PYTHON), and writes logs to this skill's runtime directory. If a sandbox blocks local loopback, request permission for the specific local command. Before generating, check that the required driver and its dependencies are available. Start ComfyUI when needed by following the aimovie-start instructions.
 
-## Робота з даними
+## Working with data
 
-- Знайди точні ID через `call list_projects`, `call list_scenes --project ID`, `call list_shots --project ID` або `overview --project ID`. Звужуй великі результати через ConvertFrom-Json і Select-Object. Для неоднозначних назв уточни ціль.
-- `routes shots` показує операції за назвою або шляхом. `schema create_shot` повертає параметри, вкладені схеми, типи і значення за замовчуванням. Обидві команди підтримують --offline зі знімком схеми в references/openapi.json. Для викликів використовується жива схема.
-- `call ОПЕРАЦІЯ` приймає об’єкт з path, query, body або form. --project автоматично підставляє project_id у відповідне поле. Передавай дані як UTF-8 JSON через --input файл, --input - або --json. Для довільного тексту в PowerShell зручно використовувати такий шаблон.
+- Find exact IDs with `call list_projects`, `call list_scenes --project ID`, `call list_shots --project ID`, or `overview --project ID`. Narrow large results with ConvertFrom-Json and Select-Object in PowerShell, or jq elsewhere. If a name is ambiguous, clarify the target.
+- `routes shots` lists operations matching a name or path. `schema create_shot` returns parameters, nested schemas, types, and defaults. Both commands support --offline, which uses the schema snapshot in references/openapi.json. Calls use the live schema.
+- `call OPERATION` accepts an object with path, query, body, or form. --project automatically puts project_id in the right field. Pass data as UTF-8 JSON through --input FILE, --input -, or --json. For arbitrary text, these patterns are convenient.
 
 ```powershell
-@{body=@{name='Кухня'; time_of_day='night'}} | ConvertTo-Json -Depth 30 -Compress | node $cli call create_scene --project demo --input -
+@{body=@{name='Kitchen'; time_of_day='night'}} | ConvertTo-Json -Depth 30 -Compress | node $cli call create_scene --project demo --input -
 ```
 
-- Для завдань із генерацією використовуй `job`, `shot`, `clip` або `regenerate`. Збережи ID задачі й перевір результат у проєкті. Для явного відкладеного виконання використовуй --submit-only та --out для запису повного об’єкта, тоді `resume --input файл`. Один процес має опитувати одну задачу. Після переривання перевір стан і віднови попередню задачу. Повторний POST може створити дублі або нові витрати.
-- Зміни виконуй у межах запиту. Перед видаленням, заміною або платною генерацією визнач точний об’єкт, модель і обсяг, які користувач доручив обробити. Для налаштувань використовуй локальний ввід секретів через stdin. У відповіді показуй лише стан ключів.
-- Перед записом монтажу чи превізу перевір актуальний стан. Для перегляду файлів використовуй `download` та локальні інструменти аналізу медіа. Після запису перечитай змінений об’єкт, перевір файл або статус. Повідом користувачу результат, назву проєкту та шлях до матеріалу.
+```bash
+node $cli call create_scene --project demo --input - <<'JSON'
+{"body":{"name":"Kitchen","time_of_day":"night"}}
+JSON
+```
 
-## Довідка за завданням
+- For generation tasks, use `job`, `shot`, `clip`, or `regenerate`. Save the job ID and check the result in the project. For explicitly deferred execution, use --submit-only with --out to write the complete record, then `resume --input FILE`. Only one process should poll a given job. After an interruption, check the state and resume the previous job. Repeating the POST can create duplicates or new charges.
+- Make changes only within the scope of the request. Before deleting, replacing, or running paid generation, identify the exact object, model, and amount of work the user asked for. For settings, supply secrets locally through stdin. In replies, show only the status of keys.
+- Before writing a timeline or previs, check its current state. To review files, use `download` and local media analysis tools. After writing, re-read the changed object and check the file or status. Tell the user the result, the project name, and the path to the material.
 
-- [API та сценарії роботи](references/api.md) для проєктів, бібліотеки, генерації, завантажень, моделей, ключів і статусів.
-- [Монтаж і превіз](references/editor.md) для команд редактора, траєкторій, рендеру й експорту.
+## Reference by task
 
-Локальний вхід у студію вимкнений через AUTH_ENABLED. Вибір вкладки, відтворення, масштаб інтерфейсу та тимчасові стани браузера діють у поточній сесії. Для їхнього змісту працюй із даними проєкту, кадрами, звуком і файлами. Після зовнішньої зміни користувач може оновити відкритий проєкт, щоб побачити результат.
+- [API and workflows](references/api.md) for projects, the library, generation, uploads, models, keys, and statuses.
+- [Editing and previs](references/editor.md) for editor commands, trajectories, rendering, and export.
+
+Local sign-in to the studio is disabled through AUTH_ENABLED. Tab selection, playback, interface zoom, and temporary browser state exist only in the current session. To work with what they show, use project data, frames, audio, and files. After an external change, the user can refresh the open project to see the result.

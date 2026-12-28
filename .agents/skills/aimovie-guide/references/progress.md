@@ -1,29 +1,30 @@
-# Журнал прогресу
+# Progress journal
 
-Використовуй $guide з SKILL.md. Шлях журналу — AIMovieProgress/<key>/<назва-проєкту>.json. Пробіли та спеціальні символи замінюються дефісами. Після перейменування проєкту онови name через save. Ключ папки зберігається. Перед записом прочитай поточний ключ і revision. Для нового проєкту передай revision 0 без key. За відсутності ID створи чернетку. Після створення проєкту в студії додай projectId та createdAt у ту саму чернетку за її ключем. Для вже наявного проєкту перевір і чернетки, і записи за ID. Звір відповідність чернетки за метою й сценами перед прив’язкою. Не створюй другий запис. Зберігай лише потрібні факти без секретів, підписаних URL і повних відповідей API.
+Use $guide from SKILL.md. The journal path is AIMovieProgress/<key>/<project-name>.json. Spaces and special characters are replaced with hyphens. After renaming a project, update name through save. The folder key stays the same. Before writing, read the current key and revision. For a new project, pass revision 0 without a key. If there is no ID, create a draft. After the project is created in the studio, add projectId and createdAt to the same draft using its key. For an existing project, check both drafts and entries by ID. Confirm that the draft matches by goal and scenes before linking it. Do not create a second entry. Store only the facts you need, without secrets, signed URLs, or full API responses.
 
-Приклад нового задуму. Передавай JSON через stdin, текст користувача передавай як дані. Якщо PowerShell працює з іншою кодувальною таблицею, встанови $OutputEncoding = [Text.UTF8Encoding]::new($false) для поточної сесії.
+Here is an example of a new concept. Pass JSON through stdin, and pass the user's text as data. If PowerShell uses a different code page, set $OutputEncoding = [Text.UTF8Encoding]::new($false) for the current session.
 
 ```powershell
 $event = @{
   revision = 0
   source = 'user'
-  note = 'Узгодили задум і формат'
+  note = 'Agreed on the concept and format'
   changes = @{
-    name = 'Нічний ліс'
-    goal = 'Ролик 15 секунд, 16:9'
+    name = 'Night Forest'
+    goal = '15-second video, 16:9'
     stages = @{ '1' = 'active' }
-    next = 'Описати дію першої сцени'
+    next = 'Describe the action in the first scene'
   }
 }
 $event | ConvertTo-Json -Depth 30 -Compress | node $guide save
 ```
 
-Для оновлення передай key і останню revision. Змінюй лише потрібні поля. Скрипт зберігає історію, об’єднує етапи за номером, сцени, кадри й генерації за id. Масив blockers замінюється цілком. Передай [] після усунення перешкод. Якщо зміни відсутні, збережи лише нове рішення чи підтвердження.
+In bash or zsh, pass the same JSON through a quoted heredoc: `node $guide save <<'JSON'`.
 
-- source = studio для CLI, local для локальних файлів, user для повідомлень, plan для пропозицій. У note вкажи рішення або перевірений факт і джерело доказу. Для різних джерел використовуй окремі події. Передай verified = true лише після перевірки актуального стану проєкту через CLI. Це оновлює verifiedAt.
-- stages містить ключі від '1' до '5'. unknown означає брак даних, pending очікування, active роботу, blocked перешкоду, done підтверджений результат, skipped пропуск за ціллю. Познач done лише коли всі потрібні сцени пройшли етап. Скрипт обчислює stage за першим незавершеним етапом. Якщо він невідомий або всі етапи закриті, stage дорівнює null. Розрізняй ці випадки за stages.
-- scenes і shots приймають масиви об’єктів з id, stage, status, evidence. Для кадру додай sceneId та selectedTakeId, якщо відомий. Для вилученого об’єкта зафіксуй removed = true і skipped з доказом. Перевір підсумок проєкту повторно.
-- generations приймає масив об’єктів з id, type, status та за наявності shotId, modelId, error, result, takeId, resumeFile. Статуси описані в [generation.md](generation.md). Не замінюй історичні ID новими.
-- Після успішного запису використовуй повернуті key і revision. При конфлікті перечитай файл, звір зміни й повтори один раз, якщо вони сумісні. При блокуванні, пошкодженому JSON чи відмові доступу не перезаписуй дані вручну. За потреби запроси дозвіл на папку прогресу. Якщо залишився .write.lock, перевір PID та час і з’ясуй, чи запис ще триває.
+To update, pass key and the latest revision. Change only the fields you need. The script keeps history and merges stages by number, and scenes, shots, and generations by id. The blockers array is replaced as a whole. Pass [] once the blockers are resolved. If nothing changed, save only a new decision or confirmation.
 
+- source = studio for the CLI, local for local files, user for messages, and plan for suggestions. In note, state the decision or verified fact and the source of evidence. Use separate events for different sources. Pass verified = true only after checking the project's current state through the CLI. This updates verifiedAt.
+- stages contains keys '1' through '5'. unknown means missing data, pending waiting, active work in progress, blocked an obstacle, done a confirmed result, and skipped omitted because of the goal. Mark done only when all required scenes have passed the stage. The script derives stage from the first unfinished stage. If that stage is unknown or all stages are closed, stage is null. Use stages to tell these cases apart.
+- scenes and shots accept arrays of objects with id, stage, status, and evidence. For a shot, add sceneId and, if known, selectedTakeId. For a removed object, record removed = true and skipped, with evidence. Then recheck the project summary.
+- generations accepts an array of objects with id, type, status, and, when available, shotId, modelId, error, result, takeId, and resumeFile. Statuses are described in [generation.md](generation.md). Do not replace historical IDs with new ones.
+- After a successful write, use the returned key and revision. On a conflict, re-read the file, compare the changes, and retry once if they are compatible. If there is a lock, corrupted JSON, or an access denial, do not overwrite the data by hand. If needed, request permission for the progress folder. A lock left by a process that no longer exists is cleared automatically. If the lock error persists, check the PID and time in .write.lock and find out whether the write is still running. If list or save warns about a skipped journal, tell the user which one: its project is missing from the list, so do not create a replacement entry for it.

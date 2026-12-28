@@ -1,46 +1,135 @@
-# Дії студії
+# Studio operations
 
-`node $cli routes` показує повний список операцій. Назви нижче відповідають функціям FastAPI. `schema NAME` уточнює поля й обов’язкові аргументи. У прикладах P, S, K і A позначають ID проєкту, сцени, кадру й матеріалу.
+`node $cli routes` lists every operation. Names match the FastAPI functions; `schema NAME` gives exact fields and required arguments. P, S, K, and A stand for project, scene, shot, and asset IDs. Pass each JSON example with --input or --json.
 
-## Проєкти та сценарії
+Contents: [Projects and screenplays](#projects-and-screenplays) · [Library](#library) · [Scenes and storyboards](#scenes-and-storyboards) · [Generation jobs](#generation-jobs) · [Models and configuration](#models-and-configuration)
 
-- `call list_projects`, `call get_project --project P`, `call create_project` з `{"body":{"name":"Короткий метр","description":"..."}}`. Сервер формує ID з ASCII-символів і може повернути untitled для кириличної назви. Використовуй ID з відповіді. `delete_project` видаляє каталог проєкту з усіма даними.
-- `overview --project P` збирає проєкт, сцени, кадри, матеріали, зображення, відео, аудіо, монтаж, превіз та рендери.
-- `preview_screenplay` і `import_screenplay` приймають `{"body":{"text":"INT. ROOM - NIGHT\n\nA light flickers.","filename":"draft.fountain"}}`. `upload_screenplay` приймає `{"form":{"file":"C:/scripts/draft.fdx","dry_run":true}}`. Формати .fountain, .spmd, .txt, .fdx. Імпорт додає сцени й зберігає розбивку в script_breakdown.
-- `breakdown --project P` з `{"scene_id":"S"}` читає розбивку. Додай `"indices":[0,2]` для створення вибраних кадрів за індексами від нуля. Збіг імені й опису в тій самій сцені повторно використовує кадр.
+## Projects and screenplays
 
-## Бібліотека
+| Command | Input | Notes |
+| --- | --- | --- |
+| `call list_projects`, `call get_project --project P` | — | |
+| `call create_project` | `{"body":{"name":"Short film","description":"..."}}` | The ID is built from ASCII characters, so a Cyrillic name may give `untitled`. Use the ID from the response. |
+| `call delete_project` | --project P | Deletes the project directory with all its data. |
+| `overview --project P` | — | Project, scenes, shots, assets, images, videos, audio, timeline, previs, and renders. |
+| `call preview_screenplay`, `call import_screenplay` | `{"body":{"text":"INT. ROOM - NIGHT\n\nA light flickers.","filename":"draft.fountain"}}` | Import adds scenes and saves script_breakdown. |
+| `call upload_screenplay` | `{"form":{"file":"C:/scripts/draft.fdx","dry_run":true}}` | Formats: .fountain, .spmd, .txt, .fdx. |
+| `breakdown --project P` | `{"scene_id":"S"}` | Reads the breakdown. Add `"indices":[0,2]` (zero-based) to create those shots. A shot with the same name and description in the scene is reused. |
 
-- `list_assets` з необов’язковим `query.asset_type`. `get_asset`, `update_asset`, `delete_asset` використовують `path.asset_id`. Для створення `create_asset` передай `{"body":{"name":"Ліхтар","type":"prop","tags":["ніч"]}}`. Типи character, location, prop, vehicle, style, effect.
-- `upload_asset` із `{"form":{"file":"C:/refs/lamp.png","asset_type":"prop","name":"Ліхтар"}}` створює об’єкт із зображенням. `upload_image`, `upload_video`, `upload_audio_file`, `upload_audio_reference`, `upload_foley_video` приймають `form.file`. Використовуй повернуту адресу для монтажу.
-- `list_images`, `list_videos`, `list_audio_files`, `list_audio_references`, `list_foley_videos`. Видалення через `delete_image`, `delete_video`, `delete_audio_file`, `delete_audio_reference` з `path.filename`. `get_waveform` та `get_video_thumbnails` використовують path.filename. Для мініатюр є query.count від 1 до 20.
-- `save_image_from_url` приймає query.image_url. `save_generated_image` приймає body.image_url, name, asset_type, prompt та необов’язковий asset_id для оновлення. Сервер може автоматично уточнити опис через Qwen VL після збереження.
-- `download --out C:/work/picture.png` із `{"url":"/assets/P/images/picture.png"}` копіює файл із локального сховища. --out створює новий файл.
+## Library
 
-## Сцени й розкадрування
+| Operation | Input | Notes |
+| --- | --- | --- |
+| `list_assets` | optional query.asset_type | |
+| `get_asset`, `update_asset`, `delete_asset` | path.asset_id | |
+| `create_asset` | `{"body":{"name":"Lantern","type":"prop","tags":["night"]}}` | Types: character, location, prop, vehicle, style, effect. |
+| `upload_asset` | `{"form":{"file":"C:/refs/lamp.png","asset_type":"prop","name":"Lantern"}}` | Creates an asset with an image. |
+| `upload_image`, `upload_video`, `upload_audio_file`, `upload_audio_reference`, `upload_foley_video` | form.file | Use the returned URL for editing. |
+| `list_images`, `list_videos`, `list_audio_files`, `list_audio_references`, `list_foley_videos` | — | |
+| `delete_image`, `delete_video`, `delete_audio_file`, `delete_audio_reference` | path.filename | |
+| `get_waveform`, `get_video_thumbnails` | path.filename | Thumbnails accept query.count from 1 to 20. |
+| `save_image_from_url` | query.image_url | |
+| `save_generated_image` | body.image_url, name, asset_type, prompt, optional asset_id | asset_id updates an existing asset. The server may refine the description through Qwen VL after saving. |
 
-- `list_scenes`, `create_scene` з body.name, description, time_of_day, lighting, mood, defaults та reference_assets. `get_scene`, `update_scene`, `delete_scene` використовують path.scene_id. Для зміни defaults спочатку прочитай і доповни весь об’єкт. `delete_all_scenes` видаляє сцени з кадрами.
-- `link --project P` з `{"asset_id":"A","scene_id":"S","retention":"fully_preserved"}` прив’язує готовий матеріал до сцени. Для кадру використовуй shot_id замість scene_id. Додай remove:true для відв’язування. Рівні fully_preserved, partially_preserved, attribute_transfer, weak_reference. Операції API add_reference_asset, remove_reference_asset, update_reference_asset_retention. `sync_recipe_to_shots` із path.scene_id замінює прив’язки у всіх кадрах сцени.
-- `list_shots` із query.scene_id за потреби. `create_shot` приймає body.name, scene_id, shot_type, description, notes, assets, hidden. Для кадрів без власних assets сервер підставляє референси сцени. `get_shot`, `update_shot`, `delete_shot` використовують path.shot_id. `reorder_shots` приймає `{"body":["K2","K1"]}` з ID у потрібному порядку.
-- `duplicate --project P` з `{"shot_id":"K","name":"Копія"}` копіює кадр, референси й рецепт. `regenerate` приймає shot_id і необов’язковий body з параметрами для заміни. `shot` створює кадр та генерує зображення за один виклик. Приклад `{"scene_id":"S","body":{"prompt":"Fog over the river","model_id":"qwen_image","seed":42}}`. Для існуючого кадру передай shot_id.
-- `presets storyboard`, `presets scene`, `presets video`, `presets image`, `presets audio`, `presets timeline` читають опції панелей студії. `presets` із `{"angle":45,"next_angle":270,"used":[]}` обчислює перетин осі, зворотний ракурс і наступний план.
+`download --out C:/work/picture.png` with `{"url":"/assets/P/images/picture.png"}` copies a file from local storage. --out never overwrites an existing file.
 
-## Задачі з генерації
+## Scenes and storyboards
 
-Використовуй `job NAME --project P --input -`. За замовчуванням CLI опитує статус послідовно кожні 3 секунди до 3600 секунд. --interval і --timeout задаються в секундах. Запис із name, result.job_id, model_id, project_id та іншими параметрами надходить у stderr одразу після запуску. Успішний результат надходить у stdout. Для відновлення передай весь запис у `resume`. Для завершеної генерації, яку треба лише зберегти, використовуй `finish` із записом та кінцевим result. Перевір попереднє збереження, щоб уникнути дублів. Статуси окремих задач зберігаються в пам’яті бекенда.
+| Operation | Input | Notes |
+| --- | --- | --- |
+| `list_scenes` | — | |
+| `create_scene` | body.name, description, time_of_day, lighting, mood, defaults, reference_assets | |
+| `get_scene`, `update_scene`, `delete_scene` | path.scene_id | To change defaults, read the whole object first and extend it. |
+| `delete_all_scenes` | — | Deletes the scenes along with their shots. |
+| `add_reference_asset`, `remove_reference_asset`, `update_reference_asset_retention` | see `schema` | Prefer `link` below. |
+| `sync_recipe_to_shots` | path.scene_id | Replaces the links in every shot of the scene. |
+| `list_shots` | optional query.scene_id | |
+| `create_shot` | body.name, scene_id, shot_type, description, notes, assets, hidden | Without its own assets, a shot gets the scene's references. |
+| `get_shot`, `update_shot`, `delete_shot` | path.shot_id | |
+| `reorder_shots` | `{"body":["K2","K1"]}` | IDs in the desired order. |
 
-- `generate_image` із `{"query":{"model_id":"qwen_image","prompt":"A brass lamp","width":1024,"height":1024,"extra_params":{"steps":24}},"save":{"name":"Lamp","asset_type":"prop"}}`. Масив body містить шляхи до референсів. Для матеріалів із save.asset_type, крім location, додається білий фон як у панелі генерації. Без save повертає зображення. Статус check_status.
-- `generate_asset_sheet`, `generate_character_sheet`, `generate_turnaround_sheet` з body.asset_id. Зберігають аркуш і посилання в оригінальному матеріалі. `analyze_character` з body.asset_id записує опис із metadata.description. Статус check_analysis_status.
-- `generate_shot_frame` з body.shot_id, prompt, model_id, width, height, seed, reference_image_paths, extra_params, horizontal_angle, vertical_angle, zoom, composition_preset. `generate_shot_variation` з body.source_shot_id, name, prompt, model_id. Статус check_generation_status. CLI зберігає результат у бібліотеці й оновлює frame_image_path.
-- `generate_camera_angles` із `{"body":{"shot_id":"K","angles":["front","side_left","overhead"]}}`. Джерело береться з кадру або body.source_image_path. Qwen Multiangle повертає sub_jobs. Опитуй check_angles_status для кожного sub_job_id. CLI зберігає успішні ракурси в angle_images. Окремий режим 3d_camera потребує 3d_camera_multiview.json та збереження стану драйвера між запитами. Поточна інсталяція цього не забезпечує.
-- `generate_shot_video` з body.shot_id, prompt, model_id, mode, duration_seconds. Для i2v передай first_frame_path та за потреби last_frame_path. Для r2v використовуй reference_image_paths, reference_video_path, reference_audio_path. Для ia2v потрібні кадр і звук. Camera Director передає camera_movement, aspect_ratio, extra_params. skip_continuity вимикає автоматичні референси попереднього кадру.
-- `clip` приймає shot_id або створює кадр, якщо його пропущено. Для вільного режиму без scene_id створює прихований кадр. Додай `direction` з текстами style, framing, lens, lighting, composition до body.prompt. `generate_retake` використовує query.shot_id, start_seconds, end_seconds, prompt, model_id. Статус обох check_video_status. Перший дубль стає активним. `select_video_take` і `delete_video_take` використовують query.shot_id і take_id. `cleanup_stale_video_refs` прибирає застарілі посилання.
-- `generate_long_take` з body.shot_id, prompt, keyframe_paths, keyframe_prompts, segment_duration, model_id. Мінімум два ключові кадри з картинкою чи описом. Потрібна підтримка first_last_frame. check_long_take_status просуває генерацію між сегментами. Збережи частковий результат за partial_failure.
-- `render_video` використовує query.prompt і model_id, статус check_render_status. `download_video` приймає path.job_id і query.model_id. Для відео з дублями використовуй generate_shot_video.
-- `start_audio_job` із body.generator, text, clip_name, language, reference_audio_filename, voice_id, duration_seconds, input_video_filename або input_video_url для Foley. Статус get_audio_job_status. `generate_tts` через call приймає query.text, language, model_id, voice_id, reference_audio_path. Для збереження в бібліотеку використовуй start_audio_job. У поточному бекенді деякі аудіодрайвери втрачають стан при повторному створенні. Перевір status та audio_url.
+CLI shortcuts, run directly rather than through `call`:
 
-## Моделі та конфігурація
+| Command | Input | Result |
+| --- | --- | --- |
+| `link --project P` | `{"asset_id":"A","scene_id":"S","retention":"fully_preserved"}` | Links an asset to a scene, or to a shot with shot_id instead of scene_id. `"remove":true` unlinks. Retention: fully_preserved, partially_preserved, attribute_transfer, weak_reference. |
+| `duplicate --project P` | `{"shot_id":"K","name":"Copy"}` | Copies the shot, references, and recipe. |
+| `shot --project P` | `{"scene_id":"S","body":{"prompt":"Fog over the river","model_id":"qwen_image","seed":42}}` | Creates a shot and generates its image. Pass shot_id to use an existing shot. |
+| `regenerate --project P` | shot_id, optional body | Reruns the saved recipe with the overrides in body. |
+| `presets SECTION` | — | Panel options. Sections: storyboard, scene, video, image, audio, timeline. |
+| `presets` | `{"angle":45,"next_angle":270,"used":[]}` | Axis crossing, reverse angle, and the next coverage shot. |
 
-- `get_all_drivers`, `get_image_drivers`, `get_audio_drivers`, `get_video_drivers` показують доступні драйвери, категорії, ліміти й можливості. Перевір driver_id перед генерацією. Для LoRA та контрольних точок використовуй `list_loras`, `list_models`, `upload_lora`, `upload_model`, `upload_model_to_subdir`. Файл передавай через form.file, overwrite через query лише за явного запиту. Для підкаталогу потрібен query.subdirectory.
-- `get_api_keys` показує стан. `save_api_key` приймає body.key_name і value. `delete_api_key` використовує path.key_name. `get_comfy_config` повертає ознаку наявності токена. `save_comfy_config` доповнює поточну конфігурацію полями body.url, is_remote, auth_token, models_dir, loras_dir, checkpoints_dir, extra_model_dirs. Використовуй stdin для секретів.
-- `list_workflows`, `analyze_workflow` із body.workflow_json, `check_workflow_models` з body.models із результатів аналізу. `register_workflow` приймає body.driver_id, display_name, category, workflow_json, supported_features. `delete_workflow` використовує path.driver_id. Реєстрація змінює файли workflow та налаштування студії, тому виконуй її лише за відповідного запиту.
+## Generation jobs
+
+Use `job NAME --project P --input -`.
+
+- The CLI polls every 3 seconds for up to 3600 seconds. Change this with --interval and --timeout, in seconds.
+- The job record (name, result.job_id, model_id, project_id, and more) goes to stderr right after submission. The final result goes to stdout.
+- To resume, pass the **entire record** to `resume`. If generation has completed and only needs saving, pass the record with its final result to `finish`. Check that it was not already saved, to avoid duplicates.
+- The backend keeps some job statuses only in memory, so they may not survive a restart.
+
+### Images
+
+| Job | Input | Status operation | Saved by the CLI |
+| --- | --- | --- | --- |
+| `generate_image` | see the example below | check_status | Only with save |
+| `generate_asset_sheet`, `generate_character_sheet`, `generate_turnaround_sheet` | body.asset_id | check_status | The sheet and a link to it in the original asset |
+| `analyze_character` | body.asset_id | check_analysis_status | metadata.description as the asset description |
+| `generate_shot_frame` | body.shot_id, prompt, model_id, width, height, seed, reference_image_paths, extra_params, horizontal_angle, vertical_angle, zoom, composition_preset | check_generation_status | Library image and frame_image_path |
+| `generate_shot_variation` | body.source_shot_id, name, prompt, model_id | check_generation_status | Library image and frame_image_path |
+| `generate_camera_angles` | `{"body":{"shot_id":"K","angles":["front","side_left","overhead"]}}` | check_angles_status for each sub_job_id in sub_jobs | Successful angles in angle_images |
+
+```json
+{"query":{"model_id":"qwen_image","prompt":"A brass lamp","width":1024,"height":1024,"extra_params":{"steps":24}},"save":{"name":"Lamp","asset_type":"prop"}}
+```
+
+- `generate_image`: body is an array of reference paths. A save.asset_type other than location adds a white background, as in the generation panel.
+- `generate_camera_angles`: the source is the shot's frame or body.source_image_path. Do not use the 3d_camera method: it needs 3d_camera_multiview.json and driver state that persists between requests, which the current installation does not provide.
+
+### Video
+
+| Job | Input | Status operation |
+| --- | --- | --- |
+| `generate_shot_video` | body.shot_id, prompt, model_id, mode, duration_seconds, plus the mode inputs below | check_video_status |
+| `generate_retake` | query.shot_id, start_seconds, end_seconds, prompt, model_id | check_video_status |
+| `generate_long_take` | body.shot_id, prompt, keyframe_paths, keyframe_prompts, segment_duration, model_id | check_long_take_status |
+| `render_video` | query.prompt, model_id | check_render_status |
+
+| Mode | Inputs |
+| --- | --- |
+| i2v | first_frame_path, optional last_frame_path |
+| r2v | reference_image_paths, reference_video_path, reference_audio_path |
+| ia2v | a frame and audio |
+
+- `clip --project P` is the shortcut for shot video. It accepts shot_id, or creates a shot if it is omitted (hidden when there is no scene_id). Add `direction` with style, framing, lens, lighting, and composition text to prepend to body.prompt.
+- Camera Director passes camera_movement, aspect_ratio, and extra_params. skip_continuity turns off automatic references from the previous shot.
+- The first take becomes active. `select_video_take` and `delete_video_take` use query.shot_id and take_id. `cleanup_stale_video_refs` removes stale references.
+- `generate_long_take` needs at least two keyframes (image or description) and a model with first_last_frame. Each status check advances generation between segments. On partial_failure, keep the partial result.
+- `render_video` does not create takes; use `generate_shot_video` for those. `download_video` accepts path.job_id and query.model_id.
+
+### Audio
+
+| Operation | Input | Notes |
+| --- | --- | --- |
+| `job start_audio_job` | body.generator, text, clip_name, language, reference_audio_filename, voice_id, duration_seconds; for Foley, input_video_filename or input_video_url | Status: get_audio_job_status. Saves to the library. |
+| `call generate_tts` | query.text, language, model_id, voice_id, reference_audio_path | To save to the library, use start_audio_job instead. |
+
+Some audio drivers lose state when the backend recreates them, so check both status and audio_url.
+
+## Models and configuration
+
+| Operation | Input | Notes |
+| --- | --- | --- |
+| `get_all_drivers`, `get_image_drivers`, `get_audio_drivers`, `get_video_drivers` | — | Drivers, categories, limits, and capabilities. Check driver_id before generating. |
+| `list_loras`, `list_models` | — | |
+| `upload_lora`, `upload_model`, `upload_model_to_subdir` | form.file; query.subdirectory for a subdirectory | Set query.overwrite only when explicitly requested. |
+| `get_api_keys` | — | Shows status only. |
+| `save_api_key` | body.key_name, value | Pass secrets through stdin. |
+| `delete_api_key` | path.key_name | |
+| `get_comfy_config` | — | Reports whether a token is present. |
+| `save_comfy_config` | body.url, is_remote, auth_token, models_dir, loras_dir, checkpoints_dir, extra_model_dirs | Merged into the current configuration. Pass secrets through stdin. |
+| `list_workflows` | — | |
+| `analyze_workflow` | body.workflow_json | |
+| `check_workflow_models` | body.models from the analysis | |
+| `register_workflow` | body.driver_id, display_name, category, workflow_json, supported_features | Changes workflow files and studio settings. Only when requested. |
+| `delete_workflow` | path.driver_id | Only when requested. |

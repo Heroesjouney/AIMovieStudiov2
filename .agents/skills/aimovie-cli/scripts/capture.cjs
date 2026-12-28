@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {sample} = require('./editor.cjs');
+const {findPython} = require('./python.cjs');
 
 function geometry(T) {
   const cube = new T.BoxGeometry();
@@ -121,7 +122,7 @@ async function capture(studio,scene,project_id,call) {
   const height=studio.previs.RENDER_RESOLUTIONS.find(r=>r.id===scene.renderResolution).height;
   const width=Math.round(height*studio.previs.aspectRatioValue(scene.aspectRatio)/2)*2;
   const render=viewfinder(studio,scene,width,height);
-  const python=path.join(studio.root,'.venv','Scripts','python.exe');
+  const python=findPython(studio.root,'imageio_ffmpeg');
   const ffmpeg=execFileSync(python,['-c','import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'],{encoding:'utf8'}).trim();
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'aimovie-'));
   const file=path.join(directory,'previs.webm');

@@ -1,4 +1,4 @@
 interface:
   display_name: "AI Movie Studio CLI"
-  short_description: "Керування студією через командний рядок"
-  default_prompt: "Використай $aimovie-cli, щоб переглянути проєкти студії та виконати моє завдання через CLI."
+  short_description: "Control the studio from the command line"
+  default_prompt: "Use $aimovie-cli to review the studio's projects and carry out my task through the CLI."
