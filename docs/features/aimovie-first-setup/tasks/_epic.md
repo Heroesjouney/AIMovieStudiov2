@@ -1,0 +1,114 @@
+# Epic — aimovie-first-setup
+
+> **Spec:** [spec.md](../spec.md) · **Design:** [sad.md](../sad.md) · **Data model:** [data-model.md](../data-model.md) · **Commands:** [cli.md](../contracts/cli.md) · **ADRs:** [adr/](../adr/)
+
+## Goal
+
+A director goes from an unchecked computer to one real test image and one short test video without a terminal. Nothing is downloaded, generated, or deleted without recorded consent, and a model is called ready only after its result opens.
+
+## Scope
+
+- **In:** the setup tool, its rules, and the download process in `aimovie-start`; the approved source list; one command and one refusal in `progress.cjs`; the instructions of the start and guide skills; tests in `tests/skills`.
+- **Out:** cloud generation, installing the engine or add-on nodes, repairing the studio's own workflows and checks, and choosing a model for each shot.
+
+## Task map
+
+```mermaid
+flowchart LR
+    T1["T1 setup test fakes"]
+    T2["T2 setup record"]
+    T3["T3 source list"]
+    T4["T4 status and answer"]
+    T5["T5 check rules"]
+    T6["T6 local run"]
+    T7["T7 check command"]
+    T8["T8 consent rules"]
+    T9["T9 download process"]
+    T10["T10 download commands"]
+    T11["T11 compare command"]
+    T12["T12 start a test"]
+    T13["T13 follow a test"]
+    T14["T14 finish and remove"]
+    T15["T15 guide skips test project"]
+    T16["T16 start instructions"]
+    T17["T17 whole path tests"]
+    T18["T18 live runs"]
+    T2 --> T4
+    T2 --> T5
+    T3 --> T5
+    T1 --> T6
+    T4 --> T6
+    T5 --> T7
+    T6 --> T7
+    T5 --> T8
+    T1 --> T9
+    T8 --> T9
+    T7 --> T10
+    T9 --> T10
+    T7 --> T11
+    T10 --> T12
+    T11 --> T12
+    T12 --> T13
+    T13 --> T14
+    T2 --> T15
+    T14 --> T16
+    T14 --> T17
+    T3 --> T18
+    T15 --> T18
+    T16 --> T18
+    T17 --> T18
+```
+
+T1, T2, and T3 have no dependencies. T2 and T3 share `setup-rules.cjs`, so one of them runs beside T1 and the other follows. T15 can run beside the main path as soon as T2 is done. Most other work runs in order, because it changes `setup.cjs` or `setup-rules.cjs`. An arrow shows what a task needs; tasks that share a file run one at a time even without an arrow.
+
+## Tasks
+
+See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tasks.json).
+
+| # | Task | Layer | Blocked by | DoD (short) |
+|---|---|---|---|---|
+| [T1](./01-fake-engine.md) | Build the fake engine, file source, and record builders for the setup tests | tests | — | every failure the setup tests need can be produced on demand |
+| [T2](./02-setup-record.md) | Store the setup record with a lock, validation, and safe replacement | infra | — | 100 parallel or interrupted writes lose nothing; a damaged record is refused |
+| [T3](./03-source-list.md) | Create the approved source list and check it against the studio workflows | infra | — | five approved entries; a test compares them with both workflows |
+| [T4](./04-status-and-answer.md) | Decide what to say when the studio opens, and save the director's answers | app | T2 | every record state gives the expected question |
+| [T5](./05-check-rules.md) | Judge files, nodes, memory, and the next step from given facts | domain | T2, T3 | every verdict, file state, and next step has a test |
+| [T6](./06-local-run.md) | Read the engine and confirm that it runs on this computer | infra | T1, T4 | anything but a proven local engine is refused |
+| [T7](./07-check-command.md) | Report on the computer with the check command | app | T5, T6 | the full report in 60 s or less; only the record changes |
+| [T8](./08-consent-rules.md) | Decide what may be offered, agreed to, and downloaded | domain | T5 | any difference voids a consent; blocked files are never offered |
+| [T9](./09-download-process.md) | Download and verify files in a background process | infra | T1, T8 | 20 interruptions leave no incomplete file under a real name |
+| [T10](./10-download-commands.md) | Offer, agree to, start, follow, and stop a download | app | T7, T9 | no request before consent; a stopped download continues |
+| [T11](./11-compare-command.md) | Compare the checksums of files already in place | app | T7 | each file is read once; a mismatch leaves it unchanged |
+| [T12](./12-start-test.md) | Offer a test and start it in the test project | app | T10, T11 | one consent starts one generation per model, only locally |
+| [T13](./13-follow-test.md) | Follow a test, confirm the model, and cancel only that test | app | T12 | only a file that opens confirms a model; cancelling is exact |
+| [T14](./14-finish-and-remove.md) | Give the final report and delete the test project after consent | app | T13 | deletion needs matching identity and contents |
+| [T15](./15-guide-skips-test-project.md) | Keep the test project out of the films and journals | ports | T2 | no journal for the test project; same-named films still work |
+| [T16](./16-start-instructions.md) | Write the setup instructions and the first-launch question | docs | T14 | every command and code is documented and exists |
+| [T17](./17-whole-path-tests.md) | Test the whole path for safety and repetition | tests | T14 | 10 runs change nothing outside the test project |
+| [T18](./18-live-run.md) | Prove setup in three live runs | tests | T3, T15, T16, T17 | 3 of 3 live runs give an image and a video |
+
+## Risks / Hard rules
+
+- The studio does not change: no task edits `backend/` or `frontend/`.
+- `setup-rules.cjs` makes no network calls. Only `setup.cjs` calls the studio, and it changes only the test project.
+- No download, test, or deletion without a matching, unused consent, and no file from outside the approved source list.
+- A silent engine never means a missing file, and an incomplete file never counts as installed.
+- Keys and tokens never appear in the setup record, output, logs, or tests.
+- `aimovie-skills-polish` is being built on the same branch. Its T4 also changes `aimovie-start/SKILL.md`, and its T3 and T5 to T8 change `progress.cjs`. T15 and T16 must not run at the same time as those.
+
+## Decisions made in this breakdown
+
+| Topic | Decision |
+|---|---|
+| Reading the engine and processes | A new module, `engine.cjs`, which `sad.md` §5 does not list (T6) |
+| Findings OQ-1 to OQ-4 of `api-sync-report.md` | `cli.md` applies until `sad.md` is corrected |
+| Order of building | `consent` is built with the download commands and reused for tests and deletion (T10) |
+
+## Open questions
+
+| Question | Default now | Needed before |
+|---|---|---|
+| Does the owner approve the five sources? `spec.md` §8 wanted this before `sdd:tasks`. Official pages gave a size, checksum, and license for each file on 2026-12-28; T3 lists them | An entry that is not approved stays out, and its model stays unavailable | T3 is done |
+| Which hosts may a download be redirected to? Hugging Face answered from `us.aws.cdn.hf.co`, and other regions may differ | List the exact hosts seen; refuse any other | T3 is done |
+| Which nodes need an add-on? `sad.md` §11 wanted this before `sdd:tasks`. All node types of both workflows are in ComfyUI's own source as of 2026-12-28, while `sad.md` names the LTXVideo add-on by default | Explain a missing node as an outdated ComfyUI, and link to its update instructions | T7 |
+| How is the server part's start time read in the Docker setup? It belongs to a container, and `sad.md` §6 refuses a test when it cannot be read, although AC-12 accepts Docker | Ask Docker for the container's start time; if that fails, the run is not confirmed | T6 |
+| Does the two-frame video work, and how much memory does it need? `spec.md` §8 wants both before `sdd:implement` | The verdict is "not proven"; no merge until T18 passes. A manual run before T1 would show a dead end earliest | merge |

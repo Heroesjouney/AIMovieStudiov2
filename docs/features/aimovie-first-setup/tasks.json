@@ -1,0 +1,377 @@
+{
+  "slug": "aimovie-first-setup",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Build the fake engine, file source, and record builders for the setup tests",
+      "layer": "tests",
+      "deps": [],
+      "acs": [
+        "AC-06",
+        "AC-10"
+      ],
+      "dod": "the fake engine can answer, stay silent, hang, fail a job, and lose one, and the file source can cut, damage, and redirect a file, each shown by its own test",
+      "files_hint": [
+        "tests/skills/helpers/fake-engine.cjs",
+        "tests/skills/helpers/file-source.cjs",
+        "tests/skills/helpers/setup-records.cjs",
+        "tests/skills/setup-fakes.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/01-fake-engine.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Store the setup record with a lock, validation, and safe replacement",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-15"
+      ],
+      "dod": "100 parallel or interrupted writes lose nothing, and a damaged record is refused and left untouched",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-record.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/02-setup-record.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Create the approved source list and check it against the studio workflows",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "all five files have an owner-approved source, size, checksum, and license, and a test fails if a workflow uses another file name",
+      "files_hint": [
+        ".agents/skills/aimovie-start/references/sources.json",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-sources.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/03-source-list.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Decide what to say when the studio opens, and save the director's answers",
+      "layer": "app",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-01b",
+        "AC-02",
+        "AC-17"
+      ],
+      "dod": "every record state gives the expected `ask` value, and `status` works with the studio and the engine stopped",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-status.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/04-status-and-answer.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Judge files, nodes, memory, and the next step from given facts",
+      "layer": "domain",
+      "deps": [
+        "T2",
+        "T3"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04",
+        "AC-06",
+        "AC-10b"
+      ],
+      "dod": "every verdict, file state, and `nextStep` value has a test that uses plain data and no network",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-check-rules.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/05-check-rules.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Read the engine and confirm that it runs on this computer",
+      "layer": "infra",
+      "deps": [
+        "T1",
+        "T4"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "dod": "a remote address, a tunnel, a foreign program, and an unreadable fact each give a scope other than `local`",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/engine.cjs",
+        "tests/skills/setup-engine.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/06-local-run.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Report on the computer with the check command",
+      "layer": "app",
+      "deps": [
+        "T5",
+        "T6"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-05",
+        "AC-15",
+        "AC-16"
+      ],
+      "dod": "`check` returns the full report in 60 seconds or less with the engine running, stopped, or hanging, and changes only the setup record",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-check.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/07-check-command.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Decide what may be offered, agreed to, and downloaded",
+      "layer": "domain",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-08",
+        "AC-09",
+        "AC-14b",
+        "AC-15"
+      ],
+      "dod": "a change of file, size, source, or destination voids a consent, and no blocked, unlisted, or too large list is ever offered",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-consent-rules.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/08-consent-rules.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Download and verify files in a background process",
+      "layer": "infra",
+      "deps": [
+        "T1",
+        "T8"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-10"
+      ],
+      "dod": "after 20 interruptions at different points no incomplete file has its real name, and a retry requests only the missing bytes",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/download.cjs",
+        "tests/skills/setup-download-process.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/09-download-process.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Offer, agree to, start, follow, and stop a download",
+      "layer": "app",
+      "deps": [
+        "T7",
+        "T9"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-07",
+        "AC-09",
+        "AC-10",
+        "AC-15"
+      ],
+      "dod": "the file source gets no request before consent, and a stopped download continues in a new command without new consent",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-download.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/10-download-commands.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Compare the checksums of files already in place",
+      "layer": "app",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-10b"
+      ],
+      "dod": "each file is read once, its result is kept, and a mismatch leaves the file unchanged",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-compare.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/11-compare-command.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Offer a test and start it in the test project",
+      "layer": "app",
+      "deps": [
+        "T10",
+        "T11"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-12",
+        "AC-14b"
+      ],
+      "dod": "one consent starts at most one generation per model, only on a confirmed local engine, and the video request uses the test image twice and 4 seconds",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-test-start.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/12-start-test.md",
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Follow a test, confirm the model, and cancel only that test",
+      "layer": "app",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-13",
+        "AC-14"
+      ],
+      "dod": "a model is confirmed only by a file that opens, and a cancellation never touches another job",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-test-status.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/13-follow-test.md",
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "Give the final report and delete the test project after consent",
+      "layer": "app",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-14",
+        "AC-14b",
+        "AC-18",
+        "AC-20"
+      ],
+      "dod": "nothing is deleted unless identity and contents equal what the director agreed to, and confirmations survive the deletion",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/setup-finish.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/14-finish-and-remove.md",
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Keep the test project out of the films and journals",
+      "layer": "ports",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-19"
+      ],
+      "dod": "no journal can be created for the test project or linked to it, while a film with only the same name still gets one",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        ".agents/skills/aimovie-guide/SKILL.md",
+        "tests/skills/setup-guide.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/15-guide-skips-test-project.md",
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "title": "Write the setup instructions and the first-launch question",
+      "layer": "docs",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-04",
+        "AC-05",
+        "AC-13",
+        "AC-16",
+        "AC-18"
+      ],
+      "dod": "every command, state, and error code in the instructions exists in `setup.cjs`, and every code of the contract has plain words for the director",
+      "files_hint": [
+        ".agents/skills/aimovie-start/SKILL.md",
+        ".agents/skills/aimovie-start/references/setup.md",
+        "tests/skills/setup-instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/16-start-instructions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T17",
+      "title": "Test the whole path for safety and repetition",
+      "layer": "tests",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-15",
+        "AC-16",
+        "AC-17"
+      ],
+      "dod": "10 full runs leave every setting, key, model, and workflow unchanged, and the fake studio receives no change outside the test project",
+      "files_hint": [
+        "tests/skills/setup-path.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/17-whole-path-tests.md",
+      "status": "todo"
+    },
+    {
+      "id": "T18",
+      "title": "Prove setup in three live runs",
+      "layer": "tests",
+      "deps": [
+        "T3",
+        "T15",
+        "T16",
+        "T17"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-18",
+        "AC-19",
+        "AC-20"
+      ],
+      "dod": "3 of 3 consecutive live runs end with a confirmed image and a confirmed video of 5 seconds or less, recorded with the hardware",
+      "files_hint": [
+        "docs/features/aimovie-first-setup/_audit/live-run.md"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/18-live-run.md",
+      "status": "todo"
+    }
+  ]
+}
