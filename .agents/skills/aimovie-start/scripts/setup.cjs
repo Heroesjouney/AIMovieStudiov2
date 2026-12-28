@@ -569,10 +569,252 @@ async function compare(chosen, options = {}) {
   return { files };
 }
 
+
+const testName = 'AI Movie Studio Setup Test';
+const testImagePrompt = 'A yellow ceramic cup on a blue table in soft window light, still-life photograph.';
+const testVideoPrompt = 'A still-life shot of the cup with a slight change in light. Static camera. No speech or music.';
+const videoSeconds = 4;
+
+function requireTestEngine(context) {
+  requireLocal(context);
+  if (context.studio.restartNeeded) {
+    throw new rules.SetupError('engine.restart_needed', 'Restart the studio server before testing.', {}, 2);
+  }
+  if (!context.studio.fresh) {
+    throw new rules.SetupError('engine.not_local', 'The studio server start time could not be confirmed.',
+      { facts: ['program'] }, 2);
+  }
+}
+
+function segment(value) {
+  if (!rules.text(value) || !/^[a-zA-Z0-9_-]+$/.test(value)) throw inputError('Invalid studio identifier.');
+  return encodeURIComponent(value);
+}
+
+function mediaFile(value, root = process.env.AIMOVIE_ROOT || path.resolve(__dirname, '../../../..')) {
+  if (!rules.text(value) || !value.startsWith('/assets/')) return null;
+  const parts = value.slice('/assets/'.length).split('/');
+  if (!parts.length || parts.some((part) => !/^[\w.-]+$/.test(part) || ['.', '..'].includes(part))) return null;
+  const assets = path.join(root, 'backend/assets');
+  const filename = path.join(assets, ...parts);
+  try {
+    const real = fs.realpathSync(filename);
+    const prefix = fs.realpathSync(assets) + path.sep;
+    return real.startsWith(prefix) && fs.statSync(real).isFile() ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+async function imageUsable(confirmation) {
+  const file = mediaFile(confirmation?.result.path);
+  if (!file) return false;
+  const handle = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW).catch(() => null);
+  if (!handle) return false;
+  try {
+    return await hashFile(handle) === confirmation.result.sha256;
+  } catch {
+    return false;
+  } finally {
+    await handle.close();
+  }
+}
+
+function assertNoTest(record) {
+  const active = rules.activeTest(record);
+  if (active) throw new rules.SetupError('test.in_progress', 'A setup test is already in progress.',
+    { testId: active.test.id, model: active.model }, 2);
+}
+
+function modelNotReady(context, chosen) {
+  const models = [...context.modelFacts].filter(([model]) => !chosen || model === chosen);
+  const files = models.flatMap(([, spec]) => spec.files.map(({ report }) => report))
+    .filter((entry) => entry && entry.state !== 'installed');
+  const nodes = models.flatMap(([, spec]) => spec.nodes);
+  if (files.some((file) => file.state === 'mismatch')) {
+    throw new rules.SetupError('file.mismatch', 'A file differs from its approved source.', { files }, 2);
+  }
+  if (files.some((file) => file.state === 'not_compared')) {
+    throw new rules.SetupError('file.not_compared', 'Compare the starter file checksums first.', { files }, 2);
+  }
+  throw new rules.SetupError('model.not_ready', 'No selected model is ready to test.', { files, nodes }, 2);
+}
+
+async function testOffer(chosen, options = {}) {
+  const context = await (options.inspect ?? collectCheck)(undefined, options);
+  requireTestEngine(context);
+  const prior = rules.readRecord(context.directory);
+  assertNoTest(prior);
+  const image = prior?.models.image.confirmation;
+  const usable = await (options.imageUsable ?? imageUsable)(image);
+  return rules.updateRecord((record) => {
+    assertNoTest(record);
+    const selection = rules.testSelection(record, context.modelFacts,
+      usable && record.models.image.confirmation?.testId === image?.testId, chosen);
+    const { items, withheld } = selection;
+    if (!items.length && withheld.some((entry) => entry.reason === 'not_ready')) modelNotReady(context, chosen);
+    const offer = rules.storeOffer(record, 'test', items, new Date().toISOString());
+    return { offerId: offer?.id ?? null, items, videoSeconds, withheld };
+  }, context.directory);
+}
+
+function chooseTest(record, context, usable) {
+  const selected = rules.testSelection(record, context.modelFacts, usable);
+  for (const item of selected.items) {
+    const match = rules.matchConsent(record, 'test', [item]);
+    if (!match.consent) continue;
+    if (item.model === 'video') {
+      const prior = record.models.image.test;
+      const sameImageRequired = match.consent.items.some(({ model }) => model === 'image');
+      if (!usable || !record.models.image.confirmation || (sameImageRequired
+        && (prior?.state !== 'succeeded' || prior.consentId !== match.consent.id))) {
+        throw new rules.SetupError('model.image_first', 'A successful image from this agreement is required.', {}, 2);
+      }
+    }
+    return { item, consent: match.consent };
+  }
+  if (selected.withheld.some(({ reason }) => reason === 'image_first')
+      && record.consents.some((entry) => entry.kind === 'test' && entry.items.some(
+        (item) => item.model === 'video' && !item.usedAt))) {
+    throw new rules.SetupError('model.image_first', 'Confirm the test image before the video.', {}, 2);
+  }
+  if (!selected.items.length && selected.withheld.some(({ reason }) => reason === 'not_ready')) modelNotReady(context);
+  const consents = record.consents.filter(({ kind }) => kind === 'test');
+  const reason = !consents.length ? 'none_recorded'
+    : consents.every(({ items }) => items.every(({ usedAt }) => usedAt)) ? 'used_up' : 'changed';
+  throw new rules.SetupError('consent.required', 'Agree to the exact test before starting it.', { reasons: [reason] }, 2);
+}
+
+async function updateTest(directory, model, id, mutate) {
+  return rules.updateRecord((record) => {
+    const test = record.models[model].test;
+    if (test?.id !== id) throw new rules.SetupError('test.unknown_result', 'The test identity changed.', {}, 3);
+    return mutate(test, record);
+  }, directory);
+}
+
+async function ensureProject(context, model, testId) {
+  const { directory, studio } = context;
+  const projects = await studio.request('/api/projects/');
+  if (!Array.isArray(projects)) throw new rules.SetupError('test.failed', 'The test project list could not be read.');
+  const held = await updateTest(directory, model, testId, (test, record) => {
+    const prior = record.testProject;
+    const known = projects.find((project) => rules.matchingProject(prior, project));
+    if (known) return { saved: prior, found: known };
+    const possible = projects.filter((project) => rules.emptyRecoveryProject(prior, project));
+    if (possible.length === 1) return { saved: prior, found: possible[0] };
+    if (prior && !prior.id && !projects.some(({ name }) => name === prior.name)) return { saved: prior };
+    const used = new Set(projects.map(({ name }) => name));
+    const name = used.has(testName) ? testName + ' ' + randomUUID().slice(0, 8) : testName;
+    record.testProject = { name, requestedAt: new Date().toISOString() };
+    return { saved: record.testProject };
+  });
+  const created = held.found ?? await studio.request('/api/projects/', { method: 'POST',
+    body: { name: held.saved.name, description: 'Temporary project for local setup generation tests.' } });
+  if (created.name !== held.saved.name || !rules.text(created.created_at)) {
+    throw new rules.SetupError('test.failed', 'The test project could not be identified.');
+  }
+  segment(created.id);
+  return updateTest(directory, model, testId, (test, record) => {
+    if (record.testProject?.name !== held.saved.name || record.testProject?.requestedAt !== held.saved.requestedAt) {
+      throw new rules.SetupError('test.failed', 'The test project changed during setup.');
+    }
+    Object.assign(record.testProject, { id: created.id, createdAt: created.created_at });
+    return record.testProject;
+  });
+}
+
+function knownCause(reply) {
+  const text = reply?.error_message;
+  if (!rules.text(text)) return null;
+  if (/out of memory|allocation failed/i.test(text)) return 'The engine ran out of memory.';
+  if (/failed to connect|connection|timeout|timed out/i.test(text)) return null;
+  if (/not found|no such file/i.test(text)) return 'The studio or engine could not find a required file.';
+  return 'The studio or engine refused the test request.';
+}
+
+async function submitTest(context, reserved, project) {
+  const { item, image, id } = reserved;
+  const { studio, directory } = context;
+  const model = item.model;
+  if (model === 'image') {
+    const params = new URLSearchParams({ prompt: testImagePrompt, model_id: item.studioModelId,
+      width: '768', height: '768' });
+    return studio.request('/api/generate/image?' + params, { method: 'POST' });
+  }
+  const shot = await studio.request('/api/shots/', { method: 'POST', body: {
+    project_id: project.id, name: 'Setup video test', description: 'Local four-second test', hidden: true,
+  } });
+  segment(shot.id);
+  await updateTest(directory, model, id, (test) => { test.shotId = shot.id; });
+  return studio.request('/api/shots/video', { method: 'POST', body: {
+    shot_id: shot.id, project_id: project.id, model_id: item.studioModelId, prompt: testVideoPrompt,
+    mode: 'i2v', duration_seconds: videoSeconds, first_frame_path: image, last_frame_path: image,
+    skip_continuity: true,
+  } });
+}
+
+async function testStart(options = {}) {
+  const context = await (options.inspect ?? collectCheck)(undefined, options);
+  requireTestEngine(context);
+  const prior = rules.readRecord(context.directory);
+  assertNoTest(prior);
+  const image = prior?.models.image.confirmation;
+  const usable = await (options.imageUsable ?? imageUsable)(image);
+  const reserved = await rules.updateRecord((record) => {
+    assertNoTest(record);
+    const { item, consent } = chooseTest(record, context,
+      usable && record.models.image.confirmation?.testId === image?.testId);
+    const now = new Date().toISOString();
+    const id = 'test-' + randomUUID();
+    const agreed = consent.items.find((entry) => entry.model === item.model);
+    agreed.usedAt = now;
+    record.models[item.model].test = { id, consentId: consent.id, state: 'starting', startedAt: now };
+    return { id, item, startedAt: now, image: image?.result.path };
+  }, context.directory);
+  const model = reserved.item.model;
+  let project;
+  let reply;
+  let failed;
+  try {
+    project = await ensureProject(context, model, reserved.id);
+    const identity = await context.studio.request('/api/projects/' + segment(project.id));
+    if (!rules.matchingProject(project, identity)) throw new rules.SetupError('test.failed', 'The test project changed.');
+    reply = await submitTest(context, reserved, project);
+  } catch (error) {
+    failed = error;
+  }
+  const engineJobId = reply?.metadata?.prompt_id;
+  const now = new Date().toISOString();
+  if (failed || reply?.status === 'failed' || !rules.text(engineJobId) || !rules.text(reply?.job_id)) {
+    const known = failed?.code === 'test.failed' || (reply?.status === 'failed'
+      && !/failed to connect|connection|timeout|timed out/i.test(reply.error_message ?? ''));
+    const cause = known ? knownCause(reply) : null;
+    await updateTest(context.directory, model, reserved.id, (test, record) => {
+      Object.assign(test, { state: known ? 'failed' : 'unknown', endedAt: now, ...(cause ? { cause } : {}) });
+      if (known) rules.removeConfirmation(record, model, 'test_failed', model, now);
+    });
+    if (known) throw new rules.SetupError('test.failed', 'The test was refused.', { cause });
+    throw new rules.SetupError('test.unknown_result', 'The engine job could not be identified.', {}, 3);
+  }
+  await updateTest(context.directory, model, reserved.id, (test) => {
+    Object.assign(test, { state: 'running', waitFrom: now, studioJobId: reply.job_id, engineJobId });
+    if (model === 'video' && rules.text(reply.take_id)) test.takeId = reply.take_id;
+  });
+  return { testId: reserved.id, model, studioModelId: reserved.item.studioModelId, state: 'running',
+    startedAt: reserved.startedAt, project: { id: project.id, name: project.name } };
+}
+
 async function main(args) {
   const [command] = args;
   if (command === 'compare') return compare(readModelOption(args.slice(1)));
   if (command === 'check') return check(readModelOption(args.slice(1)));
+  if (command === 'test') {
+    const [, action, ...options] = args;
+    if (action === 'offer') return testOffer(readModelOption(options));
+    if (action === 'start' && !options.length) return testStart();
+    throw inputError('Expected test offer or test start.');
+  }
   if (command === 'download') {
     const [, action, ...options] = args;
     if (action === 'list') return downloadList(readModelOption(options));
@@ -612,4 +854,4 @@ if (require.main === module) {
 }
 
 module.exports = { main, check, readStudio: engine.readStudio,
-  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare };
+  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare, testOffer, testStart };

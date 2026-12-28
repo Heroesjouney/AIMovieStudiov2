@@ -243,7 +243,7 @@
         "tests/skills/setup-test-start.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/12-start-test.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",

@@ -657,3 +657,47 @@ function downloadSpace(items) {
 
 Object.assign(module.exports, { storeOffer, acceptOffer, matchConsent, videoDownloadsAllowed,
   downloadSelection, downloadSpace, changedFields });
+
+function activeTest(record) {
+  return modelIds.map((model) => ({ model, test: record?.models[model].test }))
+    .find(({ test }) => test && !finalStates.includes(test.state));
+}
+
+function testSelection(record, facts, imageAvailable, chosen) {
+  const image = record?.models.image;
+  const video = record?.models.video;
+  const imageFirst = !image?.confirmation || (!video?.confirmation && !imageAvailable);
+  const bothFit = !['failed', 'stopped', 'unknown'].includes(image?.test?.state)
+    && modelIds.every((id) => facts.get(id)?.ready && facts.get(id).verdict.verdict === 'fits');
+  const items = [];
+  const withheld = [];
+  for (const model of modelIds) {
+    if (chosen && model !== chosen) continue;
+    const current = facts.get(model);
+    const confirmed = record?.models[model].confirmation;
+    if (confirmed && (model === 'video' || !imageFirst)) continue;
+    if (model === 'video' && imageFirst && (!bothFit || chosen || !items.some((item) => item.model === 'image'))) {
+      withheld.push({ model, reason: 'image_first' });
+    } else if (!current?.ready) {
+      withheld.push({ model, reason: 'not_ready' });
+    } else {
+      items.push({ model, studioModelId: current.spec.studioModelId,
+        reason: confirmed ? 'test_image_gone' : 'not_confirmed' });
+    }
+  }
+  return { items, withheld };
+}
+
+function matchingProject(saved, project) {
+  return Boolean(saved?.id && saved.id === project.id && saved.createdAt === project.created_at);
+}
+
+function emptyRecoveryProject(saved, project) {
+  if (!saved || saved.id || project.name !== saved.name || project.asset_count !== 0 || project.shot_count !== 0) return false;
+  const created = project.created_at;
+  const utcCreated = typeof created === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?$/.test(created)
+    ? created + 'Z' : created;
+  return Date.parse(utcCreated) >= Date.parse(saved.requestedAt);
+}
+
+Object.assign(module.exports, { activeTest, testSelection, matchingProject, emptyRecoveryProject });
