@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/download.cjs", "tests/skills/
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Download and verify files in a background process
