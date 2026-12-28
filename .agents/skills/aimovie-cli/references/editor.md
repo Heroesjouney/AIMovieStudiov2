@@ -2,7 +2,7 @@
 
 The CLI loads TypeScript modules from frontend/src/lib and runs Zustand actions in Node memory. `timeline --project P` and `previs --project P` return the current editor state. An empty project uses the default tracks or starting objects. `call get_timeline` and `call get_previs_scene` show the data without processing.
 
-Pass `{"actions":[["actionName",argument1,argument2]]}` through --input. Actions run sequentially. --preview calculates the result without writing it. After checking it, repeat with the required parameters and without --preview to save. The CLI checks for server-side changes before the PUT. While editing, avoid simultaneous autosaves from an open tab.
+Pass `{"actions":[["setFocalLength",35]]}` through --input. Actions run sequentially. --preview calculates the result without writing it. After checking it, repeat with the required parameters and without --preview to save. The CLI checks for server-side changes before the PUT. While editing, avoid simultaneous autosaves from an open tab.
 
 ## Editing
 
@@ -26,9 +26,17 @@ Keep the exact sourceUrl from the library or shot.video_clip_path. The sourceTyp
 
 ## Export
 
-`job render_timeline --project P` accepts `{"query":{"preset":"720p"}}`. Options are source, 720p, 1080p, and 4k. Check result.video_url, file_size, get_render_status, and list_renders. Retrieve the MP4 with download. For editing software, use `call export_edl --project P --out C:/work/edit.edl` or `call export_xml --project P --out C:/work/edit.xml`.
+Run `export check --project P` before rendering. The optional JSON preset is `{"preset":"720p"}`. Available presets are source, 720p, 1080p, and 4k. Report missing files and unapproved takes by shot or clip name. Uploaded media, stills, previs, and sound need to be available. Takes also need the director's recorded approval.
 
-The server's FFmpeg places video clips one after another in startTime order and mixes audio tracks from the beginning. Set trimOutSeconds to control duration. The standard render ignores transitions, speed, volume, audio delays, overlaps, and some other playback parameters. If the task requires these effects to be reproduced exactly, do a separate local edit with FFmpeg on the resulting files.
+The renderer concatenates video in start order and mixes audio from the beginning. It ignores transitions, speed, volume, fades, audio delays, and overlaps. A clip without an end trim uses five seconds. Check the listed gaps and picture-shape changes, and offer to adjust the edit or hand it off. Record the director's agreement to each listed loss with `accept-losses`.
+
+| Command | When to use it |
+| --- | --- |
+| `export film --project P --session NAME` | The edit is ready and the director accepted every named loss. The file must match the edit's shape, resolution, and length within 0.5 seconds. Use `--out FILE` to also save a local copy. |
+| `export draft --project P --session NAME` | The director explicitly wants a draft despite missing files or approval. Label the result a draft and keep the export step open. |
+| `export edl --project P --out FILE` or `export xml --project P --out FILE` | Hand the files to an editor. Tell the director beforehand that sound is excluded and the media must be relinked. Include the returned media list. |
+
+If `export.mismatch` reports that a clip was skipped, the length differs, or another check failed, show the differences and keep the step open. A film without an export step records the result in its journal.
 
 ## Previs
 

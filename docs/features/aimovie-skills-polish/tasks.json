@@ -384,7 +384,7 @@
         "tests/skills/instructions.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/18-cli-instructions.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T19",

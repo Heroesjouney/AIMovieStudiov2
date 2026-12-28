@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/SKILL.md", ".agents/skills/aimovie-cli/
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T18 — Rewrite the CLI skill and its references for the new commands

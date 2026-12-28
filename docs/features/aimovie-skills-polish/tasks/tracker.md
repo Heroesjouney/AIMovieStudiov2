@@ -25,7 +25,7 @@
 | [T15](./15-review-film.md) | Review a film and an abandoned reservation | app | neskor | M | T8, T14 | done | COMMIT |
 | [T16](./16-export-check.md) | Check the edit before export and hand it to an editor | app | neskor | M | T6, T11 | done | COMMIT |
 | [T17](./17-export-film.md) | Export the film or a draft and check the file | app | neskor | M | T14, T16 | done | COMMIT |
-| [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | neskor | M | T13, T15, T17 | todo | — |
+| [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | neskor | M | T13, T15, T17 | done | COMMIT |
 | [T19](./19-guide-instructions.md) | Rewrite the guide skill around the saved plan | docs | neskor | M | T18 | todo | — |
 | [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | neskor | M | T4, T19 | todo | — |
 

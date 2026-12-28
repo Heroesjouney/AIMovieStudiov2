@@ -35,9 +35,21 @@ node $cli call create_scene --project demo --input - <<'JSON'
 JSON
 ```
 
-- For generation tasks, use `job`, `shot`, `clip`, or `regenerate`. Save the job ID and check the result in the project. For explicitly deferred execution, use --submit-only with --out to write the complete record, then `resume --input FILE`. Only one process should poll a given job. After an interruption, check the state and resume the previous job. Repeating the POST can create duplicates or new charges.
-- Make changes only within the scope of the request. Before deleting, replacing, or running paid generation, identify the exact object, model, and amount of work the user asked for. For settings, supply secrets locally through stdin. In replies, show only the status of keys.
-- Before writing a timeline or previs, check its current state. To review files, use `download` and local media analysis tools. After writing, re-read the changed object and check the file or status. Tell the user the result, the project name, and the path to the material.
+- Use `review --project P` before resuming a film. For a saved journal while the studio is down, pass its key as JSON to `review`. Report the verification date, confirmed work, obstacles, and the next eligible step. A draft awaits approval.
+- Keep one unique `--session NAME` per conversation, or set AIMOVIE_SESSION. Use `--step ID` to resolve an ambiguous match and `--step none` for work outside the approved plan. Journal changes appear in the command result.
+- Generate with `job`, `shot`, `clip`, or `regenerate`. Pass `--submit-only` to submit without waiting. Keep the reservation ID and use `resume` or `finish` with `{"project_id":"P","reservation_id":"R"}`. Pass `--once` for one status check. An unfinished job stays reserved.
+- After showing takes, record the director's answer with `approve-takes` in the [journal CLI](../aimovie-guide/references/progress.md). Use `confirm` with `{"project_id":"P","steps":["step-ID"]}` to verify the steps in the studio. A director-confirmed step also needs the director's words.
+- Before saving an edit, use `timeline --preview` to inspect the change. Ask the director to refresh an open project before making further browser edits, because an open tab can autosave an older version.
+- Use `export check --project P` before rendering and report any missing files, unapproved takes, and losses. Use the [export workflow](references/editor.md#export) for a finished film, a draft, or an editing handoff.
+
+## Consent and errors
+
+Read the last JSON line on stderr. The exit code tells you whether the command finished (0), failed (1), was refused before the action (2), or has an unknown result (3).
+
+- For `consent.required`, read `details.consent`. Say which operation, objects, model, and number of generations the director would approve. Name anything that would be removed or replaced. A paid submission may be sent up to three times by the studio after a connection failure and can incur additional charges. Ask once for the named list. Record the answer with `consent` in the journal CLI and retry only after agreement.
+- A failed generation, a different model, additional generations, or a different version of material to be replaced needs fresh consent. Keep secrets in local settings or stdin and show only whether keys are set.
+- For `reservation.conflict`, tell the director which work is in progress and since when. When they confirm the session ended, run `review` with the reservation ID and `session_ended: true`. Report the finding and record their decision with `release`. If the job is still running, check it again later.
+- For `generation.unknown_result`, use the same recovery flow. Read saved results before considering another submission.
 
 ## Reference by task
 

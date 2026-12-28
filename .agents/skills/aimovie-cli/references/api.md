@@ -9,8 +9,8 @@ Contents: [Projects and screenplays](#projects-and-screenplays) · [Library](#li
 | Command | Input | Notes |
 | --- | --- | --- |
 | `call list_projects`, `call get_project --project P` | — | |
-| `call create_project` | `{"body":{"name":"Short film","description":"..."}}` | The ID is built from ASCII characters, so a Cyrillic name may give `untitled`. Use the ID from the response. |
-| `call delete_project` | --project P | Deletes the project directory with all its data. |
+| `call create_project` | `{"body":{"name":"Short film","description":"..."}}` | The ID is built from ASCII characters, so a Cyrillic name may give `untitled`. Use the ID from the response. With `project.identity_conflict`, suggest a distinct Latin-letter name. |
+| `call delete_project` | --project P | Deletes the project directory with all its data. Requires recorded consent. |
 | `overview --project P` | — | Project, scenes, shots, assets, images, videos, audio, timeline, previs, and renders. |
 | `call preview_screenplay`, `call import_screenplay` | `{"body":{"text":"INT. ROOM - NIGHT\n\nA light flickers.","filename":"draft.fountain"}}` | Import adds scenes and saves script_breakdown. |
 | `call upload_screenplay` | `{"form":{"file":"C:/scripts/draft.fdx","dry_run":true}}` | Formats: .fountain, .spmd, .txt, .fdx. |
@@ -29,7 +29,7 @@ Contents: [Projects and screenplays](#projects-and-screenplays) · [Library](#li
 | `delete_image`, `delete_video`, `delete_audio_file`, `delete_audio_reference` | path.filename | |
 | `get_waveform`, `get_video_thumbnails` | path.filename | Thumbnails accept query.count from 1 to 20. |
 | `save_image_from_url` | query.image_url | |
-| `save_generated_image` | body.image_url, name, asset_type, prompt, optional asset_id | asset_id updates an existing asset. The server may refine the description through Qwen VL after saving. |
+| `save_generated_image` | body.image_url, name, asset_type, prompt, optional asset_id | Replacing an existing asset image requires recorded consent. The server may refine the description through Qwen VL after saving. |
 
 `download --out C:/work/picture.png` with `{"url":"/assets/P/images/picture.png"}` copies a file from local storage. --out never overwrites an existing file.
 
@@ -54,36 +54,36 @@ CLI shortcuts, run directly rather than through `call`:
 | --- | --- | --- |
 | `link --project P` | `{"asset_id":"A","scene_id":"S","retention":"fully_preserved"}` | Links an asset to a scene, or to a shot with shot_id instead of scene_id. `"remove":true` unlinks. Retention: fully_preserved, partially_preserved, attribute_transfer, weak_reference. |
 | `duplicate --project P` | `{"shot_id":"K","name":"Copy"}` | Copies the shot, references, and recipe. |
-| `shot --project P` | `{"scene_id":"S","body":{"prompt":"Fog over the river","model_id":"qwen_image","seed":42}}` | Creates a shot and generates its image. Pass shot_id to use an existing shot. |
+| `shot --project P` | `{"scene_id":"S","body":{"prompt":"Fog over the river","model_id":"qwen_image_edit","seed":42}}` | Creates a shot and generates its image. Pass shot_id to use an existing shot. |
 | `regenerate --project P` | shot_id, optional body | Reruns the saved recipe with the overrides in body. |
 | `presets SECTION` | — | Panel options. Sections: storyboard, scene, video, image, audio, timeline. |
 | `presets` | `{"angle":45,"next_angle":270,"used":[]}` | Axis crossing, reverse angle, and the next coverage shot. |
 
 ## Generation jobs
 
-Use `job NAME --project P --input -`.
+Use `job NAME --project P --input -` with one session name. Put the model in `model_id`, or `generator` for `start_audio_job`. A model counts as free when the CLI recognizes its local workflow, the studio does not classify it as cloud, and ComfyUI uses a loopback address without remote mode. Other generation requires paid consent. Replacing existing media also requires consent. Each requested camera angle consumes a generation from the agreed count.
 
-- The CLI polls every 3 seconds for up to 3600 seconds. Change this with --interval and --timeout, in seconds.
-- The job record (name, result.job_id, model_id, project_id, and more) goes to stderr right after submission. The final result goes to stdout.
-- To resume, pass the **entire record** to `resume`. If generation has completed and only needs saving, pass the record with its final result to `finish`. Check that it was not already saved, to avoid duplicates.
-- The backend keeps some job statuses only in memory, so they may not survive a restart.
+- The CLI polls every 3 seconds for up to 3600 seconds. Set `--interval` and `--timeout` in seconds.
+- The result includes the reservation ID while the job runs. To continue, pass `{"project_id":"P","reservation_id":"R"}` to `resume` or `finish` from the same session. Use `--once` for one check. A different session sees saved results.
+- A restart can lose a job. For `generation.unknown_result`, read saved results with `review` before asking the director about release or another attempt.
 
 ### Images
 
 | Job | Input | Status operation | Saved by the CLI |
 | --- | --- | --- | --- |
-| `generate_image` | see the example below | check_status | Only with save |
+| `generate_image` | see the example below | check_status | Saved in the library, or as an asset when save is specified |
 | `generate_asset_sheet`, `generate_character_sheet`, `generate_turnaround_sheet` | body.asset_id | check_status | The sheet and a link to it in the original asset |
 | `analyze_character` | body.asset_id | check_analysis_status | metadata.description as the asset description |
 | `generate_shot_frame` | body.shot_id, prompt, model_id, width, height, seed, reference_image_paths, extra_params, horizontal_angle, vertical_angle, zoom, composition_preset | check_generation_status | Library image and frame_image_path |
 | `generate_shot_variation` | body.source_shot_id, name, prompt, model_id | check_generation_status | Library image and frame_image_path |
-| `generate_camera_angles` | `{"body":{"shot_id":"K","angles":["front","side_left","overhead"]}}` | check_angles_status for each sub_job_id in sub_jobs | Successful angles in angle_images |
+| `generate_camera_angles` | `{"body":{"shot_id":"K","model_id":"qwen_multiangle","angles":["front","side_left","overhead"]}}` | check_angles_status for each sub_job_id in sub_jobs | Successful angles in angle_images |
 
 ```json
 {"query":{"model_id":"qwen_image","prompt":"A brass lamp","width":1024,"height":1024,"extra_params":{"steps":24}},"save":{"name":"Lamp","asset_type":"prop"}}
 ```
 
 - `generate_image`: body is an array of reference paths. A save.asset_type other than location adds a white background, as in the generation panel.
+- If `generation.references_exceed_model` lists too many references, offer one of the models in `details.models` or fewer references. Qwen Image Edit accepts up to three unique images including the establishing frame, linked assets, and explicit images.
 - `generate_camera_angles`: the source is the shot's frame or body.source_image_path. Do not use the 3d_camera method: it needs 3d_camera_multiview.json and driver state that persists between requests, which the current installation does not provide.
 
 ### Video
@@ -103,9 +103,10 @@ Use `job NAME --project P --input -`.
 
 - `clip --project P` is the shortcut for shot video. It accepts shot_id, or creates a shot if it is omitted (hidden when there is no scene_id). Add `direction` with style, framing, lens, lighting, and composition text to prepend to body.prompt.
 - Camera Director passes camera_movement, aspect_ratio, and extra_params. skip_continuity turns off automatic references from the previous shot.
-- The first take becomes active. `select_video_take` and `delete_video_take` use query.shot_id and take_id. `cleanup_stale_video_refs` removes stale references.
-- `generate_long_take` needs at least two keyframes (image or description) and a model with first_last_frame. Each status check advances generation between segments. On partial_failure, keep the partial result.
-- `render_video` does not create takes; use `generate_shot_video` for those. `download_video` accepts path.job_id and query.model_id.
+- For a continuation, pass `{"continue_from":"K","body":{"model_id":"ltx_video_2_3","prompt":"The camera follows the hiker"}}` to `clip`. The studio reselects the earlier shot's selected take to refresh its last frame, even if a rejected take previously overwrote that frame. If there is no selected take, select one before continuing.
+- The first take becomes active. Record the director's take approval separately before confirming its plan step. `select_video_take` and `delete_video_take` use query.shot_id and take_id. `cleanup_stale_video_refs` removes stale references.
+- `generate_long_take` needs at least two keyframes (image or description) and a model with first_last_frame. Each status check can advance generation or retry a segment. The CLI refuses paid long takes and reads only saved results if the model ceases to be local. Offer separate clips for paid models.
+- `render_video` does not create takes; use `generate_shot_video` for those.
 
 ### Audio
 
@@ -114,7 +115,9 @@ Use `job NAME --project P --input -`.
 | `job start_audio_job` | body.generator, text, clip_name, language, reference_audio_filename, voice_id, duration_seconds; for Foley, input_video_filename or input_video_url | Status: get_audio_job_status. Saves to the library. |
 | `call generate_tts` | query.text, language, model_id, voice_id, reference_audio_path | To save to the library, use start_audio_job instead. |
 
-Some audio drivers lose state when the backend recreates them, so check both status and audio_url.
+For a voice example, pass `{"body":{"generator":"chatterbox_tts","text":"We reached the river.","clip_name":"Narration"}}` to `job start_audio_job`. If a completed job produces no readable sound file, it returns `generation.no_file`. Keep the step open and offer to upload a ready sound file with `call upload_audio_file`.
+
+Before deletion, media replacement, or rearranging existing timeline clips, record consent for the named work and use the same session name when repeating the refused command after approval.
 
 ## Models and configuration
 
@@ -122,14 +125,14 @@ Some audio drivers lose state when the backend recreates them, so check both sta
 | --- | --- | --- |
 | `get_all_drivers`, `get_image_drivers`, `get_audio_drivers`, `get_video_drivers` | — | Drivers, categories, limits, and capabilities. Check driver_id before generating. |
 | `list_loras`, `list_models` | — | |
-| `upload_lora`, `upload_model`, `upload_model_to_subdir` | form.file; query.subdirectory for a subdirectory | Set query.overwrite only when explicitly requested. |
+| `upload_lora`, `upload_model`, `upload_model_to_subdir` | form.file; query.subdirectory for a subdirectory | Use studio settings for an overwrite. |
 | `get_api_keys` | — | Shows status only. |
 | `save_api_key` | body.key_name, value | Pass secrets through stdin. |
-| `delete_api_key` | path.key_name | |
+| `delete_api_key` | path.key_name | Use studio settings. |
 | `get_comfy_config` | — | Reports whether a token is present. |
 | `save_comfy_config` | body.url, is_remote, auth_token, models_dir, loras_dir, checkpoints_dir, extra_model_dirs | Merged into the current configuration. Pass secrets through stdin. |
 | `list_workflows` | — | |
 | `analyze_workflow` | body.workflow_json | |
 | `check_workflow_models` | body.models from the analysis | |
 | `register_workflow` | body.driver_id, display_name, category, workflow_json, supported_features | Changes workflow files and studio settings. Only when requested. |
-| `delete_workflow` | path.driver_id | Only when requested. |
+| `delete_workflow` | path.driver_id | Use studio settings. |
