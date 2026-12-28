@@ -119,7 +119,7 @@
         "tests/skills/step.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/06-step-and-take-approval.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

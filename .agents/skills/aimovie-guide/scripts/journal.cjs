@@ -137,6 +137,10 @@ function update(input) {
   };
   check(revision === current.revision, 'Stale revision. Read again and reconcile changes',
     'journal.stale_revision', { revision: current.revision });
+  const managedField = current.plan && ['stages', 'next'].find((field) => Object.hasOwn(changes, field));
+  const takeChange = Array.isArray(changes.shots) && changes.shots.some((shot) => object(shot) && 'approvedTakes' in shot);
+  check(!managedField && !takeChange, 'Use the journal command for this field',
+    'journal.field_protected', { field: managedField || 'shots[].approvedTakes' }, 2);
   const data = { ...current, ...changes };
   for (const field of ['projectId', 'createdAt']) {
     if (current[field]) {
@@ -223,7 +227,7 @@ function verifyPlan(steps, mode, existing = new Set()) {
       const allowed = [...definitionFields];
       if (!existing.has(id)) {
         allowed.push('links', 'notes');
-        if (mode === 'draft') allowed.push('status');
+        if (mode === 'draft') allowed.push('status', 'obstacle', 'skip', 'acceptedLosses');
       }
       const extra = Object.keys(step).filter((name) => !allowed.includes(name));
       if (extra.length) fault(id, 'invalid_field', extra);
@@ -364,6 +368,131 @@ function changePlan(input, operation) {
       preventDroppingReserved(data, previous.steps, [...approved.values()]);
     }
     delete data.draftPlan;
+  });
+}
+
+function findStep(data, id) {
+  check(text(id), 'Expected a step ID');
+  const step = data.plan?.steps.find((item) => item.id === id) ??
+    data.draftPlan?.steps.find((item) => item.id === id);
+  check(step, 'Step not found', 'step.not_found', { stepId: id }, 2);
+  return step;
+}
+
+function invalidStep(message, step) {
+  throw new JournalError('step.invalid_change', message, { stepId: step.id }, 2);
+}
+
+function setManualStatus(data, step, status) {
+  if (status !== step.status && data.reservations?.some(({ stepId }) => stepId === step.id)) {
+    invalidStep('This step has a live reservation', step);
+  }
+  step.status = status;
+  if (status !== 'blocked') delete step.obstacle;
+  if (status !== 'skipped') delete step.skip;
+}
+
+function changeStep(input) {
+  return changeJournal(input, 'step', (data, history, now) => {
+    const step = findStep(data, input.stepId);
+    const fields = Object.keys(input).filter((key) => !['key', 'revision', 'stepId'].includes(key));
+    check(fields.length === 1 && ['obstacle', 'skip', 'status', 'links', 'notes'].includes(fields[0]),
+      'Expected exactly one step change');
+    const [field] = fields;
+    const value = input[field];
+    switch (field) {
+      case 'obstacle':
+        if (value === null) {
+          if (step.status === 'blocked') setManualStatus(data, step, 'todo');
+        } else {
+          check(object(value) && text(value.text), 'Expected obstacle text');
+          setManualStatus(data, step, 'blocked');
+          step.obstacle = { text: value.text, at: now };
+        }
+        break;
+      case 'skip':
+        check(object(value) && text(value.reason) && text(value.words), 'A skip needs a reason and the director’s words');
+        setManualStatus(data, step, 'skipped');
+        step.skip = { reason: value.reason, words: value.words, at: now };
+        break;
+      case 'status':
+        if (!['todo', 'in_progress'].includes(value)) invalidStep('This status requires a studio check or recorded decision', step);
+        setManualStatus(data, step, value);
+        break;
+      case 'links': {
+        check(object(value) && Object.entries(value).every(([key, val]) =>
+          linkFields.includes(key) && (val === null || text(val))), 'Invalid step links');
+        const links = { ...step.links, ...value };
+        for (const key of Object.keys(links)) if (links[key] === null) delete links[key];
+        step.links = links;
+        break;
+      }
+      case 'notes':
+        check(typeof value === 'string', 'Expected step notes');
+        step.notes = value;
+        break;
+    }
+    history.stepId = step.id;
+    history.changes = { [field]: value };
+    return { step };
+  });
+}
+
+function approveTakes(input) {
+  return changeJournal(input, 'approve-takes', (data, history, now) => {
+    check(text(input.words) && Array.isArray(input.takes) && input.takes.length > 0,
+      'Expected takes and the director’s words');
+    const approved = new Map();
+    for (const take of input.takes) {
+      check(object(take) && text(take.shotId) && text(take.takeId), 'Expected shot and take IDs');
+      if (!approved.has(take.shotId)) approved.set(take.shotId, new Set());
+      approved.get(take.shotId).add(take.takeId);
+    }
+    for (const [shotId, takes] of approved) {
+      let shot = data.shots.find(({ id }) => id === shotId);
+      if (!shot) {
+        const related = (data.plan?.steps ?? []).find(({ links }) => links?.shotId === shotId);
+        shot = { id: shotId, stage: related?.stage ?? '4', status: 'unknown' };
+        data.shots.push(shot);
+      }
+      shot.approvedTakes ??= [];
+      for (const takeId of takes) {
+        if (!shot.approvedTakes.some((item) => item.takeId === takeId)) {
+          shot.approvedTakes.push({ takeId, at: now, words: input.words });
+        }
+      }
+    }
+    history.takes = input.takes;
+    history.words = input.words;
+    const confirm = (data.plan?.steps ?? []).filter((step) =>
+      !settled.has(step.status) && step.criterion.check === 'take_approved' &&
+      approved.get(step.links?.shotId)?.has(step.links?.takeId)).map(({ id }) => id);
+    return { confirm, next: undefined };
+  });
+}
+
+const lossKinds = new Set(['gap', 'overlap', 'speed', 'transition', 'sound_start', 'picture_shape', 'other']);
+
+function acceptLosses(input) {
+  return changeJournal(input, 'accept-losses', (data, history, now) => {
+    check(text(input.words) && Array.isArray(input.losses) && input.losses.length > 0
+      && input.losses.every((loss) => object(loss) && lossKinds.has(loss.kind) && text(loss.detail)),
+      'Expected named export losses and the director’s words');
+    const losses = input.losses.map(({ kind, detail }) => ({ kind, detail, at: now, words: input.words }));
+    if (input.stepId !== null) {
+      const step = findStep(data, input.stepId);
+      if (step.criterion.check !== 'export_matches') invalidStep('This step is not an export', step);
+      const accepted = [...(step.acceptedLosses ?? [])];
+      for (const loss of losses) {
+        const index = accepted.findIndex(({ kind, detail }) => kind === loss.kind && detail === loss.detail);
+        if (index === -1) accepted.push(loss);
+        else accepted[index] = loss;
+      }
+      step.acceptedLosses = accepted;
+    }
+    history.stepId = input.stepId;
+    history.losses = losses;
+    return { next: undefined };
   });
 }
 
@@ -509,4 +638,4 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { JournalError, folder, read, projects, save, changePlan, changeJournal, derivePlan, nextStep, validate, withLock, write };
+module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, changeJournal, derivePlan, nextStep, validate, withLock, write };

@@ -1,7 +1,15 @@
 'use strict';
 
 const fs = require('node:fs');
-const { JournalError, projects, read, save, changePlan } = require('./journal.cjs');
+const { JournalError, projects, read, save, changePlan, changeStep, approveTakes, acceptLosses } = require('./journal.cjs');
+
+const writes = new Map([
+  ['save', save],
+  ...['draft', 'approve', 'reject'].map((action) => [action, (input) => changePlan(input, action)]),
+  ['step', changeStep],
+  ['approve-takes', approveTakes],
+  ['accept-losses', acceptLosses],
+]);
 
 try {
   const [action, key, ...extra] = process.argv.slice(2);
@@ -11,11 +19,11 @@ try {
       ({ key, projectId, name, stage, stages, next, updatedAt, verifiedAt, revision }));
   } else if (action === 'read' && key && !extra.length) {
     output = read(key);
-  } else if (['save', 'draft', 'approve', 'reject'].includes(action) && key === undefined) {
+  } else if (writes.has(action) && key === undefined) {
     const input = JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
-    output = action === 'save' ? save(input) : changePlan(input, action);
+    output = writes.get(action)(input);
   } else {
-    throw new JournalError('input.invalid', 'Use list, read KEY, or save, draft, approve, reject with JSON on stdin');
+    throw new JournalError('input.invalid', 'Use list, read KEY, or a write command with JSON on stdin: ' + [...writes.keys()].join(', '));
   }
   console.log(JSON.stringify(output, null, 2));
 } catch (error) {
