@@ -33,7 +33,7 @@
         "tests/skills/policy.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/02-operation-policy.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",

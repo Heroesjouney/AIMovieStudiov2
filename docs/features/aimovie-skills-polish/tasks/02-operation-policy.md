@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/policy.cjs", "tests/skills/poli
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Classify every studio operation and decide which models are free

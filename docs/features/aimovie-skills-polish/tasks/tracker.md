@@ -9,7 +9,7 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
 | [T1](./01-fake-studio.md) | Build the fake studio that the skill tests run against | tests | neskor | M | — | done | COMMIT |
-| [T2](./02-operation-policy.md) | Classify every studio operation and decide which models are free | domain | neskor | M | — | todo | — |
+| [T2](./02-operation-policy.md) | Classify every studio operation and decide which models are free | domain | neskor | M | — | done | COMMIT |
 | [T3](./03-journal-storage.md) | Move journal storage into a module with safe locking and film identity | infra | neskor | M | — | todo | — |
 | [T4](./04-start-and-tutor.md) | Report start problems by code and align the start and tutor skills | ports | neskor | M | — | todo | — |
 | [T5](./05-plan-and-approval.md) | Save, check, approve, and reject a plan | domain | neskor | M | T3 | todo | — |
