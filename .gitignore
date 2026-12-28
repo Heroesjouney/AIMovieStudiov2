@@ -21,3 +21,6 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local project journals
+/AIMovieProgress/
