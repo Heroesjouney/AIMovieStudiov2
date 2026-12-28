@@ -16,9 +16,9 @@ updated_at: "2026-12-28"
 - generation engine — the separate program that creates images and video on the director's own computer. NOT the studio, which sends work to it.
 - next skill — the skill the agent proposes after setup, with the reason it fits. NOT a skill the agent launches by itself.
 - setup record — the saved local note of what setup confirmed, when, and with which models, together with the director's consents and any refusal of setup. NOT a film journal, which tracks one film.
-- starter set — the smallest group of models that setup uses for one image and one short video. NOT every model the studio offers.
+- starter set — the two models that setup uses: Z-Image Turbo for the test image and the two-frame variant of LTX Video 2.3 for the test video, each with all the files it needs. NOT every model the studio offers, and NOT the basic LTX Video option.
 - test project — the separate studio project that holds only setup's test image and test video. NOT one of the director's films.
-- unsuitable computer — a computer that does not meet, or cannot be shown to meet, the stated needs of the starter set. NOT a computer on which generation is proven impossible.
+- unsuitable computer — a computer whose verdict for at least one starter model is "does not fit" (it misses a stated need) or "not proven" (the need is not established or cannot be checked). NOT a computer on which generation is proven impossible.
 
 ## Invariants
 
