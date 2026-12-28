@@ -40,7 +40,7 @@ Among the five image and video tools reviewed, none documents this whole path, f
 ### US-01: Be offered setup at the right time
 
 **As a** director
-**I want** to be offered setup when it has not been completed
+**I want** to choose at the first launch between setting up the project and just launching it
 **So that** I learn about missing parts before a generation fails
 
 ### US-02: Know whether my computer fits
@@ -75,23 +75,23 @@ Among the five image and video tools reviewed, none documents this whole path, f
 
 ## 5. Acceptance criteria
 
-### AC-01 (US-01) — happy path, offer
+### AC-01 (US-01) — happy path, first launch
 
-**Given** the studio has just been opened and the setup record shows neither a completed setup nor an earlier refusal
-**When** the agent reports that the studio is ready to use
-**Then** the agent offers first-time setup in one sentence, says that the check itself downloads nothing, and leaves the studio usable whatever the answer
+**Given** the director asks to open the studio and the setup record shows neither a started or completed setup nor an earlier choice to just launch it
+**When** the start skill runs
+**Then** before opening the studio, the agent asks one question: set up the project or just launch it, and says that the check at the start of setup downloads nothing; the studio opens after either answer, and "set up" then continues with the check of the computer
 
 ### AC-01b (US-01) — happy path, unfinished setup
 
 **Given** setup was started but is not complete, and the director has not declined to continue it
 **When** the studio is opened again
-**Then** the agent says in one sentence what is confirmed and offers to continue from the first unconfirmed step instead of making the first-time offer; once the director declines, the reminder stops and setup still continues whenever the director asks
+**Then** the agent says in one sentence what is confirmed and offers to continue from the first unconfirmed step instead of asking the first-launch question; once the director declines, the reminder stops and setup still continues whenever the director asks
 
-### AC-02 (US-01) — happy path, declined offer
+### AC-02 (US-01) — happy path, just launch
 
-**Given** the director declined setup, or said that they work only with cloud services
-**When** the studio is opened again
-**Then** the setup record keeps that choice, the agent does not repeat the offer, and setup still starts whenever the director asks for it; an offer left unanswered is not a refusal and is made again at the next opening
+**Given** the director chose to just launch the studio, or said that they work only with cloud services
+**When** the start skill runs again
+**Then** the setup record keeps that choice, the studio opens without the question or any other offer of setup, and setup still starts whenever the director asks for it; a question left unanswered is not a choice: the studio opens, and the question is asked again at the next launch
 
 ### AC-03 (US-02) — happy path, check
 
