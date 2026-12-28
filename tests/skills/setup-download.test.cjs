@@ -1,0 +1,98 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { join } = require('node:path');
+const { tmpdir } = require('node:os');
+const { createHash } = require('node:crypto');
+const { setTimeout: delay } = require('node:timers/promises');
+const { startFileSource } = require('./helpers/file-source.cjs');
+const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
+
+const load = () => require('../../.agents/skills/aimovie-start/scripts/setup.cjs');
+
+test('no request precedes consent, and stop resumes the same offer without a second consent', async (t) => {
+  const { downloadList, saveConsent, downloadStart, downloadStatus, downloadStop } = load();
+  const { runDownload } = require('../../.agents/skills/aimovie-start/scripts/download.cjs');
+  const directory = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'aimovie-download-commands-')));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const data = Buffer.alloc(2048, 42);
+  const route = { data, cutAt: 400 };
+  const source = await startFileSource({ '/pinned': route });
+  t.after(source.stop);
+  const file = { name: 'image.safetensors', size: data.length, source: { url: source.url + '/pinned' },
+    purpose: 'Draws', license: { name: 'Fixture', url: 'https://example.test' }, access: 'open',
+    sha256: createHash('sha256').update(data).digest('hex') };
+  const ctx = {
+    directory, state: 'running', observed: { scope: 'local' },
+    modelFacts: new Map([['image', { verdict: { verdict: 'not_proven' }, files: [
+      { entry: file, directories: [directory], report: { state: 'missing', blocked: null } },
+    ] }]]),
+  };
+  const sources = { hosts: ['127.0.0.1'], models: [{ id: 'image', incomplete: [], files: [file] }] };
+  let worker;
+  let controller;
+  const options = {
+    directory, inspect: async () => ctx, storage: async () => ({ path: directory, free: 100_000 }),
+    processIdentity: async () => 'fixture',
+    launch(id) {
+      controller = new AbortController();
+      worker = runDownload(id, { directory, sources, signal: controller.signal, ca: source.ca, identity: 'fixture' });
+      return { log: 'fixture.log', failure: worker.then(() => null, (error) => error) };
+    },
+    signal() { controller.abort(); },
+  };
+  const lowSpace = { ...options, storage: async () => ({ path: directory, free: 0 }) };
+  const withheld = await downloadList('image', lowSpace);
+  assert.equal(withheld.offerId, null);
+  assert.equal(withheld.volumes[0].missing, 2253);
+  const offer = await downloadList('image', options);
+  assert.equal(offer.items[0].destination, join(directory, file.name));
+  await assert.rejects(downloadStart(options), { code: 'consent.required' });
+  assert.deepEqual(source.requests, []);
+  await saveConsent({ offerId: offer.offerId, words: 'Download the image weights' }, directory);
+  await assert.rejects(downloadStart(lowSpace), { code: 'download.not_enough_space' });
+  assert.deepEqual(source.requests, []);
+  await downloadStart(options);
+  await downloadStop(options);
+  await worker;
+  const stopped = await downloadStatus(options);
+  assert.equal(stopped.state, 'stopped');
+  await assert.rejects(fs.stat(join(directory, file.name)), { code: 'ENOENT' });
+
+  delete route.cutAt;
+  const secondOffer = await downloadList('image', options);
+  assert.equal(secondOffer.consentCovers, true);
+  assert.equal(secondOffer.offerId, null);
+  await downloadStart(options);
+  await worker;
+  assert.equal((await downloadStatus(options)).state, 'finished');
+  assert.deepEqual(await fs.readFile(join(directory, file.name)), data);
+  assert.equal(rules.readRecord(directory).consents.length, 1);
+});
+
+test('too little free space refuses the start and a recycled PID is never signalled', async (t) => {
+  const { downloadList, downloadStart, downloadStop } = load();
+  const directory = await fs.mkdtemp(join(tmpdir(), 'aimovie-download-refusals-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const options = {
+    directory, inspect: async () => ({ directory, state: 'not_responding', observed: { scope: 'unconfirmed' } }),
+    launch: () => assert.fail('download unexpectedly launched'),
+    signal: () => assert.fail('an unrelated process was signalled'),
+  };
+  await assert.rejects(downloadList(undefined, options), { code: 'engine.not_responding' });
+  await assert.rejects(downloadStart({ ...options, inspect: async () => ({
+    directory, state: 'running', observed: { scope: 'remote', scopeReasons: ['address'] },
+  }) }), { code: 'engine.not_local' });
+  assert.equal((await downloadStop(options)).state, 'none');
+
+  const now = new Date().toISOString();
+  await rules.updateRecord((record) => {
+    const offer = rules.storeOffer(record, 'download', [{ name: 'fixture.safetensors', size: 1,
+      source: 'https://example.test/fixture', destination: join(directory, 'fixture.safetensors') }], now);
+    const { consentId } = rules.acceptOffer(record, offer.id, 'Yes', now);
+    record.download = { id: 'download-38ce6ee0-b8b1-4fff-856e-fc23e33efe94', consentId, startedAt: now,
+      process: { pid: process.pid, startedAt: 'earlier' }, files: [] };
+  }, directory);
+  await delay(1);
+  assert.equal((await downloadStop({ ...options, processIdentity: async () => 'later' })).state, 'stopped');
+});
