@@ -765,6 +765,7 @@ async function testStart(options = {}) {
   const usable = await (options.imageUsable ?? imageUsable)(image);
   const reserved = await rules.updateRecord((record) => {
     assertNoTest(record);
+    if (deletionInProgress(record.testProject)) throw projectChanged();
     const { item, consent } = chooseTest(record, context,
       usable && record.models.image.confirmation?.testId === image?.testId);
     const now = new Date().toISOString();
@@ -1023,6 +1024,173 @@ async function answerVideo(input, options = {}) {
   }, directory);
 }
 
+
+const copiesThatRemain = ['The test image in the studio’s shared generated folder', 'The engine’s own copies'];
+
+function projectChanged() {
+  return new rules.SetupError('project.changed', 'The test project changed. Request a new deletion offer.', {}, 2);
+}
+
+function sameProjectRecord(a, b) {
+  return a?.id && a.id === b?.id && a.createdAt === b.createdAt && a.name === b.name;
+}
+
+function deletionInProgress(project) {
+  return project?.deletionStartedAt && Date.now() - Date.parse(project.deletionStartedAt) < 120_000;
+}
+
+async function projectFiles(projectId, root = process.env.AIMOVIE_ROOT || path.resolve(__dirname, '../../../..')) {
+  const assets = await fs.promises.realpath(path.join(root, 'backend/assets')).catch(() => null);
+  if (!assets) throw projectChanged();
+  const folder = path.join(assets, segment(projectId));
+  if (await fs.promises.realpath(folder).catch(() => null) !== folder) throw projectChanged();
+  const result = [];
+  const pending = [''];
+  while (pending.length) {
+    const subdirectory = pending.pop();
+    const entries = await fs.promises.readdir(path.join(folder, subdirectory), { withFileTypes: true });
+    for (const entry of entries) {
+      const relative = path.join(subdirectory, entry.name);
+      if (entry.isDirectory()) {
+        pending.push(relative);
+      } else {
+        if (!entry.isFile()) throw projectChanged();
+        const file = path.join(folder, relative);
+        const handle = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+        try {
+          const before = await handle.stat();
+          const sha256 = await hashFile(handle);
+          const after = await fs.promises.lstat(file);
+          if (!sameFile(before, after)) throw projectChanged();
+          result.push({ type: 'file', id: relative, name: relative, sha256 });
+        } finally {
+          await handle.close();
+        }
+      }
+    }
+  }
+  return result;
+}
+
+async function projectContents(studio, project, options) {
+  const id = segment(project.id);
+  const [scenes, shots, assets, files] = await Promise.all([
+    studio.request('/api/scenes/' + id), studio.request('/api/shots/' + id),
+    studio.request('/api/assets/' + id), (options.projectFiles ?? projectFiles)(project.id),
+  ]);
+  if (![scenes, shots, assets, files].every(Array.isArray)) throw projectChanged();
+  const contents = [
+    ...scenes.map((row) => rules.projectRow('scene', row)),
+    ...shots.map((row) => rules.projectRow('shot', row)),
+    ...assets.map((row) => rules.projectRow('asset', row)),
+    ...shots.flatMap((shot) => (shot.video_takes ?? []).map(
+      (take) => rules.projectRow('take', take, shot.id + '/' + take.id))),
+    ...files,
+  ];
+  return contents.sort((a, b) => a.type.localeCompare(b.type) || a.id.localeCompare(b.id));
+}
+
+async function findIdentity(studio, saved) {
+  try {
+    return await studio.request('/api/projects/' + segment(saved.id));
+  } catch (error) {
+    if (error.details?.status === 404) return null;
+    throw error;
+  }
+}
+
+function deletionItem(project, contents) {
+  return { projectId: project.id, createdAt: project.created_at, name: project.name, contents };
+}
+
+async function finish(options = {}) {
+  const directory = options.directory ?? rules.progressDirectory();
+  const record = rules.readRecord(directory);
+  assertNoTest(record);
+  const report = rules.finalReport(record);
+  if (!record?.testProject?.id) return report;
+  let studio;
+  let project;
+  let contents;
+  try {
+    studio = await engine.readStudio(options.studio);
+    project = await findIdentity(studio, record.testProject);
+    if (!project || !rules.matchingProject(record.testProject, project)) return report;
+    contents = await projectContents(studio, project, options);
+  } catch {
+    return { ...report, deletionReason: 'studio_unavailable' };
+  }
+  const actual = contents.some(({ type, id }) => type !== 'file' || id !== 'project.json');
+  const offer = await rules.updateRecord((latest) => {
+    assertNoTest(latest);
+    if (!sameProjectRecord(latest.testProject, record.testProject) || deletionInProgress(latest.testProject)) return null;
+    return rules.storeOffer(latest, 'deletion', actual ? [deletionItem(project, contents)] : [],
+      new Date().toISOString());
+  }, directory);
+  if (!offer) return report;
+  const { id, name } = project;
+  return { ...report, deletion: { offerId: offer.id, project: { id, name }, contents: contents.map(
+    ({ type, id, name }) => ({ type, id, name })), remains: copiesThatRemain } };
+}
+
+async function removeTestProject(options = {}) {
+  const directory = options.directory ?? rules.progressDirectory();
+  const record = rules.readRecord(directory);
+  assertNoTest(record);
+  const saved = record?.testProject;
+  if (!saved?.id) return { deleted: false, alreadyGone: true };
+  const studio = await engine.readStudio(options.studio);
+  const project = await findIdentity(studio, saved);
+  if (!project) {
+    await rules.updateRecord((latest) => {
+      assertNoTest(latest);
+      if (sameProjectRecord(latest.testProject, saved)) delete latest.testProject;
+    }, directory);
+    return { deleted: false, alreadyGone: true };
+  }
+  if (!rules.matchingProject(saved, project)) throw projectChanged();
+  const available = record.consents.some((entry) => entry.kind === 'deletion' && entry.items.some(
+    (item) => !item.usedAt && item.projectId === project.id && item.createdAt === project.created_at));
+  if (!available) throw new rules.SetupError('consent.required', 'No unused agreement covers this test project.', {}, 2);
+  const contents = await projectContents(studio, project, options);
+  const item = deletionItem(project, contents);
+  const claimed = await rules.updateRecord((latest) => {
+    assertNoTest(latest);
+    if (!sameProjectRecord(saved, latest.testProject) || deletionInProgress(latest.testProject)) throw projectChanged();
+    const current = rules.matchConsent(latest, 'deletion', [item]).consent;
+    if (!current) throw projectChanged();
+    const now = new Date().toISOString();
+    current.items[0].usedAt = now;
+    latest.testProject.deletionStartedAt = now;
+    return now;
+  }, directory);
+  try {
+    const current = await findIdentity(studio, saved);
+    if (!current || !rules.matchingProject(saved, current)) throw projectChanged();
+    const currentContents = await projectContents(studio, current, options);
+    const latest = rules.readRecord(directory);
+    assertNoTest(latest);
+    if (!sameProjectRecord(latest.testProject, saved) || latest.testProject.deletionStartedAt !== claimed
+      || rules.changedFields('deletion', item, deletionItem(current, currentContents)).length) throw projectChanged();
+    const finalIdentity = await findIdentity(studio, saved);
+    if (!finalIdentity || !rules.matchingProject(saved, finalIdentity)) throw projectChanged();
+    await studio.request('/api/projects/' + segment(saved.id), { method: 'DELETE' });
+  } catch (error) {
+    await rules.updateRecord((latest) => {
+      if (sameProjectRecord(latest.testProject, saved) && latest.testProject.deletionStartedAt === claimed) {
+        delete latest.testProject.deletionStartedAt;
+      }
+    }, directory);
+    throw error;
+  }
+  await rules.updateRecord((latest) => {
+    if (sameProjectRecord(latest.testProject, saved) && latest.testProject.deletionStartedAt === claimed) {
+      delete latest.testProject;
+    }
+  }, directory);
+  return { deleted: true, remains: copiesThatRemain };
+}
+
 async function main(args) {
   const [command] = args;
   if (command === 'compare') return compare(readModelOption(args.slice(1)));
@@ -1048,6 +1216,10 @@ async function main(args) {
   }
   if (args.length !== 1) throw inputError('Expected one setup command.');
   switch (command) {
+    case 'finish':
+      return finish();
+    case 'remove-test-project':
+      return removeTestProject();
     case 'consent':
       return saveConsent(await jsonInput());
     case 'status':
@@ -1077,4 +1249,4 @@ if (require.main === module) {
 }
 
 module.exports = { main, check, readStudio: engine.readStudio,
-  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare, testOffer, testStart, testStatus, testWait, testCancel, answerVideo };
+  downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare, testOffer, testStart, testStatus, testWait, testCancel, answerVideo, finish, removeTestProject };

@@ -286,7 +286,7 @@
         "tests/skills/setup-finish.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/14-finish-and-remove.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",

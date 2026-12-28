@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -731,3 +731,31 @@ function setTestOutcome(record, model, test, outcome, at) {
 }
 
 Object.assign(module.exports, { latestTest, setTestOutcome });
+
+function canonicalProjectData(value) {
+  if (Array.isArray(value)) return value.map(canonicalProjectData);
+  if (!object(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().filter((key) =>
+    !['created_at', 'updated_at', 'createdAt', 'updatedAt'].includes(key))
+    .map((key) => [key, canonicalProjectData(value[key])]));
+}
+
+function projectRow(type, row, id = row.id) {
+  assert(text(id), 'project content identity');
+  return { type, id, name: row.name ?? row.path ?? id,
+    sha256: createHash('sha256').update(JSON.stringify(canonicalProjectData(row))).digest('hex') };
+}
+
+function finalReport(record) {
+  const models = Object.fromEntries(modelIds.map((id) => {
+    const model = record?.models[id];
+    return [id, model?.confirmation ? { confirmed: true } : { confirmed: false,
+      reason: model?.removal?.reason ?? (model?.test?.state === 'failed' ? 'test_failed'
+        : model?.test?.state === 'stopped' ? 'test_stopped' : 'not_confirmed') }];
+  }));
+  const unavailable = modelIds.filter((id) => !models[id].confirmed);
+  return { complete: unavailable.length === 0, models, deletion: null,
+    nextSkill: { propose: 'aimovie-guide', alternative: 'aimovie-tutor', unavailable } };
+}
+
+Object.assign(module.exports, { projectRow, finalReport });
