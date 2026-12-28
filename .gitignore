@@ -27,3 +27,7 @@ Thumbs.db
 
 # Skill logs and process records
 /.agents/skills/*/runtime/
+
+# SDD per-developer files
+.claude/*.local.md
+.worktrees/
