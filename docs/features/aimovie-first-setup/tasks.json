@@ -137,7 +137,7 @@
         "tests/skills/setup-check.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/07-check-command.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",

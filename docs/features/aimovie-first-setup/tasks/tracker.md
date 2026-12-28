@@ -14,7 +14,7 @@
 | [T4](./04-status-and-answer.md) | Decide what to say when the studio opens, and save the director's answers | app | neskor | M | T2 | done | COMMIT |
 | [T5](./05-check-rules.md) | Judge files, nodes, memory, and the next step from given facts | domain | neskor | M | T2, T3 | done | COMMIT |
 | [T6](./06-local-run.md) | Read the engine and confirm that it runs on this computer | infra | neskor | M | T1, T4 | done | COMMIT |
-| [T7](./07-check-command.md) | Report on the computer with the check command | app | neskor | M | T5, T6 | todo | — |
+| [T7](./07-check-command.md) | Report on the computer with the check command | app | neskor | M | T5, T6 | done | COMMIT |
 | [T8](./08-consent-rules.md) | Decide what may be offered, agreed to, and downloaded | domain | neskor | M | T5 | todo | — |
 | [T9](./09-download-process.md) | Download and verify files in a background process | infra | neskor | M | T1, T8 | todo | — |
 | [T10](./10-download-commands.md) | Offer, agree to, start, follow, and stop a download | app | neskor | M | T7, T9 | todo | — |
