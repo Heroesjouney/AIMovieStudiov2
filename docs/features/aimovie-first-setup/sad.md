@@ -108,7 +108,7 @@ The tool follows the style of the existing skill scripts: small commands over mo
 ```
 .agents/skills/
 ├── aimovie-start/
-│   ├── SKILL.md                  offer, wording, one question at a time
+│   ├── SKILL.md                  first-launch question, wording, one question at a time
 │   ├── scripts/setup.cjs         NEW: commands, calls to studio and engine
 │   ├── scripts/setup-rules.cjs   NEW: verdicts, consent, next step, record
 │   ├── scripts/download.cjs      NEW: background download process
@@ -166,9 +166,9 @@ C4Container
 
 | Command | Does | Refuses when |
 |---|---|---|
-| `status` | Compares the record with the disk and says which message SCR-01 needs. Needs no engine | — |
+| `status` | Compares the record with the disk and says whether to ask the first-launch question (SCR-12) or which message SCR-01 needs. Needs neither the studio nor the engine | — |
 | `check` | Reports a verdict per model, engine, nodes, files, and free space. Changes only the setup record | — |
-| `answer` | Saves what the director says: a refusal of setup, of its continuation, or of checking a changed part; whether the engine is installed; whether a test video plays | The answer does not belong to a question the tool raised, except a refusal |
+| `answer` | Saves what the director says: the choice to just launch the studio, a refusal to continue setup or to check a changed part; whether the engine is installed; whether a test video plays | The answer does not belong to a question the tool raised, except a refusal |
 | `consent` | Saves the director's words for one exact download list, test, or deletion | The request differs from what the tool last offered |
 | `download` | Starts, resumes, stops, or reports the background download | No matching consent, the engine is remote, unconfirmed as local, or silent, a file without an approved entry or whose source needs an account or accepted terms, too little space, or a file that does not match |
 | `test` | Starts a test, reports it, records a choice to keep waiting, or cancels it | No matching consent, a local run not confirmed, or files or nodes not ready |
@@ -177,7 +177,7 @@ C4Container
 
 **Approved source list (`sources.json`).** Each model has its memory need, or a note that none is established, the node types it needs with their official instructions, and its files. Each file has a name, purpose, exact size, published SHA-256 if there is one, license, any access restriction, model folder, and a source address fixed to one published revision. A model with an incomplete entry stays unavailable.
 
-**Setup record (`setup.json`).** It holds the refusals, the engine folder, the verified files with their size, modification date, and checksum result, the consents, the current download and test, the confirmations with their dates and models, and the identity of the test project. It never holds keys, account names, or film content.
+**Setup record (`setup.json`).** It holds the choice to just launch the studio, the refusals, the engine folder, the verified files with their size, modification date, and checksum result, the consents, the current download and test, the confirmations with their dates and models, and the identity of the test project. It never holds keys, account names, or film content.
 
 **Coverage of the acceptance criteria.**
 
@@ -330,6 +330,371 @@ sequenceDiagram
 - The test project has a name that says it is a setup test. If that name is taken by a project the record does not know, the tool picks another name and leaves that project alone.
 - The project is identified by its ID and creation date, so a later project with the same name is not mistaken for it.
 - Before deletion the tool lists what the project holds, including anything the director added. The studio keeps the test image in a shared folder and ComfyUI keeps its own copies, so the agent says that those remain.
+
+In the flows below, the client is the agent acting for the director, the service is the setup tool, and the data store is the setup record. The external system is the studio, the engine, or this computer, as each message says.
+
+### Open the studio and offer setup
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the director asked to open the studio
+    C->>S: ask what to say
+    S->>D: read progress, confirmations and earlier choices
+    D-->>S: setup state
+    alt first launch, nothing started and no earlier choice
+        S-->>C: ask the first-launch question
+        Note over C: asks whether to set up the project or just launch it, the check itself downloads nothing
+        alt the director chooses to set up
+            C->>X: open the studio
+            C->>S: start the check, continue with "Check the computer"
+        else the director chooses to just launch, or works only with cloud services
+            C->>S: save the choice
+            S->>D: save the choice
+            Note over S,D: persists the choice to just launch, setup is not offered again
+            C->>X: open the studio
+        else the director does not answer
+            C->>X: open the studio
+            Note over C,D: nothing is saved, the question returns at the next launch
+        end
+    else just launch was chosen earlier
+        C->>X: open the studio, no question and no offer
+        Note over S,D: a later request for setup replaces this choice
+    else setup was started or completed
+        C->>X: open the studio
+        S->>X: compare confirmed files and the engine folder on this computer
+        X-->>S: what is in place
+        Note over S,X: an engine that merely does not respond is not a change
+        alt setup was complete, and a confirmed part was removed, replaced or moved
+            S->>D: remove the confirmation of the affected model
+            Note over S,D: persists confirmation removal with the reason
+            S-->>C: names what changed, offers to check only that part
+        else setup is not complete, and its continuation was not declined
+            S-->>C: names what is confirmed, offers to continue from the first unconfirmed step
+        else setup is complete and unchanged, or its continuation was declined
+            S-->>C: studio is ready, no offer
+        end
+        opt an offer was made
+            alt the director accepts
+                C->>S: start the check
+            else the director declines
+                C->>S: save the refusal
+                S->>D: save what exactly was declined
+                Note over S,D: persists refusal to continue or to check the changed part
+            else the director does not answer
+                Note over C,D: nothing is saved, the offer returns at the next launch
+            end
+        end
+    end
+    Note over C,D: Postcondition: the studio is open after any answer, and setup starts whenever the director asks
+```
+
+### Check the computer
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the director accepted setup or asked for a check
+    C->>S: check the computer
+    S->>D: read the engine folder, confirmations and saved answers
+    D-->>S: what is known so far
+    S->>X: read the engine address, the program behind it, memory and free space
+    alt the engine is remote, or cannot be confirmed as running here
+        X-->>S: another computer, or a fact that cannot be read
+        S-->>C: setup covers only local generation, no downloads offered
+    else the engine address is local, but nothing answers
+        X-->>S: no answer
+        opt the engine folder is not known
+            S-->>C: ask whether the engine is installed
+            C->>S: save the director's answer
+            S->>D: save whether the engine is installed
+            Note over S,D: persists engine answer
+        end
+        alt the known folder is gone, or the director says it is not installed
+            S->>D: remove confirmations that relied on this engine
+            Note over S,D: persists confirmation removal with the reason
+            S-->>C: engine is missing, what it is, why it is needed, official instructions
+        else the engine is installed
+            S-->>C: engine is not responding, files not found are not checked rather than missing
+            Note over S,D: earlier confirmations stay
+        end
+        Note over C,S: no download is offered until the engine answers
+    else the engine answers and runs here
+        S->>X: read nodes and compare starter files by name, folder, size and date
+        X-->>S: what is present, missing or not matching
+        S->>D: save the engine folder
+        Note over S,D: persists engine folder
+        S-->>C: a verdict per model, engine, nodes, files and free space
+        opt a node is missing
+            S-->>C: what it is, why it is needed, official instructions, nothing is installed
+        end
+        opt a file is present but does not match
+            S-->>C: the file stays untouched, the director can move it
+        end
+        opt a verdict is does not fit or not proven
+            S-->>C: names the model and the reason, success is not guaranteed, try anyway?
+            Note over C,S: agreement covers the image model only, video is offered after the test image succeeds
+        end
+        Note over C,S: a model that is not blocked can continue without the other
+    end
+    Note over C,D: Postcondition: only the setup record may have changed, and the check can be repeated
+```
+
+### Test the image, then the video
+
+Critical flow 2 shows one test in detail, with its progress and waiting limit. This flow shows how the two tests depend on each other.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the files and nodes of the image model are in place, and the director agreed to the named test or tests
+    C->>S: start the agreed test
+    S->>D: save the consent
+    Note over S,D: persists test consent, both tests in one consent only when both models fit and are ready
+    S->>X: confirm a local run, compare checksums not compared yet
+    S->>D: save the comparison
+    Note over S,D: persists checksum result per file
+    alt a local run is not confirmed, or a file does not match
+        S-->>C: refused with the reason, the setting and the file stay as they are
+    else ready
+        S->>D: mark the consent as used
+        Note over S,D: persists test start, the used consent is the idempotency key
+        S->>X: create or reuse the test project, submit the test image
+        Note over S,D: persists test project identity and job identity
+        Note over S,X: no automatic retry, a new attempt needs new consent
+        alt the answer to the submission is lost
+            S->>D: mark the test as unknown
+            Note over S,D: persists test state, this is the dead-letter state
+            S-->>C: result unknown, the test is not sent again without new consent
+        else the image fails, or the director stops it
+            S->>D: save the failure
+            Note over S,D: persists test result with the cause if known
+            S-->>C: both models not confirmed, offers one new image attempt
+            Note over C,S: the video model is neither tested nor newly downloaded
+        else the image opens
+            S->>D: confirm the image model
+            Note over S,D: persists confirmation with date and model
+            S-->>C: test image to show the director
+            alt the video model is ready
+                opt the video test is not agreed yet
+                    S-->>C: ask for consent to the video test
+                    C->>S: save the consent
+                    Note over S,D: persists test consent
+                end
+                S->>X: confirm a local run, compare checksums, submit the video with the test image as first and last frame
+                Note over S,D: persists checksum result, test start and job identity, as for the image
+                alt the video opens
+                    S->>D: confirm the video model
+                    Note over S,D: persists confirmation with date and model, setup is complete
+                    S-->>C: test video to show, little movement is expected
+                else the video fails, is stopped, or its result is unknown
+                    S->>D: save the result
+                    Note over S,D: persists test state, images stay confirmed
+                    S-->>C: video not confirmed, setup is not complete
+                end
+            else video files are missing
+                S-->>C: video download list, continue with critical flow 1
+            else the video model is blocked, or the director does not want to try it
+                S-->>C: images confirmed, video not confirmed, go to the final report
+            end
+        end
+    end
+    Note over C,D: Postcondition: a model is confirmed only by a result that opens
+```
+
+### Continue or repeat setup
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: setup stopped partway, or the director asks for it again
+    C->>S: check what is really in place
+    S->>D: read progress, consents, verified files and confirmations
+    S->>X: read files, engine and the studio's settings
+    X-->>S: current state
+    opt a confirmed file or the engine has changed
+        S->>D: remove the confirmation of the affected model
+        Note over S,D: persists confirmation removal with the reason
+    end
+    S-->>C: what is confirmed and what setup is continuing
+    alt a studio setting must change first
+        S-->>C: old value, new value and where to change it
+        Note over C,S: setup never changes a setting, key, model or workflow itself
+        alt the director says the change is saved
+            C->>X: warn of a short pause, restart the studio's server part
+            C->>S: check again
+        else the director leaves it as it is
+            Note over C,D: setup pauses, what is confirmed stays
+        end
+    else the engine, a node or a file needs attention
+        S-->>C: check report, continue with "Check the computer"
+    else the director put a blocked file in place
+        S->>X: compare its size and any published checksum once
+        alt it matches its approved entry
+            S->>D: save the verified file
+            Note over S,D: persists verified file with size, date and checksum result
+            S-->>C: accepted, the model's other files can be offered
+        else it does not match, or has no approved entry
+            S-->>C: the model stays unavailable, the file is not touched
+        end
+    else files are unfinished and the agreed list is unchanged
+        C->>S: continue the download
+        S->>X: request only the missing part of unfinished files
+        Note over S,D: persists download progress, the earlier consent still applies
+        S-->>C: progress, complete files are not downloaded again
+    else there is no consent, or a file, size, source or destination has changed
+        S-->>C: new download list, needs new consent
+    else files are in place and a test is not proven
+        S-->>C: ask for consent to the test
+    else nothing is left to confirm
+        S-->>C: go to the final report
+    end
+    Note over C,D: Postcondition: setup continues from the first unconfirmed step, and existing configuration is unchanged
+```
+
+### Finish setup and choose the next skill
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: testing has ended for now, or nothing is left to confirm
+    C->>S: ask for the final report
+    S->>D: read confirmations and the test project identity
+    S->>X: find the test project by its identity and list what it holds
+    X-->>S: contents, or no such project
+    alt both models are confirmed
+        S-->>C: setup is complete
+    else only the image model is confirmed
+        S-->>C: images work, video is not confirmed, setup is not complete
+    else the test image did not succeed
+        S-->>C: both models not confirmed, setup is not complete
+    end
+    opt the test project holds results
+        S-->>C: exactly what would be lost, and which copies remain elsewhere
+        Note over C: asks whether to delete the test project
+        alt the director agrees
+            C->>S: save the consent for this project
+            S->>D: save the consent
+            Note over S,D: persists deletion consent
+            S->>X: check the project identity and contents again
+            alt they are as the director was told
+                S->>X: delete the test project
+                S->>D: clear the test project identity
+                Note over S,D: persists deletion, confirmations stay
+                S-->>C: deleted
+            else something has changed
+                S-->>C: refused, nothing is deleted, a new list needs new consent
+            end
+        else the director declines
+            Note over S,D: the project stays for a later test, confirmations stay
+        end
+    end
+    Note over C: proposes the planning skill, what it does, what to bring and which stages are not available yet, with the interface tutor as the alternative
+    alt the director chooses a skill
+        Note over C: starts the chosen skill
+    else the director chooses nothing
+        Note over C: no skill is launched
+    end
+    Note over C,D: Postcondition: the setup record keeps what was confirmed, and only a consented test project can be deleted
+```
+
+### Answer about the director's films
+
+Here the service is the guide skill's `progress.cjs`, and the data store holds both the setup record and the film journals.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the test project still exists
+    C->>S: ask which films there are and where they stopped
+    S->>D: read the test project identity and the film journals
+    S->>X: read the studio's projects
+    X-->>S: projects with identity and creation date
+    alt a project matches the recorded identity
+        Note over S: leaves the test project out
+    else a project only has the same name
+        Note over S: treats it as a film
+    end
+    S-->>C: the director's films only
+    opt a film journal is requested for the test project
+        C->>S: create a journal
+        S-->>C: refused, the test project is not a film
+    end
+    Note over C,D: Postcondition: the test project has no film journal and is never presented as a film
+```
+
+**Coverage of the user stories and acceptance criteria.**
+
+| Story | Flows |
+|---|---|
+| US-01 | Open the studio and offer setup |
+| US-02 | Check the computer |
+| US-03 | Critical flow 1; Continue or repeat setup |
+| US-04 | Critical flow 2; Test the image, then the video |
+| US-05 | Continue or repeat setup; Open the studio and offer setup |
+| US-06 | Finish setup and choose the next skill; Answer about the director's films |
+
+| Criterion | Shown in |
+|---|---|
+| AC-01 | Open the studio and offer setup: first launch |
+| AC-01b | Open the studio and offer setup: setup is not complete |
+| AC-02 | Open the studio and offer setup: just launch, and no answer |
+| AC-03 | Check the computer: the engine answers, and the engine is remote |
+| AC-04 | Check the computer: "does not fit" or "not proven"; Test the image, then the video |
+| AC-05 | Check the computer: engine is missing, and a node is missing |
+| AC-06 | Check the computer: engine is not responding |
+| AC-07 | Critical flow 1: the list can be offered |
+| AC-08 | Critical flow 1: a file is blocked; Continue or repeat setup: the director put a file in place |
+| AC-09 | Critical flow 1: a file does not fit on the disk |
+| AC-10 | Critical flow 1: interrupted or damaged |
+| AC-10b | Check the computer, critical flow 1, and Test the image, then the video: a file does not match |
+| AC-11 | Test the image, then the video; critical flow 2: finished |
+| AC-12 | Critical flow 2: a local run cannot be confirmed |
+| AC-13 | Critical flow 2: failed, and waiting limit reached |
+| AC-14 | Test the image, then the video: the video fails; Finish setup: only the image model is confirmed |
+| AC-14b | Test the image, then the video: the image fails; Finish setup: the test image did not succeed |
+| AC-15 | Continue or repeat setup: files are unfinished, and a new list |
+| AC-16 | Continue or repeat setup: a studio setting must change |
+| AC-17 | Open the studio and offer setup: a confirmed part has changed |
+| AC-18 | Finish setup and choose the next skill: the choice of a skill |
+| AC-19 | Answer about the director's films |
+| AC-20 | Finish setup and choose the next skill: deleting the test project |
+
+**Flagged for design.**
+
+- The §5 container diagram does not show what opens the studio and restarts its server part. In the flows the agent does this with the start skill, not with the setup tool.
+- The §5 container diagram does not show that the guide skill reads the studio's projects, which "Answer about the director's films" needs.
+- "Finish setup and choose the next skill" also refuses the deletion when the test project's contents have changed since the director agreed. The `remove-test-project` row in §5 names only missing consent.
 
 ## 7. Deployment view
 
