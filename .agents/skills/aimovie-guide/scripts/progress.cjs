@@ -41,9 +41,19 @@ function validate(project) {
   }
 }
 
+function journal(key) {
+  const directory = path.join(folder, key);
+  if (!fs.existsSync(directory)) return path.join(folder, key + '.json');
+  check(fs.lstatSync(directory).isDirectory(), 'Expected a project directory');
+  const files = fs.readdirSync(directory).filter(file => file.endsWith('.json'));
+  if (!files.length) return path.join(folder, key + '.json');
+  check(files.length === 1, 'Expected one project journal');
+  return path.join(directory, files[0]);
+}
+
 function read(key) {
   check(keyPattern.test(key), 'Invalid key');
-  const file = path.join(folder, key + '.json');
+  const file = journal(key);
   check(fs.lstatSync(file).isFile(), 'Expected a regular JSON file');
   const data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   validate(data);
@@ -52,8 +62,8 @@ function read(key) {
 
 function projects() {
   if (!fs.existsSync(folder)) return [];
-  return fs.readdirSync(folder).filter(file => file.endsWith('.json') && keyPattern.test(file.slice(0, -5)))
-    .map(file => read(file.slice(0, -5)));
+  return [...new Set(fs.readdirSync(folder).map(entry => entry.replace(/\.json$/, '')).filter(key => keyPattern.test(key)))]
+    .map(read);
 }
 
 function mergeRows(rows, changes) {
@@ -109,13 +119,24 @@ function update(input) {
   data.key = key || (data.projectId
     ? 'project-' + createHash('sha256').update(data.projectId).digest('hex')
     : 'draft-' + randomUUID());
-  const file = path.join(folder, data.key + '.json');
+  const previous = key ? journal(key) : null;
+  const directory = path.join(folder, data.key);
+  const name = data.name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 64);
+  const file = path.join(directory, (name || 'project') + '.json');
+  if (fs.existsSync(file)) {
+    check(previous && fs.realpathSync.native(previous) === fs.realpathSync.native(file), 'File already exists');
+  }
+  if (!fs.existsSync(directory)) fs.mkdirSync(directory);
   check(key || !fs.existsSync(file), 'File already exists');
   const temp = file + '.' + randomUUID() + '.tmp';
   try {
     fs.writeFileSync(temp, JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
     validate(JSON.parse(fs.readFileSync(temp, 'utf8')));
     fs.renameSync(temp, file);
+    if (previous && previous !== file && fs.existsSync(previous) &&
+        fs.realpathSync.native(previous) !== fs.realpathSync.native(file)) {
+      fs.unlinkSync(previous);
+    }
   } finally {
     fs.rmSync(temp, { force: true });
   }
