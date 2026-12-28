@@ -24,7 +24,7 @@ const usage = [
 ].join('\n');
 const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step']
   .map(name => [name, {type:'string'}]));
-for (const name of ['preview','submit-only','help','offline']) options[name] = {type:'boolean'};
+for (const name of ['preview','submit-only','help','offline','once']) options[name] = {type:'boolean'};
 const {values: flags, positionals: [command, operation, ...extra]} =
   parseArgs({options, allowPositionals:true});
 const origin = new URL(flags.base || process.env.AIMOVIE_URL || 'http://127.0.0.1:8001');
@@ -304,7 +304,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
         refuse('generation.paid_long_take', 'This long-take model is no longer local', { model_id: entry.modelId });
       }
     }
-    return { project, data, reservation: entry, jobCheck: true, before: undefined };
+    return { project, data, key: data.key, entry, reservation: entry, jobCheck: true, before: undefined };
   }
   const objects = actionObjects(name, projectId, args, startingShot);
   if (assetToSave) objects.unshift({ type: 'asset', id: assetToSave });
@@ -496,7 +496,7 @@ async function recordMutation(name, args, decision, result) {
 }
 
 function printable(result) {
-  return lastMutation ? { ...lastMutation, result } : result;
+  return lastMutation?.outcome === 'in_progress' ? lastMutation : lastMutation ? { ...lastMutation, result } : result;
 }
 
 async function call(name, args = {}, internal = {}) {
@@ -545,7 +545,6 @@ async function call(name, args = {}, internal = {}) {
     if (key === 'filename' || key === 'project_id') segment(value);
     search.set(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
   }
-  if (search.size) url += '?' + search;
   const init = {method:op.method};
   if (op.type === 'multipart/form-data') {
     check(body === undefined, 'Use form for multipart');
@@ -591,18 +590,36 @@ async function call(name, args = {}, internal = {}) {
     return {...config, has_auth_token:!!auth_token};
   }
   const normalized = { ...args, path: params, query, body, form };
-  let decision = internal.permit ?? await guard(name, op, normalized, modelId, internal);
+  let decision = internal.skipGuard ? null : internal.permit ?? await guard(name, op, normalized, modelId, internal);
+  internal.onDecision?.(decision);
   if (internal.preflight) return decision;
+  if (decision?.jobCheck && decision.reservation.modelId && queryParams.some(({ name }) => name === 'model_id')) {
+    search.set('model_id', decision.reservation.modelId);
+  }
+  if (search.size) url += '?' + search;
   let res;
   try {
     res = await request(url, init);
   } catch (error) {
-    if (decision?.reservation && !decision.jobCheck && error.details?.status >= 400 && error.details.status < 500) {
-      journal.finishReservation({ key: decision.key, reservationId: decision.reservation.id, session, finding: 'failed' });
+    if (decision?.reservation && !decision.jobCheck) {
+      if (error.details?.status >= 400 && error.details.status < 500) {
+        journal.finishReservation({ key: decision.key, reservationId: decision.reservation.id, session, finding: 'failed' });
+      } else if (defaultModels[name]) {
+        const holder = { key: decision.key, entry: decision.reservation };
+        uncertainJob(holder, null, 'The submission response was lost');
+      }
     }
     throw error;
   }
-  const result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+  let result;
+  try {
+    result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+  } catch (error) {
+    if (decision?.reservation && !decision.jobCheck && defaultModels[name]) {
+      uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The submission response was incomplete');
+    }
+    throw error;
+  }
   if (name === 'create_project' && result?.id) {
     const film = await activeFilm(result.id);
     decision = { ...film, objects: [{ type: 'project', id: result.id }] };
@@ -614,8 +631,12 @@ async function call(name, args = {}, internal = {}) {
       running = true;
       journal.attachJob({
         key: decision.key, reservationId: decision.reservation.id, session,
-        job: { name, project_id: decision.project.projectId, model_id: modelId, result: job },
+        job: { ...internal.record, name, project_id: decision.project.projectId, model_id: modelId,
+          shot_id: job?.shot_id ?? result?.shot?.id ?? internal.record?.shot_id ??
+            body?.shot_id ?? query?.shot_id, result: job },
       });
+    } else if (defaultModels[name] && jobs[name] && !['failed', 'error'].includes(job?.status)) {
+      uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The studio returned no job ID');
     } else if (['failed', 'error'].includes(job?.status)) {
       journal.finishReservation({
         key: decision.key, reservationId: decision.reservation.id, session, finding: 'failed',
@@ -624,6 +645,10 @@ async function call(name, args = {}, internal = {}) {
   }
   if (['failed','partial_failure','error'].includes(result?.status)) process.exitCode = 1;
   if (!running) await recordMutation(name, normalized, decision, result);
+  if (running && command === 'call' && !internal.record) {
+    const holder = { key: decision.key, data: journal.read(decision.key), entry: decision.reservation };
+    lastMutation = pendingJob(holder, { name, model_id: modelId, result });
+  }
   return result;
 }
 async function rawConfig() {
@@ -639,7 +664,7 @@ const jobs = {
   generate_shot_frame: ['check_generation_status','qwen_image'],
   generate_shot_variation: ['check_generation_status','qwen_image_edit'],
   generate_camera_angles: ['check_angles_status','qwen_multiangle'],
-  generate_shot_video: ['check_video_status','fal_seedance_2_5'],
+  generate_shot_video: ['check_video_status','ltx_video_2_3'],
   generate_retake: ['check_video_status','minimax_h3'],
   generate_long_take: ['check_long_take_status'],
   render_video: ['check_render_status','ltx_video_2_3'],
@@ -676,58 +701,212 @@ async function submit(name, args, permit) {
   if (name === 'generate_image' && save?.asset_type && save.asset_type!=='location' && args.query?.prompt) {
     requestArgs.query = {...args.query, prompt:args.query.prompt+', pure white background, isolated on white, no background'};
   }
-  const response = await call(name, requestArgs, { permit, assetToSave: save?.asset_id });
+  let decision;
+  const response = await call(name, requestArgs, { permit, assetToSave: save?.asset_id, record,
+    onDecision: (value) => { decision = value; } });
   record.result = response.generation ?? response;
   if (response.shot) record.shot_id = response.shot.id;
   if (record.result.status === 'failed') {
-    process.exitCode = 1;
-    return record;
+    refuse('generation.failed', 'The studio reported a failed generation.', { reason: 'submission_failed' }, 1);
   }
-  check(record.result.job_id, 'Missing job ID');
-  process.stderr.write(JSON.stringify(record, redact) + '\n');
-  return flags['submit-only'] ? record : resume(record);
+  if (!record.result.job_id) {
+    uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The studio returned no job ID');
+  }
+  const holder = { key: decision.key, data: journal.read(decision.key), entry: decision.reservation };
+  if (flags['submit-only']) {
+    const result = updateJob(holder, record);
+    return { ...pendingJob(holder, record), ...result };
+  }
+  return resumeJob({ project_id, reservation_id: decision.reservation.id }, record);
 }
-async function resume(record) {
-  const {name, project_id, model_id, result} = record;
-  check(jobs[name] && result?.job_id, 'Expected job record');
-  const [status, defaultModel] = jobs[name];
-  const deadline = Date.now() + timeout * 1000;
-  const query = defaultModel ? {model_id:model_id ?? defaultModel} : {};
-  const pending = result.sub_jobs?.map(s=>({...s,job_id:s.sub_job_id})) ?? [result];
-  check(pending.length, 'No jobs submitted');
-  for (let i = 0; i < pending.length; i++) {
-    let current = pending[i];
-    let errors = 0;
-    while (!['completed','failed','partial_failure','cancelled'].includes(current.status)
-        || (name === 'start_audio_job' && current.status === 'completed' && !current.audio_url)
-        || (status === 'check_video_status' && current.status === 'completed' && !current.persisted)) {
-      check(Date.now() < deadline, 'Polling timed out. Resume using the job record.');
-      await sleep(interval * 1000);
-      try {
-        const data = await call(status, {path:{job_id:current.job_id}, query, project_id});
-        current = {...current, ...data, job_id:current.job_id};
-        if (data.status === 'completed') {
-          if (status === 'check_video_status') current.persisted = true;
-          if (name === 'start_audio_job') break;
-        }
-        errors = 0;
-      } catch (error) {
-        if (++errors >= 5 || error.message.startsWith('HTTP 4')) throw error;
-      }
+function reservationView(entry) {
+  const { id, session, startedAt, stepId, objects } = entry;
+  return { id, session, startedAt, stepId, objects };
+}
+
+function pendingJob(holder, record, outcome = 'in_progress', saved) {
+  return {
+    outcome, result: saved ?? journal.cleanJobRecord(record), key: holder.key,
+    revision: journal.read(holder.key).revision,
+    step: holder.entry.stepId ? { id: holder.entry.stepId, status: outcome === 'in_progress' ? 'in_progress'
+      : (holder.data.plan?.steps ?? holder.data.draftPlan?.steps ?? []).find(({ id }) => id === holder.entry.stepId)?.status } : null,
+    reservation: reservationView(holder.entry), recheck: [], outsidePlan: Boolean(holder.data.plan && !holder.entry.stepId),
+  };
+}
+
+async function savedJobResult(projectId, entry) {
+  const record = entry.job;
+  const shotId = record?.shot_id ?? entry.objects.find(({ type }) => type === 'shot')?.id;
+  if (shotId) {
+    const shot = await readFilmObject(projectId, { type: 'shot', id: shotId });
+    return { frame: shot?.frame_image_path ?? null, takes: shot?.video_takes ?? [] };
+  }
+  if (entry.operation === 'start_audio_job') {
+    return call('list_audio_files', { project_id: projectId });
+  }
+  const asset = entry.objects.find(({ type }) => type === 'asset');
+  return asset ? readFilmObject(projectId, asset) : null;
+}
+
+async function jobHolder(input) {
+  const { project_id, reservation_id } = input;
+  check(project_id, 'Provide project_id to continue a job');
+  const { project, data } = await activeFilm(project_id);
+  const jobId = input.result?.job_id;
+  const entry = data?.reservations?.find((item) => reservation_id ? item.id === reservation_id
+    : jobId && item.job?.result?.job_id === jobId);
+  if (!entry) {
+    const prior = data?.generations?.find((generation) =>
+      reservation_id ? generation.reservationId === reservation_id : generation.id === jobId);
+    if (prior?.status === 'completed') return { finished: { outcome: 'done', result: prior.saved ?? null,
+      key: data.key, revision: data.revision, recheck: [], step: null, outsidePlan: false } };
+    refuse('reservation.not_found', 'This film has no matching reserved job');
+  }
+  return { project, data, key: data.key, entry };
+}
+
+function updateJob(holder, record, { outcome, saved, reason, filePath } = {}) {
+  const { key, entry } = holder;
+  const rowId = record?.result?.job_id ?? entry.id;
+  const job = journal.cleanJobRecord(record ?? {});
+  return journal.changeJournal({ key }, entry.operation, (data, history, at) => {
+    const live = data.reservations?.find(({ id }) => id === entry.id);
+    if (!live || live.session !== session) refuse('reservation.not_found', 'The job is no longer reserved by this session');
+    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const step = steps.find(({ id }) => id === live.stepId);
+    const discoveredShot = record?.shot_id;
+    if (discoveredShot && !live.objects.some(({ type, id }) => type === 'shot' && id === discoveredShot)) {
+      live.objects.push({ type: 'shot', id: discoveredShot });
     }
-    pending[i] = current;
-  }
-  if (result.sub_jobs) {
-    record.result = {...result,sub_jobs:pending,
-      status:pending.every(s=>s.status==='completed') ? 'completed' : 'partial_failure'};
-  } else record.result = pending[0];
-  if (record.result.status !== 'completed') process.exitCode = 1;
-  process.stderr.write(JSON.stringify(record,redact)+'\n');
-  return finish(record);
+    const status = outcome === 'done' ? 'completed' : outcome === 'unknown' ? 'unknown'
+      : outcome === 'failed' ? 'failed' : 'processing';
+    const previous = data.generations.find(({ id }) => id === rowId);
+    const stored = jsonSafe(saved);
+    const row = { id: rowId, reservationId: live.id, type: live.operation, status,
+      modelId: live.modelId, ...(stored === undefined ? {} : { saved: stored }) };
+    if (previous) Object.assign(previous, row);
+    else data.generations.push(row);
+    if (step) {
+      if (discoveredShot) step.links = { ...step.links, shotId: discoveredShot };
+      if (filePath) step.links = { ...step.links, path: filePath };
+      if (saved?.takeId) step.links = { ...step.links, takeId: saved.takeId };
+      step.status = outcome === 'unknown' ? 'unknown_result' : outcome === 'done' ? 'needs_recheck'
+        : outcome === 'failed' ? 'todo' : 'in_progress';
+    }
+    history.source = 'studio';
+    history.note = 'Recorded generation progress';
+    history.outcome = outcome ?? 'in_progress';
+    history.reservation = { ...reservationView(live), operation: live.operation, modelId: live.modelId };
+    if (reason) history.reason = reason;
+    if (stored !== undefined) history.after = stored;
+    if (step) history.stepId = step.id;
+    if (outcome === 'done' || outcome === 'failed') {
+      data.reservations = data.reservations.filter(({ id }) => id !== live.id);
+      if (outcome === 'failed' && data.consents?.some(({ id, kind }) => id === live.consentId && kind === 'paid')) {
+        history.retryRequired = true;
+      }
+    } else if (job.result?.job_id) {
+      live.job = job;
+    }
+    if (outcome === 'done') data.verifiedAt = at;
+    return { step: step ? { id: step.id, status: step.status } : null, outsidePlan: Boolean(data.plan && !step),
+      recheck: [], next: undefined };
+  }, { requireRevision: false });
 }
-async function finish(record) {
+
+function missingJob(value) {
+  return typeof value === 'string' && /job.*not found|not found.*job/i.test(value);
+}
+
+function uncertainJob(holder, record, reason) {
+  updateJob(holder, record, { outcome: 'unknown', reason });
+  refuse('generation.unknown_result', 'The studio could not confirm the job result. Check saved results before trying again.',
+    { reservation: reservationView(holder.entry) }, 3);
+}
+
+function failedJob(holder, record, code, reason, saved) {
+  updateJob(holder, record, { outcome: 'failed', reason, saved });
+  refuse(code, code === 'generation.no_file' ? 'The job finished without a saved file.' : 'The studio reported a failed generation.',
+    { reason, saved: saved ?? null, ...(holder.entry.operation === 'start_audio_job' ? { useReadySoundFile: true } : {}) }, 1);
+}
+
+async function resumeJob(input, immediate, finishOnly = false) {
+  const holder = await jobHolder(input);
+  if (holder.finished) return holder.finished;
+  const { entry, project } = holder;
+  let record = immediate ?? entry.job;
+  if (!record?.result?.job_id || entry.session !== session) {
+    return pendingJob(holder, record ?? {}, 'not_checked', await savedJobResult(project.projectId, entry));
+  }
+  const { name, project_id, model_id } = record;
+  const [status] = jobs[name] ?? [];
+  check(status, 'No status operation for this job');
+  const query = route(status).parameters.some((parameter) => parameter.name === 'model_id') && model_id
+    ? { model_id } : {};
+  const terminal = ['completed', 'failed', 'partial_failure', 'cancelled', 'error'];
+  const pending = record.result.sub_jobs?.map((part) => ({ ...part, job_id: part.job_id ?? part.sub_job_id }))
+    ?? [{ ...record.result }];
+  const deadline = Date.now() + timeout * 1000;
+  let checked = false;
+  for (const part of pending) {
+    while (!terminal.includes(part.status) || (name === 'generate_shot_video' && part.status === 'completed' && !part.persisted)) {
+      if (checked && (flags.once || finishOnly || Date.now() >= deadline)) break;
+      if (checked) await sleep(Math.min(interval * 1000, Math.max(0, deadline - Date.now())));
+      let data;
+      try {
+        data = await call(status, { path: { job_id: part.job_id }, query, project_id });
+      } catch (error) {
+        if (error.code === 'generation.paid_long_take') {
+          return pendingJob(holder, record, 'not_checked', await savedJobResult(project.projectId, entry));
+        }
+        if (missingJob(error.message) || error.details?.status === 404) uncertainJob(holder, record, 'Job not found');
+        if (error.code === 'studio.unavailable' || error.details?.status >= 500) {
+          return pendingJob(holder, record);
+        }
+        throw error;
+      }
+      checked = true;
+      if (missingJob(data?.error ?? data?.error_message ?? data?.message)) uncertainJob(holder, record, 'Job not found');
+      Object.assign(part, data);
+      if (data.status === 'completed') part.persisted = true;
+    }
+  }
+  if (record.result.sub_jobs) {
+    const complete = pending.every((part) => terminal.includes(part.status));
+    record = { ...record, result: { ...record.result, sub_jobs: pending,
+      status: complete ? (pending.every((part) => part.status === 'completed') ? 'completed' : 'partial_failure')
+        : 'processing' } };
+  } else record = { ...record, result: pending[0] };
+  if (!terminal.includes(record.result.status)) {
+    updateJob(holder, record);
+    return pendingJob(holder, record);
+  }
+  const statusValue = record.result.status;
+  if (!['completed', 'partial_failure'].includes(statusValue)) {
+    failedJob(holder, record, 'generation.failed', statusValue);
+  }
+  let saved;
+  try {
+    record = await materialize(record);
+    saved = record.saved;
+  } catch (error) {
+    if (error.code === 'generation.no_file') failedJob(holder, record, 'generation.no_file', error.message);
+    throw error;
+  }
+  if (statusValue === 'partial_failure') failedJob(holder, record, 'generation.failed', 'Some parts did not finish', saved);
+  const filePath = saved?.path ?? saved?.frame_image_path ?? saved?.[0]?.primary_image;
+  const result = updateJob(holder, record, { outcome: 'done', saved, filePath });
+  process.exitCode = 0;
+  return { outcome: 'done', result: saved, ...result };
+}
+
+async function materialize(record) {
   const {name,project_id,shot_id,result,save} = record;
   check(jobs[name] && result?.job_id, 'Expected job record');
+  const write = (operation, args) => call(operation, args, { skipGuard: true });
+  const need = (condition, message) => {
+    if (!condition) refuse('generation.no_file', message, {}, 1);
+  };
   if (record.saved) return record;
   const images = result.image_urls ?? [];
   if (name === 'generate_camera_angles' && result.sub_jobs) {
@@ -736,12 +915,12 @@ async function finish(record) {
     let count = 0;
     for (const sub of result.sub_jobs) {
       if (sub.status !== 'completed' || !sub.image_urls?.[0]) continue;
-      const saved = await call('save_image_from_url',{project_id,query:{image_url:sub.image_urls[0]}});
+      const saved = await write('save_image_from_url',{project_id,query:{image_url:sub.image_urls[0]}});
       angle_images[sub.angle] = saved.image_url;
       count++;
     }
-    if (count) record.saved = await call('update_shot',{project_id,path:{shot_id},body:{angle_images}});
-    if (count !== result.sub_jobs.length) process.exitCode = 1;
+    if (count) record.saved = await write('update_shot',{project_id,path:{shot_id},body:{angle_images}});
+    need(count > 0, 'No generated angle was saved');
     return record;
   }
   if (result.status !== 'completed') {
@@ -750,33 +929,51 @@ async function finish(record) {
   }
   if (name === 'analyze_character') {
     const description = result.metadata?.description;
-    check(description, 'Missing description');
-    record.saved = await call('update_asset',{project_id,path:{asset_id:record.asset_id},body:{description}});
+    need(description, 'No description was produced');
+    record.saved = await write('update_asset',{project_id,path:{asset_id:record.asset_id},body:{description}});
   }
   if (['generate_shot_video','generate_retake','generate_long_take'].includes(name)) {
     const shot = await call('get_shot',{project_id,path:{shot_id}});
-    const take = shot.video_takes?.find(t=>t.id===result.take_id);
-    check(take, 'Video finished but take missing from shot');
-    record.saved = take;
+    const take = shot.video_takes?.find((item) =>
+      (result.take_id && item.id === result.take_id) || (result.video_url && item.path === result.video_url));
+    need(take?.path && await mediaHash(take.path), 'Video finished but the take file was missing');
+    record.saved = { ...take, takeId: take.id };
   }
   if (name === 'generate_shot_frame' || name === 'generate_shot_variation') {
-    check(images.length, 'No generated frame');
-    const saved = await call('save_image_from_url',{project_id,query:{image_url:images[0]}});
-    record.saved = await call('update_shot',{project_id,path:{shot_id},
+    need(images.length, 'No generated frame');
+    const saved = await write('save_image_from_url',{project_id,query:{image_url:images[0]}});
+    record.saved = await write('update_shot',{project_id,path:{shot_id},
       body:{frame_image_path:saved.image_url,status:'frame_generated'}});
   } else if (name.endsWith('_sheet') || save) {
-    check(images.length, 'No generated images');
+    need(images.length, 'No generated images');
     const original = record.asset_id && await call('get_asset',{project_id,path:{asset_id:record.asset_id}});
     const info = save ?? {name:original.name + ' - ' + name, asset_type:original.type, description:original.description};
     record.saved = [];
     check(!info.asset_id || images.length===1, 'Choose one image for an existing asset');
     for (const [index,image_url] of images.entries()) {
       const label = images.length === 1 ? info.name : info.name + ' ' + (index + 1);
-      const asset = await call('save_generated_image',{project_id,body:{prompt:record.prompt,...info,name:label,image_url}});
+      const asset = await write('save_generated_image',{project_id,body:{prompt:record.prompt,...info,name:label,image_url}});
       record.saved.push(asset);
     }
-    if (original) await call('update_asset',{project_id,path:{asset_id:record.asset_id},
+    if (original) await write('update_asset',{project_id,path:{asset_id:record.asset_id},
       body:{character_sheet_path:record.saved[0].primary_image}});
+  }
+  if (name === 'start_audio_job') {
+    need(result.audio_url && await mediaHash(result.audio_url), 'No sound file was saved');
+    record.saved = { path: result.audio_url };
+  }
+  if (name === 'render_video') {
+    need(result.video_url, 'No video file was returned');
+    record.saved = { path: result.video_url };
+  }
+  if (name === 'generate_image' && !save) {
+    need(images.length, 'No generated image');
+    record.saved = [];
+    for (const image_url of images) {
+      const file = await write('save_image_from_url', { project_id, query: { image_url } });
+      need(file.image_url && await mediaHash(file.image_url), 'No image file was saved');
+      record.saved.push({ path: file.image_url });
+    }
   }
   return record;
 }
@@ -806,12 +1003,14 @@ async function main() {
     return;
   }
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
-    return print(printable(await storyboard(command, args, call, submit, (name, payload) =>
-      call(name, payload, { preflight: true, startingShot: true }))));
+    {
+      const result = await storyboard(command, args, call, submit, (name, payload) =>
+        call(name, payload, { preflight: true, startingShot: true }));
+      return print(result?.outcome ? result : printable(result));
+    }
   if (command === 'call') return print(printable(await call(operation,args)));
   if (command === 'job') return print(await submit(operation,args));
-  if (command === 'resume') return print(args.saved ? args : await resume(args));
-  if (command === 'finish') return print(await finish(args));
+  if (['resume', 'finish'].includes(command)) return print(await resumeJob(args, undefined, command === 'finish'));
   if (['timeline','previs','sample','capture'].includes(command)) {
     check(args.project_id, 'Missing project_id');
     const project_id = args.project_id;

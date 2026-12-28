@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", "tests/skills/jobs
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Run generation jobs with counted consent and safe checks

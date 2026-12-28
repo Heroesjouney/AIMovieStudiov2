@@ -1,0 +1,96 @@
+const assert = require('node:assert/strict');
+const { mkdir, writeFile } = require('node:fs/promises');
+const path = require('node:path');
+const test = require('node:test');
+const { startFakeStudio } = require('./helpers/fake-studio.cjs');
+const { legacyJournal, planStep, projectKey } = require('./helpers/journals.cjs');
+
+const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
+const progress = path.join(__dirname, '../../.agents/skills/aimovie-guide/scripts/progress.cjs');
+const project = { id: 'forest', name: 'Forest', created_at: '2026-12-28T12:00:00Z' };
+const key = projectKey(project.id);
+const stepId = 'step-00000000-0000-4000-8000-000000000001';
+const model = 'fal_seedance_2_5';
+const submit = 'generate_shot_video_api_shots_video_post';
+const poll = 'check_video_status_api_shots_video_status__job_id__get';
+
+async function fixture(t, { audio = false } = {}) {
+  const fake = await startFakeStudio();
+  t.after(() => fake.stop());
+  fake.projects.set(project.id, project);
+  fake.shots.set(project.id, new Map([['opening', { id: 'opening', project_id: project.id, video_takes: [] }]]));
+  const folder = path.join(fake.progressDir, key);
+  await mkdir(folder);
+  const now = project.created_at;
+  const operation = audio ? 'start_audio_job' : 'generate_shot_video';
+  const criterion = audio ? 'sound_saved' : 'take_approved';
+  await writeFile(path.join(folder, 'film.json'), JSON.stringify(legacyJournal({
+    key, projectId: project.id, createdAt: now,
+    plan: { approval: { at: now, words: 'Yes' }, steps: [planStep(stepId, [], {
+      status: 'todo', criterion: { text: 'Check the output', check: criterion },
+      links: audio ? {} : { shotId: 'opening' },
+    })] },
+    consents: [{
+      id: 'consent-00000000-0000-4000-8000-000000000002', kind: 'paid', operation, modelId: model,
+      items: [{ object: audio ? { type: 'project', id: project.id } : { type: 'shot', id: 'opening' },
+        agreed: 1, used: 0, loses: [] }],
+      words: 'Make one', at: now,
+    }],
+  })));
+  const body = audio ? { generator: model, text: 'A voice' } : { model_id: model, shot_id: 'opening', prompt: 'Forest' };
+  const run = (action, input, flags = []) => fake.run(studio, [...action, '--json',
+    JSON.stringify({ project_id: project.id, ...input }), '--interval', '0.01', '--timeout', '2', ...flags]);
+  return { fake, body, operation, run, read: async () =>
+    JSON.parse((await fake.run(progress, ['read', key])).stdout) };
+}
+
+function error(result, code, exitCode) {
+  assert.equal(result.code, exitCode, result.stderr);
+  const failure = JSON.parse(result.stderr.trim().split('\n').at(-1));
+  assert.equal(failure.code, code);
+  return failure;
+}
+
+test('a lost paid job stays reserved and a different session never polls it', async (t) => {
+  const { fake, body, operation, run, read } = await fixture(t);
+  const started = await run(['job', operation], { body }, ['--session', 'one', '--submit-only']);
+  assert.equal(started.code, 0, started.stderr);
+  const task = JSON.parse(started.stdout);
+  assert.equal(task.outcome, 'in_progress');
+  const reservation_id = task.reservation.id;
+  const observer = await run(['resume'], { reservation_id }, ['--session', 'two', '--once']);
+  assert.equal(JSON.parse(observer.stdout).outcome, 'not_checked');
+  assert.equal(fake.count(poll), 0);
+  fake.restart();
+  error(await run(['resume'], { reservation_id }, ['--session', 'one', '--once']), 'generation.unknown_result', 3);
+  const data = await read();
+  assert.equal(data.plan.steps[0].status, 'unknown_result');
+  assert.equal(data.consents[0].items[0].used, 1);
+  assert.equal(data.reservations.length, 1);
+  error(await run(['job', operation], { body }, ['--session', 'one', '--submit-only']), 'consent.required', 2);
+  assert.equal(fake.count(submit), 1);
+});
+
+test('a completed video releases the reservation but leaves the take awaiting approval', async (t) => {
+  const { fake, body, operation, run, read } = await fixture(t);
+  fake.scriptJob([{ status: 'completed' }]);
+  const reply = await run(['job', operation], { body }, ['--session', 'one']);
+  assert.equal(reply.code, 0, reply.stderr);
+  const result = JSON.parse(reply.stdout);
+  assert.equal(result.outcome, 'done');
+  assert.equal(result.step.status, 'needs_recheck');
+  const data = await read();
+  assert.equal(data.reservations.length, 0);
+  assert.equal(data.generations[0].status, 'completed');
+  assert.equal(fake.count(submit), 1);
+});
+
+test('completed sound with no file is a known failure and does not close the step', async (t) => {
+  const { fake, body, operation, run, read } = await fixture(t, { audio: true });
+  fake.scriptJob([{ status: 'completed' }]);
+  error(await run(['job', operation], { body }, ['--session', 'one']), 'generation.no_file', 1);
+  const data = await read();
+  assert.equal(data.plan.steps[0].status, 'todo');
+  assert.equal(data.reservations.length, 0);
+  assert.equal(data.consents[0].items[0].used, 1);
+});

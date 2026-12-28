@@ -247,7 +247,7 @@
         "tests/skills/jobs.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/12-generation-jobs.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",
