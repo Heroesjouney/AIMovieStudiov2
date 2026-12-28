@@ -323,7 +323,7 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 ## 8. Open questions
 
-- [ ] How do ADR-0004 and `sad.md` change now that paid work is confirmed as allowed after consent (US-04, AC-10, AC-12, AC-13)? Default now: this spec wins; replace the refusal of non-local models with the consent rules here. — owner: neskor, due: before sdd:tasks
+- [x] How do ADR-0004 and `sad.md` change now that paid work is confirmed as allowed after consent (US-04, AC-10, AC-12, AC-13)? Resolved 2026-12-28: [ADR-0005](./adr/0005-require-consent-for-paid-generation.md) replaces ADR-0004 and allows paid work after consent. Two exceptions (`sad.md` §1): paid long takes are refused and never checked (AC-12), because the studio restarts failed parts by itself; and the studio may repeat a cloud submission after a connection failure without new consent (AC-10), which the director is told beforehand. — owner: neskor
 - [ ] Who fixes the studio defects behind the workarounds (sound without a file, missing clips in a finished export, paid work started by a progress check, sound absent from editor handoff)? Default now: file separate issues for the studio's author. — owner: neskor, due: before merge of the skills pull request
 - [ ] Is a local video model available for the live run? Default now: use ready media and mark real take generation as unverified. — owner: neskor, due: before sdd:implement
 - [ ] Who confirms starting the studio and the display-free previs render on Windows? Default now: a follow-up outside this spec that does not block the merge; the pull request states that Windows was not tested. — owner: neskor, due: after merge of the skills pull request
