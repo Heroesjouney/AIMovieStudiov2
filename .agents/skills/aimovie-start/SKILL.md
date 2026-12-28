@@ -30,6 +30,12 @@ The documented native workflow is:
 - Poll with short HTTP timeouts and bounded waits (normally up to 120 seconds per service, with updates during longer startup). Inspect the relevant log on failure. Try a targeted reversible correction when supported by evidence, then stop retrying if the same error persists. No large model downloads, paid generation, source upgrades, or unrelated configuration changes as startup checks.
 - ComfyUI readiness does not prove the required models are installed. Distinguish “interface ready”, “local generation service ready”, and “generation not yet tested”. Do not generate media merely to test startup.
 
+### Backend start codes
+
+- `studio.unexpected_service` means port 8001 is already occupied. Explain that another service is using the port or did not answer. Leave it running.
+- `studio.part_missing` names the missing part in `details.part`. Explain whether the studio files or its Python environment are missing before trying to launch it.
+- `studio.start_failed` means the backend stopped or failed its readiness check. Use `details.log` when a log path is available. Tell the director which part failed and report frontend and local generation readiness separately.
+
 ## Finish for the user
 
 Once verified, lead with a clickable `[Open AI Movie Studio](http://localhost:3000)`, with the link text in the user's language. Briefly state whether local generation is available and give a first action such as “Click New Project to create a project”. The main link is the application, not the backend API explorer. Include ComfyUI's link only as a useful secondary link.

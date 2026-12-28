@@ -3,6 +3,8 @@ const {spawnSync} = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
+class PythonUnavailable extends Error {}
+
 // Find a Python that can import the given module: explicit override, project
 // virtual environments (Windows and POSIX layouts), then PATH.
 function findPython(root, module) {
@@ -23,7 +25,7 @@ function findPython(root, module) {
     const probe = spawnSync(python,['-c','import '+module],{windowsHide:true,stdio:'ignore'});
     if (probe.status === 0) return python;
   }
-  throw Error('No Python with '+module+' found (tried '+candidates.join(', ')+
+  throw new PythonUnavailable('No Python with '+module+' found (tried '+candidates.join(', ')+
     '). Install backend/requirements.txt or set AIMOVIE_PYTHON.');
 }
-module.exports = {findPython};
+module.exports = {findPython, PythonUnavailable};

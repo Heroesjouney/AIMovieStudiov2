@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/start.cjs", ".agents/skills/aim
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Report start problems by code and align the start and tutor skills

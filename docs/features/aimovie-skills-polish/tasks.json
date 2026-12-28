@@ -73,7 +73,7 @@
         "tests/skills/start.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/04-start-and-tutor.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",
