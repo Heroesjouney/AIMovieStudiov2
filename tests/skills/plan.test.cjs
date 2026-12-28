@@ -56,7 +56,11 @@ test('plan changes retain live progress and refuse to drop a reserved step', asy
       steps: ['blocked', 'in_progress', 'done', 'skipped', 'needs_recheck', 'unknown_result', 'todo'].map((status, i) =>
         planStep(ids[i], [], { status, ...(status === 'done' ? { links: { shotId: 'shot' } } : {}) })),
     },
-    reservations: [{ stepId: active }],
+    reservations: [{
+      id: 'reservation-00000000-0000-4000-8000-000000000000', stepId: active,
+      session: 'test', operation: 'generate_shot_video', startedAt: '2026-01-01',
+      objects: [{ type: 'shot', id: 'opening' }],
+    }],
   });
   await env.fixture(base);
   const definition = (entry) => planStep(entry.id, entry.dependsOn, { criterion: entry.criterion });

@@ -16,7 +16,11 @@ test('obstacles, skips and reservations determine which step can be advanced', a
   const journal = approved([
     planStep(first, [], { status: 'todo' }),
     planStep(second, [first], { status: 'todo' }),
-  ], { reservations: [{ stepId: second }] });
+  ], { reservations: [{
+      id: 'reservation-00000000-0000-4000-8000-000000000000', stepId: second,
+      session: 'test', operation: 'generate_shot_video', startedAt: '2026-01-01',
+      objects: [{ type: 'shot', id: 'opening' }],
+    }] });
   await env.fixture(journal);
   const input = { key: journal.key, revision: 1, stepId: first };
   const blocked = await call(env, 'step', { ...input, obstacle: { text: 'Waiting for the frame' } });

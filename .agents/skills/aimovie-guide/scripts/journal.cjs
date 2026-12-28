@@ -64,7 +64,8 @@ function validate(project) {
       'Invalid draft proposal');
     verifyPlan(project.draftPlan.steps, 'draft', new Set(project.plan?.steps.map(({ id }) => id)));
   }
-  for (const field of ['consents', 'reservations', 'otherFilms']) {
+  validateReservations(project);
+  for (const field of ['otherFilms']) {
     if (field in project) check(Array.isArray(project[field]) && project[field].every(object), 'Invalid ' + field);
   }
 }
@@ -305,12 +306,32 @@ function initialStepStatus(step, journal) {
   return shot?.approvedTakes?.some((take) => take === takeId || take?.takeId === takeId) ? 'todo' : 'needs_recheck';
 }
 
-function changeJournal(input, operation, change) {
+function changeJournal(input, operation, change, { allowCreate = false, requireRevision = true } = {}) {
   check(object(input), 'Expected a JSON object');
   return withLock(() => {
-    const data = read(input.key);
-    check(input.revision === data.revision, 'Stale revision. Read again and reconcile changes',
-      'journal.stale_revision', { revision: data.revision });
+    let data;
+    let previous;
+    if (input.key === undefined && allowCreate) {
+      const { projectId, createdAt, name } = input;
+      check(text(projectId) && text(createdAt) && text(name), 'Expected the film identity');
+      const all = projects();
+      const conflict = all.find((item) => item.projectId === projectId && item.createdAt === createdAt);
+      check(!conflict, 'A journal already has this film identity',
+        'project.identity_conflict', { key: conflict?.key, projectId, createdAt }, 2);
+      data = {
+        projectId, createdAt, name, goal: '', next: '', blockers: [], scenes: [], shots: [],
+        generations: [], stages: Object.fromEntries(stages.map((id) => [id, 'unknown'])),
+        history: [], revision: 0, verifiedAt: null, stage: null,
+      };
+      data.key = newProjectKey(data, all);
+    } else {
+      data = read(input.key);
+      previous = journal(data.key);
+    }
+    if (requireRevision || input.revision !== undefined) {
+      check(input.revision === data.revision, 'Stale revision. Read again and reconcile changes',
+        'journal.stale_revision', { revision: data.revision });
+    }
     const now = new Date().toISOString();
     const history = { at: now, source: 'plan', operation };
     const result = change(data, history, now) ?? {};
@@ -318,7 +339,7 @@ function changeJournal(input, operation, change) {
     data.updatedAt = now;
     data.revision++;
     const next = derivePlan(data);
-    write(data, journal(data.key));
+    write(data, previous);
     return { key: data.key, revision: data.revision, next, ...result };
   });
 }
@@ -496,6 +517,240 @@ function acceptLosses(input) {
   });
 }
 
+const objectTypes = new Set(['project', 'scene', 'shot', 'take', 'asset', 'media', 'clip', 'edit']);
+const consentKinds = new Set(['paid', 'loss']);
+const releaseFindings = new Set(['result_saved', 'failed', 'not_found', 'still_running']);
+const uuidSuffix = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const consentIdPattern = new RegExp('^consent-' + uuidSuffix + '$');
+const reservationIdPattern = new RegExp('^reservation-' + uuidSuffix + '$');
+
+function validObject(reference) {
+  return object(reference) && objectTypes.has(reference.type) && text(reference.id);
+}
+
+function sameObject(left, right) {
+  return left?.type === right?.type && left?.id === right?.id;
+}
+
+function normalizeLosses(losses) {
+  check(Array.isArray(losses) && losses.every((loss) =>
+    object(loss) && text(loss.type) && text(loss.id) &&
+    (loss.sha256 === null || (typeof loss.sha256 === 'string' && /^[a-f0-9]{64}$/.test(loss.sha256)))),
+  'Invalid loss list');
+  return losses.map(({ type, id, sha256 }) => ({ type, id, sha256 }));
+}
+
+function validAllowance(kind, agreed) {
+  return Number.isSafeInteger(agreed) && agreed > 0 && (kind !== 'loss' || agreed === 1);
+}
+
+function validateReservations(data) {
+  const ids = new Set();
+  if ('consents' in data) check(Array.isArray(data.consents), 'Invalid consents');
+  for (const consent of data.consents ?? []) {
+    check(object(consent) && consentIdPattern.test(consent.id) && !ids.has(consent.id) &&
+      consentKinds.has(consent.kind) && text(consent.operation) && text(consent.words) && text(consent.at) &&
+      (consent.kind !== 'paid' || text(consent.modelId)) &&
+      Array.isArray(consent.items) && consent.items.length > 0, 'Invalid consent');
+    ids.add(consent.id);
+    for (const item of consent.items) {
+      check(object(item) && validObject(item.object) && validAllowance(consent.kind, item.agreed) &&
+        Number.isSafeInteger(item.used) && item.used >= 0 && item.used <= item.agreed, 'Invalid consent item');
+      const loses = normalizeLosses(item.loses);
+      check(consent.kind !== 'loss' || loses.length > 0, 'Expected named losses');
+    }
+  }
+  if ('reservations' in data) check(Array.isArray(data.reservations), 'Invalid reservations');
+  const steps = new Set([...(data.plan?.steps ?? []), ...(data.draftPlan?.steps ?? [])].map(({ id }) => id));
+  const reservations = new Set();
+  for (const entry of data.reservations ?? []) {
+    check(object(entry) && reservationIdPattern.test(entry.id) && !reservations.has(entry.id) &&
+      (entry.stepId === null || steps.has(entry.stepId)) && Array.isArray(entry.objects) &&
+      entry.objects.every(validObject) && text(entry.session) && text(entry.operation) && text(entry.startedAt) &&
+      (entry.consentId === undefined || ids.has(entry.consentId)) &&
+      (entry.job === undefined || (object(entry.job) && isDeepStrictEqual(entry.job, cleanJobRecord(entry.job)))),
+    'Invalid reservation');
+    reservations.add(entry.id);
+  }
+}
+
+function recordConsent(input) {
+  return changeJournal(input, 'consent', (data, history, now) => {
+    const { kind, operation, modelId, words } = input;
+    check(consentKinds.has(kind) && text(operation) && text(words) &&
+      (kind !== 'paid' || text(modelId)) && Array.isArray(input.items) && input.items.length,
+    'Expected consent for named work and the director’s words');
+    const items = [];
+    for (const item of input.items) {
+      check(object(item) && validObject(item.object) && validAllowance(kind, item.agreed) &&
+        !items.some((existing) => sameObject(item.object, existing.object)) && !Object.hasOwn(item, 'used'),
+      'Invalid consent item');
+      const loses = normalizeLosses(item.loses ?? []);
+      check(kind !== 'loss' || loses.length > 0, 'Expected named losses');
+      items.push({ object: { type: item.object.type, id: item.object.id }, loses, agreed: item.agreed, used: 0 });
+    }
+    const consent = { id: 'consent-' + randomUUID(), kind, operation, items, words, at: now };
+    if (kind === 'paid') consent.modelId = modelId;
+    (data.consents ??= []).push(consent);
+    history.consentId = consent.id;
+    history.words = words;
+    return { consentId: consent.id, next: undefined };
+  }, { allowCreate: true });
+}
+
+function findConsent(data, { kind, operation, modelId, object: target, loses = [], count = 1 }) {
+  const reasons = new Set();
+  const retry = (data.history ?? []).findLastIndex((event) =>
+    event.retryRequired && event.reservation?.operation === operation
+    && event.reservation.objects.some((item) => sameObject(item, target)));
+  for (const consent of (data.consents ?? []).slice().reverse()) {
+    if (consent.kind !== kind || consent.operation !== operation) continue;
+    const item = consent.items.find((entry) => sameObject(entry.object, target));
+    if (!item) continue;
+    if (kind === 'paid' && consent.modelId !== modelId) reasons.add('other_model');
+    else if (item.agreed - item.used < count) reasons.add('used_up');
+    else if (!loses.every((loss) => item.loses.some((entry) => isDeepStrictEqual(loss, entry)))) reasons.add('loss_changed');
+    else if (retry >= 0 && !(data.history ?? []).some((event, index) =>
+      index > retry && event.operation === 'consent' && event.consentId === consent.id)) reasons.add('used_up');
+    else return { consent, item, reasons: [] };
+  }
+  return { reasons: reasons.size ? [...reasons] : ['none_recorded'] };
+}
+
+function findReservationConflict(data, { stepId, objects = [], session }, { allowSameSession = false } = {}) {
+  return (data.reservations ?? []).find((entry) =>
+    !(allowSameSession && entry.session === session) &&
+    ((stepId && entry.stepId === stepId) || entry.objects.some((one) => objects.some((two) => sameObject(one, two)))));
+}
+
+function publicReservation({ id, session, startedAt, stepId, objects }) {
+  return { id, session, startedAt, stepId, objects };
+}
+
+function requireConsent(data, input) {
+  if (!input.kind) return null;
+  const { kind, operation, modelId, object: target, loses = [], count = 1 } = input;
+  const match = findConsent(data, input);
+  const consent = { kind, operation, items: [{ object: target, loses, agreed: count }] };
+  if (kind === 'paid') consent.modelId = modelId;
+  check(match.item, kind === 'paid' ? 'This generation costs money and needs consent' : 'Replacing work needs consent',
+    'consent.required', { consent, reasons: match.reasons, mayBeSentAgain: kind === 'paid' }, 2);
+  return match;
+}
+
+function reserve(input) {
+  return changeJournal(input, 'reserve', (data, history, now) => {
+    const { stepId = null, objects, operation, session, modelId, kind, count = 1 } = input;
+    check(text(operation) && Array.isArray(objects) && objects.every(validObject),
+      'Expected an operation and object references');
+    check(kind === undefined || (consentKinds.has(kind) && validObject(input.object) &&
+      validAllowance(kind, count) && (kind !== 'paid' || text(modelId))), 'Invalid consent request');
+    const step = stepId === null ? null : findStep(data, stepId);
+    const match = requireConsent(data, { ...input, loses: normalizeLosses(input.loses ?? []) });
+    check(text(session), 'This work needs a session name',
+      'reservation.session_required', { suggested: 'session-' + randomUUID() }, 2);
+    const conflict = findReservationConflict(data, input);
+    check(!conflict, 'Another operation already holds this step or object',
+      'reservation.conflict', conflict ? { reservation: publicReservation(conflict) } : {}, 2);
+    const reservation = {
+      id: 'reservation-' + randomUUID(), stepId, session, operation, startedAt: now,
+      objects: objects.map(({ type, id }) => ({ type, id })),
+    };
+    if (text(modelId)) reservation.modelId = modelId;
+    if (match) {
+      match.item.used += count;
+      reservation.consentId = match.consent.id;
+    }
+    if (step) {
+      step.status = 'in_progress';
+      delete step.obstacle;
+      delete step.skip;
+    }
+    (data.reservations ??= []).push(reservation);
+    history.reservation = publicReservation(reservation);
+    history.operation = operation;
+    history.source = 'studio';
+    history.outcome = 'reserved';
+    return { reservation };
+  }, { requireRevision: false });
+}
+
+const jobFields = new Set([
+  'name', 'operation', 'job_id', 'sub_job_id', 'project_id', 'shot_id', 'model_id', 'status',
+  'result', 'sub_jobs', 'save', 'asset_id', 'asset_type', 'path', 'output_path', 'output_url',
+  'video_url', 'audio_url', 'image_url', 'image_urls', 'images', 'seed', 'width', 'height',
+  'index', 'angle', 'generator', 'clip_name',
+]);
+
+function cleanJobRecord(value, field) {
+  if (Array.isArray(value)) return value.flatMap((item) => {
+    const cleaned = cleanJobRecord(item, field);
+    return cleaned === undefined ? [] : [cleaned];
+  });
+  if (object(value)) {
+    return Object.fromEntries(Object.entries(value).flatMap(([key, entry]) => {
+      if (!jobFields.has(key)) return [];
+      const cleaned = cleanJobRecord(entry, key);
+      return cleaned === undefined ? [] : [[key, cleaned]];
+    }));
+  }
+  if (typeof value === 'string' && (/(?:^[a-z][a-z0-9+.-]*:\/\/|[?&#])/.test(value)
+    || ((field?.endsWith('_url') || field?.endsWith('_urls')) && !value.startsWith('/assets/')))) return undefined;
+  return value;
+}
+
+function heldReservation(data, id, session) {
+  const entry = data.reservations?.find((item) => item.id === id);
+  check(entry, 'Reservation not found', 'reservation.not_found', { reservationId: id }, 2);
+  if (session !== undefined) {
+    check(entry.session === session, 'Another session holds this reservation',
+      'reservation.conflict', { reservation: publicReservation(entry) }, 2);
+  }
+  return entry;
+}
+
+function attachJob(input) {
+  return changeJournal(input, 'attach-job', (data, history) => {
+    check(text(input.session) && object(input.job), 'Expected the session and a job record');
+    const entry = heldReservation(data, input.reservationId, input.session);
+    entry.job = cleanJobRecord(input.job);
+    history.source = 'studio';
+    history.reservationId = entry.id;
+    return { reservation: entry };
+  }, { requireRevision: false });
+}
+
+function closeReservation(data, entry, history, finding, words) {
+  const step = entry.stepId ? findStep(data, entry.stepId) : null;
+  data.reservations = data.reservations.filter((item) => item.id !== entry.id);
+  if (step) step.status = finding === 'result_saved' ? 'needs_recheck' : 'todo';
+  history.reservation = { ...publicReservation(entry), operation: entry.operation, modelId: entry.modelId };
+  history.finding = finding;
+  if (words) history.words = words;
+  if (finding !== 'result_saved' && data.consents?.some(({ id, kind }) => id === entry.consentId && kind === 'paid')) {
+    history.retryRequired = true;
+  }
+  return { step };
+}
+
+function releaseReservation(input) {
+  return changeJournal(input, 'release', (data, history) => {
+    check(releaseFindings.has(input.finding) && text(input.words), 'Expected the finding and the director’s words');
+    const entry = heldReservation(data, input.reservationId);
+    return { ...closeReservation(data, entry, history, input.finding, input.words), next: undefined };
+  });
+}
+
+function finishReservation(input) {
+  return changeJournal(input, 'finish-reservation', (data, history) => {
+    check(text(input.session) && ['result_saved', 'failed'].includes(input.finding), 'Expected the holder and job result');
+    const entry = heldReservation(data, input.reservationId, input.session);
+    history.source = 'studio';
+    history.operation = entry.operation;
+    return closeReservation(data, entry, history, input.finding);
+  }, { requireRevision: false });
+}
+
 function projectKey(identity) {
   return 'project-' + createHash('sha256').update(identity).digest('hex');
 }
@@ -638,4 +893,5 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, changeJournal, derivePlan, nextStep, validate, withLock, write };
+module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation,
+  reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

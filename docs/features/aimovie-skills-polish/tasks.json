@@ -141,7 +141,7 @@
         "tests/skills/consent.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/07-consent-and-reservations.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",
