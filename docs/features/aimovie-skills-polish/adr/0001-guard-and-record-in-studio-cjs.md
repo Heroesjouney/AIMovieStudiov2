@@ -50,4 +50,4 @@ The skills change the film through `studio.cjs`, but nothing stops an agent from
 
 - Spec: [spec.md](../spec.md)
 - SAD: [sad.md](../sad.md) §4
-- Related ADR: [0002](./0002-extend-json-journal-in-place.md), [0004](./0004-refuse-non-local-models.md)
+- Related ADR: [0002](./0002-extend-json-journal-in-place.md), [0005](./0005-require-consent-for-paid-generation.md)
