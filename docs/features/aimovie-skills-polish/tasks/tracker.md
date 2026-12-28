@@ -22,7 +22,7 @@
 | [T12](./12-generation-jobs.md) | Run generation jobs with counted consent and safe checks | app | neskor | M | T11 | done | COMMIT |
 | [T13](./13-generation-inputs.md) | Check references, continuation, look, and film name before starting | app | neskor | M | T12 | done | COMMIT |
 | [T14](./14-confirm-steps.md) | Confirm steps against the studio | app | neskor | M | T6, T12 | done | COMMIT |
-| [T15](./15-review-film.md) | Review a film and an abandoned reservation | app | neskor | M | T8, T14 | todo | — |
+| [T15](./15-review-film.md) | Review a film and an abandoned reservation | app | neskor | M | T8, T14 | done | COMMIT |
 | [T16](./16-export-check.md) | Check the edit before export and hand it to an editor | app | neskor | M | T6, T11 | todo | — |
 | [T17](./17-export-film.md) | Export the film or a draft and check the file | app | neskor | M | T14, T16 | todo | — |
 | [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | neskor | M | T13, T15, T17 | todo | — |

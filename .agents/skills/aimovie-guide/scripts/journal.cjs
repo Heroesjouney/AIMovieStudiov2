@@ -1024,6 +1024,18 @@ function recordStudioChange(input) {
   }, { allowCreate: true, requireRevision: false, reuseExisting: true });
 }
 
+function recordReview(input) {
+  return changeJournal(input, 'review', (data, history, now) => {
+    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const recheck = invalidateSteps(steps, input.differences.map(({ stepId }) => stepId));
+    history.source = 'studio';
+    history.note = 'Reviewed the film against current studio evidence';
+    history.differences = input.differences;
+    data.verifiedAt = now;
+    return { data, recheck, next: undefined };
+  });
+}
+
 function projectKey(identity) {
   return 'project-' + createHash('sha256').update(identity).digest('hex');
 }
@@ -1167,5 +1179,5 @@ function save(input) {
 }
 
 module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
-  buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed,
+  buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

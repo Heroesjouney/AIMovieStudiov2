@@ -1164,6 +1164,126 @@ async function materialize(record) {
   }
   return record;
 }
+function reviewSummary(data, studio, differences = [], takes = []) {
+  const steps = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+  const summary = {
+    studio, confirmed: studio === 'available' && Boolean(data?.projectId), verifiedAt: data?.verifiedAt ?? null,
+    key: data?.key ?? null, revision: data?.revision ?? null, name: data?.name ?? null,
+    plan: data?.plan ? 'approved' : data?.draftPlan ? 'draft' : 'none',
+    next: journal.nextStep(data?.plan),
+    done: steps.filter(({ status }) => status === 'done'),
+    blocked: steps.filter(({ status }) => status === 'blocked'),
+    inProgress: steps.filter(({ status }) => status === 'in_progress'),
+    differences, recheck: steps.filter(({ status }) => status === 'needs_recheck').map(({ id }) => id),
+    draft: data?.draftPlan ?? null, unapprovedTakes: takes,
+    unknown: steps.filter(({ status }) => status === 'unknown_result'),
+    reservations: (data?.reservations ?? []).map(reservationView),
+  };
+  if (data && summary.plan === 'none') {
+    summary.legacy = { stages: data.stages, next: data.next, blockers: data.blockers };
+  }
+  return summary;
+}
+
+function offlineJournal(projectId) {
+  if (!projectId) return null;
+  const candidates = journal.projects().filter(({ projectId: id }) => id === projectId);
+  if (candidates.length > 1) {
+    refuse('project.identity_uncertain', 'More than one saved film uses this project ID',
+      { project: { projectId }, candidates: candidates.map(({ key, projectId, createdAt, name }) =>
+        ({ key, projectId, createdAt, name })) });
+  }
+  return candidates[0] ?? null;
+}
+
+async function confirmSavedOutcome(projectId, entry, status) {
+  const result = status ?? entry.job?.result ?? {};
+  const since = Date.parse(entry.startedAt);
+  const stored = await savedJobResult(projectId, entry);
+  const output = [];
+  for (const take of stored?.takes ?? []) {
+    const matches = (result.take_id && take.id === result.take_id) || (result.video_url && take.path === result.video_url)
+      || (Number.isFinite(since) && Date.parse(take.created_at) >= since && (!entry.modelId || take.model_id === entry.modelId));
+    if (matches && await mediaHash(take.path)) output.push(take);
+  }
+  for (const file of [result.video_url, result.audio_url, ...(result.image_urls ?? [])]) {
+    if (file && !output.some(({ path }) => path === file) && await mediaHash(file)) output.push({ path: file });
+  }
+  return output;
+}
+
+async function reviewReservation(args, data) {
+  check(args.session_ended === true, 'The director must confirm the other session has ended');
+  const entry = data?.reservations?.find(({ id }) => id === args.reservation_id);
+  if (!entry) refuse('reservation.not_found', 'Reservation not found', { reservationId: args.reservation_id });
+  const summary = { reservation: reservationView(entry), key: data.key, revision: data.revision };
+  let saved = await confirmSavedOutcome(data.projectId, entry);
+  if (saved.length) return { finding: 'result_saved', saved, ...summary };
+  const record = entry.job;
+  if (!record?.result?.job_id) return { finding: 'not_found', saved, ...summary };
+  if (entry.operation === 'generate_long_take') return { finding: 'still_running', saved, ...summary };
+  const [name] = jobs[entry.operation] ?? [];
+  if (!name || !operationClasses[name] || operationClasses[name] !== 'jobCheck') {
+    return { finding: 'still_running', saved, ...summary };
+  }
+  const query = entry.modelId && route(name).parameters.some(({ in: place, name }) => place === 'query' && name === 'model_id')
+    ? { model_id: entry.modelId } : {};
+  const job_id = record.result.sub_jobs?.[0]?.job_id ?? record.result.sub_jobs?.[0]?.sub_job_id ?? record.result.job_id;
+  let status;
+  try {
+    status = await call(name, { project_id: data.projectId, path: { job_id }, query }, { skipGuard: true });
+    process.exitCode = 0;
+  } catch (error) {
+    if (error.details?.status === 404) return { finding: 'not_found', saved, ...summary };
+    throw error;
+  }
+  saved = await confirmSavedOutcome(data.projectId, entry, status);
+  const finding = saved.length ? 'result_saved' : missingJob(status.error ?? status.error_message ?? status.message) ? 'not_found'
+    : ['failed', 'cancelled', 'partial_failure', 'completed'].includes(status.status) ? 'failed' : 'still_running';
+  return { finding, saved, ...summary };
+}
+
+async function reviewFilm(args) {
+  check(args.key || args.project_id, 'Provide the film project ID or journal key');
+  const known = args.key ? journal.read(args.key) : null;
+  if (known && args.project_id && known.projectId !== args.project_id) {
+    refuse('project.identity_mismatch', 'This journal belongs to a different film',
+      { project: { projectId: args.project_id }, candidates: [{ key: known.key, name: known.name,
+        projectId: known.projectId, createdAt: known.createdAt }] });
+  }
+  const projectId = args.project_id ?? known?.projectId;
+  if (!projectId) return reviewSummary(known, 'unavailable');
+  try {
+    await discover();
+    const { project, data } = await activeFilm(projectId);
+    if (known && known.key !== data?.key) {
+      refuse('project.identity_mismatch', 'The studio film does not match this journal',
+        { project, candidates: [{ key: known.key, name: known.name, projectId: known.projectId, createdAt: known.createdAt }] });
+    }
+    if (args.reservation_id) return reviewReservation(args, data);
+    const shots = await call('list_shots', { project_id: projectId });
+    const approvals = new Map((data?.shots ?? []).map(({ id, approvedTakes }) =>
+      [id, new Set(approvedTakes?.map(({ takeId }) => takeId))]));
+    const takes = (Array.isArray(shots) ? shots : shots.shots ?? []).flatMap((shot) =>
+      (shot.video_takes ?? []).filter(({ id }) => !approvals.get(shot.id)?.has(id))
+        .map(({ id, path }) => ({ shotId: shot.id, takeId: id, path })));
+    if (!data) return { ...reviewSummary(null, 'available', [], takes), name: project.name };
+    const differences = [];
+    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    for (const step of steps) {
+      if (step.status !== 'done' || !step.fingerprint) continue;
+      const snapshot = await stepSnapshot(projectId, step);
+      const changed = journal.compareFingerprints(step.fingerprint, journal.buildFingerprint(step, snapshot));
+      if (changed.length) differences.push({ stepId: step.id, changed });
+    }
+    const updated = journal.recordReview({ key: data.key, revision: data.revision, differences });
+    return reviewSummary(updated.data, 'available', differences, takes);
+  } catch (error) {
+    if (error.code !== 'studio.unavailable' || args.reservation_id) throw error;
+    return reviewSummary(known ?? offlineJournal(projectId), 'unavailable');
+  }
+}
+
 async function main() {
   if (!command || flags.help || command === 'help') return print(usage);
   check(extra.length === 0, 'Unexpected arguments');
@@ -1177,6 +1297,7 @@ async function main() {
   if (command === 'presets') return print(catalog(loadStudio(),{...args,section:operation ?? args.section}));
   if (command === 'health') return print(await (await request('/health')).json());
   if (flags.offline) check(['routes','schema'].includes(command),'Offline mode only supports routes and schema');
+  if (command === 'review') return print(await reviewFilm(args));
   await discover();
   if (command === 'routes') return print([...routes].filter(([key,op])=>!operation || (key+' '+op.url).includes(operation))
     .map(([name,op])=>[name,op.method,op.url]));
