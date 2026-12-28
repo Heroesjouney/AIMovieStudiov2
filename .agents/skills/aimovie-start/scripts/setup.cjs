@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const rules = require('./setup-rules.cjs');
+const engine = require('./engine.cjs');
 
 function inputError(message) {
   return new rules.SetupError('input.invalid', message);
@@ -100,4 +101,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { main };
+module.exports = { main, readStudio: engine.readStudio };

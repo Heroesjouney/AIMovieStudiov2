@@ -115,7 +115,7 @@
         "tests/skills/setup-engine.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/06-local-run.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",
