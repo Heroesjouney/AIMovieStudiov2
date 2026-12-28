@@ -1,0 +1,424 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseArgs } = require('node:util');
+const { pipeline } = require('node:stream/promises');
+const { setTimeout: sleep } = require('node:timers/promises');
+const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
+
+const {storyboard} = require('./storyboard.cjs');
+const usage = [
+  'studio.cjs overview | link | duplicate | breakdown | regenerate | shot | clip',
+  'studio.cjs routes [filter] | schema OP | call OP | job OP | resume | finish',
+  'studio.cjs timeline | previs | sample | capture | presets | download | health',
+  'Input: --input file.json (or - for stdin), --json JSON, or --project ID',
+  'call/job: {path:{}, query:{}, body:{}, form:{file:"..."}, project_id:"..."}',
+  'job: add save:{name,asset_type} to save images. --submit-only returns a resume record.',
+  'timeline/previs: {project_id, actions:[[method,...arguments], ...]}. --preview skips PUT.',
+  'download: {url:"/assets/..."} --out FILE. call: --out FILE for EDL/XML or JSON.',
+  'Options: --base http://127.0.0.1:8001 --timeout 3600 --interval 3 --out FILE --offline (routes/schema)'
+].join('\n');
+const options = Object.fromEntries(['input','json','project','base','out','timeout','interval']
+  .map(name => [name, {type:'string'}]));
+for (const name of ['preview','submit-only','help','offline']) options[name] = {type:'boolean'};
+const {values: flags, positionals: [command, operation, ...extra]} =
+  parseArgs({options, allowPositionals:true});
+const origin = new URL(flags.base || process.env.AIMOVIE_URL || 'http://127.0.0.1:8001');
+const timeout = Number(flags.timeout ?? 3600);
+const interval = Number(flags.interval ?? 3);
+const secrets = [];
+const routes = new Map();
+let schemas;
+
+function check(condition, message) {
+  if (!condition) throw Error(message);
+}
+function object(value) {
+  return value && typeof value === 'object' && !Array.isArray(value);
+}
+function redact(key, value) {
+  if (/^(auth_token|api_key|password|token|masked_value|authorization)$/i.test(key)) return '[redacted]';
+  return value;
+}
+function clean(text) {
+  for (const secret of secrets) text = text.replaceAll(secret, '[redacted]');
+  return text;
+}
+function print(result) {
+  const text = typeof result === 'string' ? result : JSON.stringify(result, redact, 2);
+  if (flags.out) fs.writeFileSync(flags.out, text, {flag:'wx'});
+  else process.stdout.write(text + '\n');
+}
+function input() {
+  check(!(flags.input && flags.json), 'Use one input source');
+  const data = flags.input ? fs.readFileSync(flags.input === '-' ? 0 : flags.input, 'utf8') : flags.json;
+  const args = data ? JSON.parse(data.replace(/^\uFEFF/, '')) : {};
+  check(object(args), 'Expected a JSON object');
+  if (flags.project) {
+    check(!args.project_id || args.project_id === flags.project, 'Conflicting project IDs');
+    args.project_id = flags.project;
+  }
+  return args;
+}
+function segment(value) {
+  check(typeof value === 'string' && value && !/[/\\\x00-\x1f]/.test(value)
+    && !['.','..'].includes(value), 'Invalid path parameter');
+  return encodeURIComponent(value);
+}
+async function request(url, init = {}) {
+  const response = await fetch(new URL(url, origin), {
+    ...init, redirect:'error', signal:AbortSignal.timeout(timeout * 1000)
+  });
+  if (!response.ok) {
+    const error = await response.text();
+    throw Error('HTTP ' + response.status + ' ' + clean(error.slice(0,1500)));
+  }
+  return response;
+}
+async function discover() {
+  const spec = flags.offline ? require('../references/openapi.json') :
+    await (await request('/openapi.json')).json();
+  check(spec.info?.title === 'AI Movie Studio 2', 'Unexpected server');
+  schemas = spec.components.schemas;
+  for (const [url, methods] of Object.entries(spec.paths)) {
+    for (const [method, def] of Object.entries(methods)) {
+      const prefix = url.startsWith('/api/') ? '_api_' + url.split('/')[2] + '_' : url === '/health' ? '_health_get' : '__get';
+      const name = def.operationId.split(prefix)[0];
+      check(!routes.has(name), 'Duplicate operation ' + name);
+      const content = def.requestBody?.content ?? {};
+      const type = Object.keys(content)[0];
+      const schema = content[type]?.schema;
+      const body = schema?.$ref ? schemas[schema.$ref.split('/').pop()] : schema;
+      routes.set(name, {method:method.toUpperCase(), url, type, body,
+        parameters:def.parameters ?? [], description:def.description, id:def.operationId});
+    }
+  }
+}
+function route(name) {
+  const value = routes.get(name);
+  check(value, 'Unknown operation ' + name + '. Use routes.');
+  return value;
+}
+function describe(name) {
+  const op = route(name);
+  const definitions = {};
+  function refs(value) {
+    if (!object(value) && !Array.isArray(value)) return;
+    if (value.$ref) {
+      const key = value.$ref.split('/').pop();
+      if (!definitions[key]) {
+        definitions[key] = schemas[key];
+        refs(definitions[key]);
+      }
+    }
+    Object.values(value).forEach(refs);
+  }
+  refs(op);
+  return {...op, definitions};
+}
+function validateFields(values, allowed, required = []) {
+  for (const key of Object.keys(values)) check(allowed.includes(key), 'Unexpected field ' + key);
+  for (const key of required) check(values[key] != null, 'Missing field ' + key);
+}
+async function call(name, args = {}) {
+  const op = route(name);
+  validateFields(args,['path','query','body','form','project_id']);
+  const params = {...args.path};
+  const query = {...args.query};
+  let body = structuredClone(args.body);
+  const form = {...args.form};
+  const fields = op.body?.properties;
+  const pathParams = op.parameters.filter(p => p.in === 'path');
+  const queryParams = op.parameters.filter(p => p.in === 'query');
+  if (name === 'generate_image' && query.reference_image_paths) {
+    check(body === undefined, 'Provide image references only once');
+    body = query.reference_image_paths;
+    delete query.reference_image_paths;
+  }
+  if (args.project_id) {
+    const target = pathParams.some(p => p.name === 'project_id') ? params :
+      queryParams.some(p => p.name === 'project_id') ? query :
+      fields?.project_id && op.type === 'multipart/form-data' ? form :
+      fields?.project_id ? (body ??= {}) : null;
+    if (target) {
+      check(!target.project_id || target.project_id === args.project_id, 'Conflicting project IDs');
+      target.project_id = args.project_id;
+    }
+  }
+  validateFields(params, pathParams.map(p=>p.name), pathParams.map(p=>p.name));
+  validateFields(query, queryParams.map(p=>p.name), queryParams.filter(p=>p.required).map(p=>p.name));
+  let url = op.url.replace(/\{(\w+)\}/g, (_, key) => {
+    const value = params[key];
+    if (key === 'filename' && /^(get_waveform|get_video_thumbnails|delete_image|delete_video)$/.test(name))
+      return value.split('/').map(segment).join('/');
+    return segment(value);
+  });
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value == null) continue;
+    if (key === 'filename' || key === 'project_id') segment(value);
+    search.set(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+  }
+  if (search.size) url += '?' + search;
+  const init = {method:op.method};
+  if (op.type === 'multipart/form-data') {
+    check(body === undefined, 'Use form for multipart');
+    validateFields(form, Object.keys(fields), op.body.required);
+    const data = new FormData();
+    for (const [key, value] of Object.entries(form)) {
+      if (key === 'file') data.set(key, await fs.openAsBlob(value), path.basename(value));
+      else data.set(key, String(value));
+    }
+    init.body = data;
+  } else {
+    check(!Object.keys(form).length, 'Unexpected form');
+    if (op.type === 'application/json') {
+      if (name !== 'generate_image') check(body !== undefined, 'Missing body');
+      if (fields) {
+        check(object(body), 'Expected object body');
+        validateFields(body, Object.keys(fields), op.body.required);
+      }
+      if (op.body.type === 'array' && body !== undefined) check(Array.isArray(body), 'Expected array body');
+      if (body !== undefined) {
+        if (name === 'save_api_key' && body.value) secrets.push(body.value);
+        if (name === 'save_comfy_config') {
+          const previous = await rawConfig();
+          body = {...previous, ...body};
+          delete body.models_dir_auto_detected;
+          if (body.auth_token) secrets.push(body.auth_token);
+        }
+        init.headers = {'Content-Type':'application/json'};
+        init.body = JSON.stringify(body);
+      }
+    } else check(body === undefined, 'Unexpected body');
+  }
+  for (const data of [params, query, body, form]) {
+    if (data?.project_id) segment(data.project_id);
+    if (data?.asset_id) segment(data.asset_id);
+  }
+  if (body?.clip_name) segment(body.clip_name);
+  if (body?.reference_audio_filename) segment(body.reference_audio_filename);
+  if (body?.input_video_filename) segment(body.input_video_filename);
+  if (query.filename) segment(query.filename);
+  if (name === 'get_comfy_config') {
+    const {auth_token, ...config} = await rawConfig();
+    return {...config, has_auth_token:!!auth_token};
+  }
+  const res = await request(url, init);
+  const result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+  if (['failed','partial_failure','error'].includes(result?.status)) process.exitCode = 1;
+  return result;
+}
+async function rawConfig() {
+  return (await request('/api/settings/comfy-config')).json();
+}
+
+const jobs = {
+  generate_image: ['check_status','qwen_image'],
+  generate_asset_sheet: ['check_status','qwen_image_edit'],
+  generate_character_sheet: ['check_status','qwen_image_edit'],
+  generate_turnaround_sheet: ['check_status','qwen_image_edit'],
+  analyze_character: ['check_analysis_status'],
+  generate_shot_frame: ['check_generation_status','qwen_image'],
+  generate_shot_variation: ['check_generation_status','qwen_image_edit'],
+  generate_camera_angles: ['check_angles_status','qwen_multiangle'],
+  generate_shot_video: ['check_video_status','fal_seedance_2_5'],
+  generate_retake: ['check_video_status','minimax_h3'],
+  generate_long_take: ['check_long_take_status'],
+  render_video: ['check_render_status','ltx_video_2_3'],
+  start_audio_job: ['get_audio_job_status'],
+  render_timeline: ['get_render_status']
+};
+async function submit(name, args) {
+  check(jobs[name], 'Use call for this operation');
+  const {save,...requestArgs} = args;
+  const project_id = args.project_id || args.path?.project_id || args.body?.project_id || args.query?.project_id;
+  const shot_id = args.body?.shot_id || args.query?.shot_id;
+  const model_id = name === 'generate_camera_angles' ? 'qwen_multiangle' :
+    args.body?.model_id || args.query?.model_id || jobs[name][1];
+  const record = {name, project_id, shot_id, model_id, save, prompt:args.query?.prompt || args.body?.prompt,
+    asset_id:args.body?.asset_id, angles:args.body?.angles};
+  if (project_id) await call('get_project', {project_id});
+  if (['generate_shot_video','generate_retake','generate_long_take','generate_shot_variation',
+       'generate_asset_sheet','generate_turnaround_sheet','generate_character_sheet','analyze_character',
+       'start_audio_job','render_timeline'].includes(name)) check(project_id, 'Provide project_id');
+  if (name === 'generate_camera_angles' && args.body?.method === '3d_camera')
+    throw Error('3d_camera requires 3d_camera_multiview.json and a persistent camera driver. Use qwen_multiangle.');
+  if (name === 'generate_shot_frame' || name === 'generate_camera_angles') {
+    check(project_id && shot_id, 'Provide project_id and body.shot_id');
+    const shot = await call('get_shot', {project_id, path:{shot_id}});
+    if (name === 'generate_camera_angles') {
+      args.body.source_image_path ??= shot.frame_image_path;
+      delete args.body.shot_id;
+    }
+  }
+  if (save) {
+    check(name==='generate_image' && project_id && save.name, 'Use save only for generate_image with project_id and name');
+    validateFields(save,['name','asset_type','description','asset_id']);
+    if (save.asset_id) await call('get_asset',{project_id,path:{asset_id:save.asset_id}});
+  }
+  if (name === 'generate_image' && save?.asset_type && save.asset_type!=='location' && args.query?.prompt) {
+    requestArgs.query = {...args.query, prompt:args.query.prompt+', pure white background, isolated on white, no background'};
+  }
+  const response = await call(name, requestArgs);
+  record.result = response.generation ?? response;
+  if (response.shot) record.shot_id = response.shot.id;
+  if (record.result.status === 'failed') {
+    process.exitCode = 1;
+    return record;
+  }
+  check(record.result.job_id, 'Missing job ID');
+  process.stderr.write(JSON.stringify(record, redact) + '\n');
+  return flags['submit-only'] ? record : resume(record);
+}
+async function resume(record) {
+  const {name, project_id, model_id, result} = record;
+  check(jobs[name] && result?.job_id, 'Expected job record');
+  const [status, defaultModel] = jobs[name];
+  const deadline = Date.now() + timeout * 1000;
+  const query = defaultModel ? {model_id:model_id ?? defaultModel} : {};
+  const pending = result.sub_jobs?.map(s=>({...s,job_id:s.sub_job_id})) ?? [result];
+  check(pending.length, 'No jobs submitted');
+  for (let i = 0; i < pending.length; i++) {
+    let current = pending[i];
+    let errors = 0;
+    while (!['completed','failed','partial_failure','cancelled'].includes(current.status)
+        || (name === 'start_audio_job' && current.status === 'completed' && !current.audio_url)
+        || (status === 'check_video_status' && current.status === 'completed' && !current.persisted)) {
+      check(Date.now() < deadline, 'Polling timed out. Resume using the job record.');
+      await sleep(interval * 1000);
+      try {
+        const data = await call(status, {path:{job_id:current.job_id}, query, project_id});
+        current = {...current, ...data, job_id:current.job_id};
+        if (data.status === 'completed') {
+          if (status === 'check_video_status') current.persisted = true;
+          if (name === 'start_audio_job') break;
+        }
+        errors = 0;
+      } catch (error) {
+        if (++errors >= 5 || error.message.startsWith('HTTP 4')) throw error;
+      }
+    }
+    pending[i] = current;
+  }
+  if (result.sub_jobs) {
+    record.result = {...result,sub_jobs:pending,
+      status:pending.every(s=>s.status==='completed') ? 'completed' : 'partial_failure'};
+  } else record.result = pending[0];
+  if (record.result.status !== 'completed') process.exitCode = 1;
+  process.stderr.write(JSON.stringify(record,redact)+'\n');
+  return finish(record);
+}
+async function finish(record) {
+  const {name,project_id,shot_id,result,save} = record;
+  check(jobs[name] && result?.job_id, 'Expected job record');
+  if (record.saved) return record;
+  const images = result.image_urls ?? [];
+  if (name === 'generate_camera_angles' && result.sub_jobs) {
+    const shot = await call('get_shot',{project_id,path:{shot_id}});
+    const angle_images = {...shot.angle_images};
+    let count = 0;
+    for (const sub of result.sub_jobs) {
+      if (sub.status !== 'completed' || !sub.image_urls?.[0]) continue;
+      const saved = await call('save_image_from_url',{project_id,query:{image_url:sub.image_urls[0]}});
+      angle_images[sub.angle] = saved.image_url;
+      count++;
+    }
+    if (count) record.saved = await call('update_shot',{project_id,path:{shot_id},body:{angle_images}});
+    if (count !== result.sub_jobs.length) process.exitCode = 1;
+    return record;
+  }
+  if (result.status !== 'completed') {
+    process.exitCode = 1;
+    return record;
+  }
+  if (name === 'analyze_character') {
+    const description = result.metadata?.description;
+    check(description, 'Missing description');
+    record.saved = await call('update_asset',{project_id,path:{asset_id:record.asset_id},body:{description}});
+  }
+  if (['generate_shot_video','generate_retake','generate_long_take'].includes(name)) {
+    const shot = await call('get_shot',{project_id,path:{shot_id}});
+    const take = shot.video_takes?.find(t=>t.id===result.take_id);
+    check(take, 'Video finished but take missing from shot');
+    record.saved = take;
+  }
+  if (name === 'generate_shot_frame' || name === 'generate_shot_variation') {
+    check(images.length, 'No generated frame');
+    const saved = await call('save_image_from_url',{project_id,query:{image_url:images[0]}});
+    record.saved = await call('update_shot',{project_id,path:{shot_id},
+      body:{frame_image_path:saved.image_url,status:'frame_generated'}});
+  } else if (name.endsWith('_sheet') || save) {
+    check(images.length, 'No generated images');
+    const original = record.asset_id && await call('get_asset',{project_id,path:{asset_id:record.asset_id}});
+    const info = save ?? {name:original.name + ' - ' + name, asset_type:original.type, description:original.description};
+    record.saved = [];
+    check(!info.asset_id || images.length===1, 'Choose one image for an existing asset');
+    for (const [index,image_url] of images.entries()) {
+      const label = images.length === 1 ? info.name : info.name + ' ' + (index + 1);
+      const asset = await call('save_generated_image',{project_id,body:{prompt:record.prompt,...info,name:label,image_url}});
+      record.saved.push(asset);
+    }
+    if (original) await call('update_asset',{project_id,path:{asset_id:record.asset_id},
+      body:{character_sheet_path:record.saved[0].primary_image}});
+  }
+  return record;
+}
+async function main() {
+  if (!command || flags.help || command === 'help') return print(usage);
+  check(extra.length === 0, 'Unexpected arguments');
+  check(['127.0.0.1','localhost','[::1]'].includes(origin.hostname) && origin.protocol === 'http:' &&
+    !origin.username && !origin.password && origin.pathname === '/', 'Expected local backend URL');
+  check(Number.isFinite(timeout) && timeout > 0 && timeout <= 86400 && interval > 0 && interval <= 3600, 'Invalid timeout or interval');
+  const args = input();
+  if (flags.out) check(!fs.existsSync(flags.out), 'Output file exists');
+  if (flags['submit-only']) check(['job','regenerate','shot','clip'].includes(command), 'Use --submit-only with job or regenerate');
+  if (flags.preview) check(['timeline','previs'].includes(command), 'Preview is only available for timeline and previs');
+  if (command === 'presets') return print(catalog(loadStudio(),{...args,section:operation ?? args.section}));
+  if (command === 'health') return print(await (await request('/health')).json());
+  if (flags.offline) check(['routes','schema'].includes(command),'Offline mode only supports routes and schema');
+  await discover();
+  if (command === 'routes') return print([...routes].filter(([key,op])=>!operation || (key+' '+op.url).includes(operation))
+    .map(([name,op])=>[name,op.method,op.url]));
+  if (command === 'schema') return print(describe(operation));
+  if (command === 'download') {
+    check(flags.out && args.url?.startsWith('/assets/'), 'Expected /assets/ URL and --out');
+    const url = new URL(args.url, origin);
+    check(url.pathname.startsWith('/assets/'), 'Invalid asset path');
+    const response = await request(url);
+    await pipeline(response.body, fs.createWriteStream(flags.out,{flags:'wx'}));
+    return;
+  }
+  if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
+    return print(await storyboard(command,args,call,submit));
+  if (command === 'call') return print(await call(operation,args));
+  if (command === 'job') return print(await submit(operation,args));
+  if (command === 'resume') return print(args.saved ? args : await resume(args));
+  if (command === 'finish') return print(await finish(args));
+  if (['timeline','previs','sample','capture'].includes(command)) {
+    check(args.project_id, 'Missing project_id');
+    const project_id = args.project_id;
+    await call('get_project',{project_id});
+    const studio = loadStudio();
+    const timeline = command === 'timeline';
+    const get = timeline ? 'get_timeline' : 'get_previs_scene';
+    const current = await call(get,{project_id});
+    const body = edit(studio, timeline, current, args.actions ?? []);
+    if (command === 'sample') return print(sample(studio,body,args.frame ?? 0));
+    if (command === 'capture') {
+      check(current.scene || args.actions?.length, 'No saved previs scene');
+      const {capture} = require('./capture.cjs');
+      return print(await capture(studio, body, project_id, call));
+    }
+    if (flags.preview || !args.actions?.length) return print(body);
+    check(JSON.stringify(current) === JSON.stringify(await call(get,{project_id})), 'Project changed during edit');
+    await call(timeline ? 'save_timeline' : 'save_previs_scene',{project_id,body});
+    return print(body);
+  }
+  throw Error('Unknown command. Use help.');
+}
+main().catch(error=>{
+  console.error(clean(error.message + (error.cause ? ' ' + error.cause.message : '')));
+  process.exitCode = 1;
+});
