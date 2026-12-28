@@ -18,7 +18,7 @@
         "tests/skills/setup-fakes.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/01-fake-engine.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

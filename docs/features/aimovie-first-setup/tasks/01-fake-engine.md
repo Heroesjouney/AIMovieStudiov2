@@ -9,8 +9,8 @@ files_hint: ["tests/skills/helpers/fake-engine.cjs", "tests/skills/helpers/file-
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Build the fake engine, file source, and record builders for the setup tests
