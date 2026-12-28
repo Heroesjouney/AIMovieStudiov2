@@ -113,21 +113,21 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 ### AC-03 (US-01) — error
 
-**Given** a proposed plan has a step without a done-criterion, or a step that depends on a missing step or on itself
+**Given** a proposed plan has a step without a done-criterion, a step that depends on a missing step, a step that depends on itself directly or through other steps, or a step placed before one it depends on
 **When** the agent tries to save it
-**Then** the journal refuses the plan, names the faulty step and the reason, and keeps the previous plan unchanged
+**Then** the journal refuses the plan, names the faulty steps and the reason, and keeps the previous plan unchanged
 
 ### AC-04 (US-02) — happy path
 
 **Given** a film has an approved plan with some steps done
 **When** the director asks in a new session where we stopped
-**Then** the agent names the film, what is confirmed, any obstacle, and the next step: the earliest step in plan order that is to do, needs recheck, or has an unknown result, and whose dependencies are all done or skipped; blocked and in-progress steps are named separately and never chosen as next
+**Then** the agent names the film, what is confirmed, any obstacle, and the next step: the earliest step in plan order that is to do, needs recheck, or has an unknown result, and whose dependencies are all done or skipped; a step that only waits for its dependencies stays to do, a step is blocked only while a recorded obstacle stands and returns to to do once the agent records that the obstacle is gone, and blocked and in-progress steps are named separately and never chosen as next
 
 ### AC-05 (US-02) — cross-context
 
 **Given** the studio project no longer matches the journal, for example because a frame was replaced in the browser
 **When** a session begins work on the film
-**Then** the agent reports the difference, and the affected done steps and the steps that depend on them are shown as needing a recheck
+**Then** the agent reports the difference, and the affected done steps and every done step that depends on them, directly or through other steps, are shown as needing a recheck, while unfinished steps keep their status
 
 ### AC-06 (US-02) — cross-context, studio unavailable
 
@@ -139,19 +139,19 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 **Given** a journal was created before plans existed
 **When** the director returns to that film
-**Then** the agent answers from the existing record and the studio, then offers a draft plan with finished work already marked, leaving the older history intact
+**Then** the agent answers from the existing record and the studio, then offers a draft plan in which only work confirmed in the studio is marked done, and existing takes without a recorded approval are shown as needing a recheck and listed together so that the director can approve all or some of them in one answer, leaving the older history intact
 
 ### AC-08 (US-02) — domain invariant
 
 **Given** two films share a name or a studio identity, or a journal belongs to a different copy of the studio
 **When** the agent looks for the film's journal
-**Then** the agent does not mix their records, explains the mismatch, and asks the director which film is meant
+**Then** the agent does not mix their records, explains the mismatch, and asks the director which film is meant; if the director confirms that the journal is for this film, it is linked to the current project with its plan and history kept and its done steps shown as needing a recheck, otherwise it stays unchanged, and the answer is recorded so that the same question is not asked again
 
 ### AC-09 (US-03) — happy path
 
 **Given** the studio is running
-**When** the director asks for a safe action, such as a new scene, a reworded shot description, a different linked reference, another selected take, or a clip added to the edit
-**Then** the agent does it without asking for a plan or consent first, tells the director what was added or what changed from what to what, and keeps the previous value in the journal so that the change can be undone
+**When** the director asks for a safe action, such as a new scene, a reworded shot description, a different linked reference, another selected take, or a clip added to the end or an empty place of the edit
+**Then** the agent does it without asking for a plan or consent first, tells the director what was added or what changed from what to what, and keeps the previous value in the journal so that the change can be undone; if the change affects what a done step was made from, that step and the done steps that depend on it need a recheck as in AC-05
 
 ### AC-10 (US-04) — authorization
 
@@ -162,7 +162,7 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 ### AC-11 (US-04) — authorization, deletion or overwriting
 
 **Given** the director has not consented to losing the current version
-**When** an action would delete a studio object, remove or replace generated or uploaded media, or remove or rearrange clips already in the edit
+**When** an action would delete a studio object, remove or replace generated or uploaded media, or remove or rearrange clips already in the edit, including moving them to make room for an inserted clip
 **Then** the agent does not proceed, and names exactly what would be lost before asking for consent
 
 ### AC-12 (US-04) — domain invariant, checking progress
@@ -179,9 +179,9 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 ### AC-14 (US-04) — domain invariant, two sessions
 
-**Given** one session has reserved a step for generation, deletion, or replacement
-**When** another session tries to start the same step
-**Then** the second session does not start it, tells the director that the step is already in progress and since when, and asks whether the other session is still working; the reservation never expires on its own
+**Given** one session has reserved a step, or the scene, shot, or media itself when no step covers the work, for generation, deletion, or replacement
+**When** another session tries to start work on the same step or object
+**Then** the second session does not start it, tells the director that the work is already in progress and since when, and asks whether the other session is still working; the reservation ends when the session that made it records the result or a known failure, even if a take still awaits approval, and otherwise never expires on its own: after an unknown result or an abandoned session it is released only as in AC-15
 
 ### AC-15 (US-04) — error, abandoned reservation
 
@@ -199,7 +199,7 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 **Given** the director approved a new order of steps
 **When** the plan is saved
-**Then** every step keeps its identity, status, and links, and dependencies still point to the same steps
+**Then** every step keeps its identity, status, and links, and dependencies still point to the same steps; an order that places a step before one it depends on is refused as in AC-03
 
 ### AC-18 (US-06) — happy path
 
@@ -235,11 +235,11 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 **Given** the edit contains approved takes and sound
 **When** the director asks for the finished film
-**Then** before exporting, the agent confirms that every clip is available and names anything in the edit that the studio's export would lose, such as gaps, overlaps, speed changes, transitions, the start position of sound, or the picture shape, and offers to adjust the edit or hand it to an editor; export is marked done only when the result has the edit's aspect ratio, at the edit's resolution or one the director chose, and its length is within 0.5 seconds of the edit's length
+**Then** before exporting, the agent confirms that every clip is available and names anything in the edit that the studio's export would lose, such as gaps, overlaps, speed changes, transitions, the start position of sound, or the picture shape, and offers to adjust the edit or hand it to an editor; export is marked done only when the result has the edit's aspect ratio, is at the edit's resolution or one the director chose, its length is within 0.5 seconds of the edit's length, and the director has accepted every named loss, with the accepted losses recorded in the journal; a loss that was not named beforehand keeps the export step open
 
 ### AC-24 (US-08) — error
 
-**Given** a clip in the edit is missing or is not an approved take
+**Given** a clip in the edit is missing, or is a take that the director has not approved; uploaded video, stills, previs renders, and sound need no approval and only have to be available
 **When** the director asks for export
 **Then** the agent stops before exporting and names the affected shots; if the director still wants the export, the result is called a draft and the export step stays open
 
@@ -277,7 +277,7 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 **Given** the director asks for a style add-on, a different base model, or a new establishing frame
 **When** the agent applies it
-**Then** the chosen add-on or model is confirmed in the result's saved recipe, and everything generated in the scene afterwards uses the new establishing frame; existing frames and takes made with the old one stay unchanged, but their steps are shown as needing a recheck so that the director decides which to keep
+**Then** the chosen add-on or model is confirmed in the result's saved recipe, and everything generated in the scene afterwards uses the new establishing frame; existing frames and takes made with the old one stay unchanged, but their steps are shown as needing a recheck so that the director decides which to keep; setting a new establishing frame is a safe action when the old one stays in the studio and can be restored, and needs consent as in AC-11 when the old one would be lost
 
 ### AC-31 (US-03) — error, film name
 
@@ -287,8 +287,8 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 ### AC-32 (US-06) — cross-context, work outside the plan
 
-**Given** a film has an approved plan and the director asks for a safe action that no step covers
-**When** the agent has carried it out
+**Given** a film has an approved plan and the director asks for an action that no step covers
+**When** the agent has carried it out, with the consent and reservation that AC-10, AC-11, and AC-14 require for actions that are not safe
 **Then** the work is recorded in the journal's history, the agent proposes matching steps for approval, and the plan and its next step stay unchanged unless the director agrees
 
 ## 6. Non-functional requirements
@@ -323,6 +323,7 @@ None of the six comparable tools reviewed combines resumable plan steps with stu
 
 ## 8. Open questions
 
+- [ ] How do ADR-0004 and `sad.md` change now that paid work is confirmed as allowed after consent (US-04, AC-10, AC-12, AC-13)? Default now: this spec wins; replace the refusal of non-local models with the consent rules here. — owner: neskor, due: before sdd:tasks
 - [ ] Who fixes the studio defects behind the workarounds (sound without a file, missing clips in a finished export, paid work started by a progress check, sound absent from editor handoff)? Default now: file separate issues for the studio's author. — owner: neskor, due: before merge of the skills pull request
 - [ ] Is a local video model available for the live run? Default now: use ready media and mark real take generation as unverified. — owner: neskor, due: before sdd:implement
 - [ ] Who confirms starting the studio and the display-free previs render on Windows? Default now: a follow-up outside this spec that does not block the merge; the pull request states that Windows was not tested. — owner: neskor, due: after merge of the skills pull request
