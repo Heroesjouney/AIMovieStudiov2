@@ -180,7 +180,7 @@
         "tests/skills/fingerprint.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/09-fingerprints.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/journal.cjs", "tests/skills/f
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Compute fingerprints and mark steps that need a recheck

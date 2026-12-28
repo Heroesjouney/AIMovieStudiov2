@@ -754,6 +754,138 @@ function finishReservation(input) {
   }, { requireRevision: false });
 }
 
+function canonicalJson(value) {
+  if (Array.isArray(value)) return '[' + value.map((item) => canonicalJson(item ?? null)).join(',') + ']';
+  if (!object(value)) return JSON.stringify(value);
+  const entries = Object.keys(value).sort().filter((key) => value[key] !== undefined);
+  return '{' + entries.map((key) => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',') + '}';
+}
+
+function hashValue(value) {
+  return value === undefined ? null : createHash('sha256').update(canonicalJson(value)).digest('hex');
+}
+
+function buildFingerprint(step, snapshot, at = new Date().toISOString()) {
+  const result = {};
+  const inputs = {};
+  const { scene, shot, asset, take, earlierTake, timeline, fileHashes = {} } = snapshot;
+  const file = (section, filePath) => {
+    if (text(filePath)) section['file:' + filePath] = fileHashes[filePath] ?? null;
+  };
+  function fields(section, prefix, source, names) {
+    for (const name of names) section[prefix + '.' + name] = hashValue(source?.[name]);
+  }
+  function references(section) {
+    const bound = snapshot.references ?? shot?.assets ?? scene?.reference_assets ?? [];
+    const assets = Array.isArray(snapshot.assets) ? snapshot.assets : Object.values(snapshot.assets ?? {});
+    const details = bound.map((item) => {
+      const id = item.asset_id ?? item.id;
+      const reference = assets.find((entry) => entry.id === id);
+      return { id, retention: item.retention, image: item.image_path ?? reference?.primary_image };
+    }).sort((left, right) => String(left.id).localeCompare(String(right.id)));
+    section.references = hashValue(details);
+    for (const entry of details) file(section, entry.image);
+  }
+  function shotInputs() {
+    fields(inputs, 'shot', shot, ['description']);
+    fields(inputs, 'scene', scene, ['establishing_frame_path']);
+    references(inputs);
+    file(inputs, scene?.establishing_frame_path);
+  }
+  function editClips() {
+    const tracks = [...(timeline?.videoTracks ?? []), ...(timeline?.audioTracks ?? [])];
+    const clipIds = snapshot.clipIds ? new Set(snapshot.clipIds) : null;
+    for (const track of tracks) {
+      for (const clip of track.clips ?? []) {
+        if (clipIds && !clipIds.has(clip.id)) continue;
+        const { id, sourceType, sourceId, sourceUrl, trimInSeconds, trimOutSeconds,
+          startTime, speed, transitionIn, transitionOut } = clip;
+        result['clip:' + id] = hashValue({ track: track.id, sourceType, sourceId, sourceUrl,
+          trimInSeconds, trimOutSeconds, startTime, speed, transitionIn, transitionOut });
+      }
+    }
+  }
+  switch (step.criterion.check) {
+    case 'scene_saved':
+      fields(result, 'scene', scene, ['name', 'description', 'time_of_day', 'mood', 'lighting']);
+      break;
+    case 'shot_saved':
+      fields(result, 'shot', shot, ['name', 'description', 'shot_type', 'type']);
+      break;
+    case 'asset_image_saved':
+      fields(result, 'asset', asset, ['primary_image']);
+      file(result, asset?.primary_image ?? step.links?.path);
+      fields(inputs, 'asset', asset, ['description']);
+      break;
+    case 'references_linked':
+      references(result);
+      break;
+    case 'establishing_frame_set':
+      fields(result, 'scene', scene, ['establishing_frame_path']);
+      file(result, scene?.establishing_frame_path ?? step.links?.path);
+      break;
+    case 'frame_saved':
+      fields(result, 'shot', shot, ['frame_image_path']);
+      file(result, shot?.frame_image_path ?? step.links?.path);
+      shotInputs();
+      break;
+    case 'take_approved':
+      fields(result, 'take', take, ['id', 'path']);
+      file(result, take?.path ?? step.links?.path);
+      shotInputs();
+      fields(inputs, 'shot', shot, ['frame_image_path']);
+      file(inputs, shot?.frame_image_path);
+      if (earlierTake) {
+        fields(inputs, 'continuation', earlierTake, ['id', 'path']);
+        file(inputs, earlierTake.path);
+      }
+      break;
+    case 'sound_saved':
+    case 'director_confirmed':
+      file(result, step.links?.path);
+      break;
+    case 'clips_in_edit':
+      editClips();
+      break;
+    case 'export_matches':
+      file(result, step.links?.path);
+      inputs.edit = hashValue(timeline);
+      inputs.approvedTakes = hashValue(snapshot.approvedTakes);
+      for (const approved of snapshot.approvedTakes ?? []) file(inputs, approved.path);
+      break;
+    default:
+      throw new JournalError('step.invalid_change', 'Unknown criterion check', { stepId: step.id }, 2);
+  }
+  return { at, result, inputs };
+}
+
+function compareFingerprints(previous, current) {
+  const changed = new Set();
+  for (const part of ['result', 'inputs']) {
+    const before = previous?.[part] ?? {};
+    const after = current?.[part] ?? {};
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (before[key] !== after[key]) changed.add(key);
+    }
+  }
+  return [...changed].sort();
+}
+
+function invalidateSteps(steps, changedIds) {
+  const affected = new Set(changedIds);
+  // Plans store dependencies before their dependents. An unfinished step
+  // still carries the change through to later steps that were confirmed.
+  const recheck = [];
+  for (const step of steps) {
+    if (step.dependsOn.some((id) => affected.has(id))) affected.add(step.id);
+    if (affected.has(step.id) && step.status === 'done') {
+      step.status = 'needs_recheck';
+      recheck.push(step.id);
+    }
+  }
+  return recheck;
+}
+
 function filmIdentity({ key, projectId, createdAt, name }) {
   return { key, projectId, createdAt, name };
 }
@@ -956,4 +1088,5 @@ function save(input) {
 }
 
 module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+  buildFingerprint, compareFingerprints, invalidateSteps, hashValue,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };
