@@ -1,0 +1,32 @@
+# Tracker — aimovie-skills-polish
+
+> Status of every task in the epic. `implement` updates **Status** and **Step** after every
+> subagent it runs (and commits them with the task), so this table shows where the run is right now.
+> Status: `todo` · `in_progress` · `blocked` · `review` · `done`.
+> Step: `SELECT` · `RED` · `GREEN` · `REFACTOR` · `GATE` · `REVIEW` · `COMMIT` (`—` before the task starts).
+> A `blocked` row carries its reason in Step, e.g. `GATE — lint red after 3 retries`.
+
+| # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
+|---|---|---|---|---|---|---|---|
+| [T1](./01-fake-studio.md) | Build the fake studio that the skill tests run against | tests | neskor | M | — | todo | — |
+| [T2](./02-operation-policy.md) | Classify every studio operation and decide which models are free | domain | neskor | M | — | todo | — |
+| [T3](./03-journal-storage.md) | Move journal storage into a module with safe locking and film identity | infra | neskor | M | — | todo | — |
+| [T4](./04-start-and-tutor.md) | Report start problems by code and align the start and tutor skills | ports | neskor | M | — | todo | — |
+| [T5](./05-plan-and-approval.md) | Save, check, approve, and reject a plan | domain | neskor | M | T3 | todo | — |
+| [T6](./06-step-and-take-approval.md) | Update steps, record take approvals, and protect computed fields | domain | neskor | M | T5 | todo | — |
+| [T7](./07-consent-and-reservations.md) | Record consent and reservations, and release abandoned ones | domain | neskor | M | T5 | todo | — |
+| [T8](./08-link-journal-to-film.md) | Link a mismatched journal or mark it as another film | domain | neskor | S | T5 | todo | — |
+| [T9](./09-fingerprints.md) | Compute fingerprints and mark steps that need a recheck | domain | neskor | M | T5 | todo | — |
+| [T10](./10-gateway-guard.md) | Guard every studio call before it is sent | app | neskor | M | T1, T2, T7 | todo | — |
+| [T11](./11-gateway-recording.md) | Record every change in the journal and update its step | app | neskor | M | T9, T10 | todo | — |
+| [T12](./12-generation-jobs.md) | Run generation jobs with counted consent and safe checks | app | neskor | M | T11 | todo | — |
+| [T13](./13-generation-inputs.md) | Check references, continuation, look, and film name before starting | app | neskor | M | T12 | todo | — |
+| [T14](./14-confirm-steps.md) | Confirm steps against the studio | app | neskor | M | T6, T12 | todo | — |
+| [T15](./15-review-film.md) | Review a film and an abandoned reservation | app | neskor | M | T8, T14 | todo | — |
+| [T16](./16-export-check.md) | Check the edit before export and hand it to an editor | app | neskor | M | T6, T11 | todo | — |
+| [T17](./17-export-film.md) | Export the film or a draft and check the file | app | neskor | M | T14, T16 | todo | — |
+| [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | neskor | M | T13, T15, T17 | todo | — |
+| [T19](./19-guide-instructions.md) | Rewrite the guide skill around the saved plan | docs | neskor | M | T18 | todo | — |
+| [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | neskor | M | T4, T19 | todo | — |
+
+**Total:** 20 tasks: 1 of size S and 19 of size M. Sizes are relative; none is larger than one day.
