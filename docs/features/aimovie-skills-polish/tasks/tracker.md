@@ -20,7 +20,7 @@
 | [T10](./10-gateway-guard.md) | Guard every studio call before it is sent | app | neskor | M | T1, T2, T7 | done | COMMIT |
 | [T11](./11-gateway-recording.md) | Record every change in the journal and update its step | app | neskor | M | T9, T10 | done | COMMIT |
 | [T12](./12-generation-jobs.md) | Run generation jobs with counted consent and safe checks | app | neskor | M | T11 | done | COMMIT |
-| [T13](./13-generation-inputs.md) | Check references, continuation, look, and film name before starting | app | neskor | M | T12 | todo | — |
+| [T13](./13-generation-inputs.md) | Check references, continuation, look, and film name before starting | app | neskor | M | T12 | done | COMMIT |
 | [T14](./14-confirm-steps.md) | Confirm steps against the studio | app | neskor | M | T6, T12 | todo | — |
 | [T15](./15-review-film.md) | Review a film and an abandoned reservation | app | neskor | M | T8, T14 | todo | — |
 | [T16](./16-export-check.md) | Check the edit before export and hand it to an editor | app | neskor | M | T6, T11 | todo | — |

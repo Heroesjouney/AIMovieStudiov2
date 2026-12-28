@@ -265,7 +265,82 @@ async function mediaHash(file) {
   }
 }
 
-async function guard(name, op, args, modelId, { startingShot = false, assetToSave } = {}) {
+async function projectNameAvailable(name) {
+  check(typeof name === 'string' && name.trim(), 'Provide a film name');
+  const project_id = name.trim().replace(/[^a-zA-Z0-9_-]+/gu, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'untitled';
+  const projects = await call('list_projects');
+  const existing = (Array.isArray(projects) ? projects : projects.projects ?? []).find(({ id }) => id === project_id);
+  if (existing) {
+    refuse('project.identity_conflict', 'This name resolves to a project that already exists. Choose a distinct name in Latin letters.',
+      { project_id, existing_name: existing.name });
+  }
+}
+
+function storyboardLimit(model, drivers) {
+  if (model === 'qwen_image_edit') return 3;
+  const found = drivers.image?.find(({ driver_id }) => driver_id === model);
+  return Number.isSafeInteger(found?.max_reference_images) ? found.max_reference_images : null;
+}
+
+async function checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId }) {
+  const shotId = args.body?.shot_id;
+  const shot = !startingShot && shotId ? await readFilmObject(projectId, { type: 'shot', id: shotId }) : null;
+  const sceneKey = shot?.scene_id ?? sceneId;
+  const scene = sceneKey ? await readFilmObject(projectId, { type: 'scene', id: sceneKey }) : null;
+  let linked = shot?.assets ?? (startingShot ? scene?.reference_assets ?? [] : []);
+  if (startingShot && scene?.defaults) {
+    const ids = new Set(linked.map(({ asset_id }) => asset_id));
+    for (const key of ['character', 'location', 'prop']) {
+      const value = scene.defaults[key];
+      if (typeof value === 'string' && !ids.has(value)) {
+        linked = [...linked, { asset_id: value }];
+        ids.add(value);
+      }
+    }
+  }
+  const images = await Promise.all(linked.map(async (entry) => {
+    const asset = entry.asset_id && await readFilmObject(projectId, { type: 'asset', id: entry.asset_id });
+    const image = asset?.primary_image ?? entry.image_path;
+    check(image, 'A linked asset has no reference image: ' + (entry.asset_name ?? entry.asset_id));
+    return image;
+  }));
+  const references = [...new Set([scene?.establishing_frame_path, ...images, ...(args.body?.reference_image_paths ?? [])].filter(Boolean))];
+  const limit = storyboardLimit(modelId, drivers);
+  if (limit !== null && references.length > limit) {
+    const models = (drivers.image ?? []).map(({ driver_id }) => driver_id)
+      .filter((candidate) => (storyboardLimit(candidate, drivers) ?? -1) >= references.length);
+    refuse('generation.references_exceed_model', 'This model cannot use all of the shot references',
+      { references, limit, models: [...new Set(models)] });
+  }
+}
+
+async function inspectRecipe(projectId, record, args) {
+  if (!record.shot_id || !['generate_shot_frame', 'generate_shot_variation', 'generate_shot_video'].includes(record.name)) return null;
+  const shot = await readFilmObject(projectId, { type: 'shot', id: record.shot_id });
+  const recipe = shot?.generation_recipe;
+  if (!recipe || record.name === 'generate_shot_video') return null;
+  const saved = jsonSafe({
+    model: recipe.model_id,
+    addOns: recipe.params?.loras ?? [],
+    baseModel: recipe.params?.checkpoint_override ?? null,
+    references: recipe.reference_paths ?? [],
+  });
+  const requestedAddOns = args.body?.extra_params?.loras ?? [];
+  const differences = [];
+  if (saved.model !== record.model_id) differences.push({ field: 'model', requested: record.model_id, saved: saved.model });
+  if (journal.hashValue(saved.addOns) !== journal.hashValue(requestedAddOns)) {
+    differences.push({ field: 'addOns', requested: requestedAddOns, saved: saved.addOns });
+  }
+  const requestedBase = args.body?.extra_params?.checkpoint_override;
+  if (requestedBase && requestedBase !== saved.baseModel) {
+    differences.push({ field: 'baseModel', requested: requestedBase, saved: saved.baseModel });
+  }
+  const missing = (args.body?.reference_image_paths ?? []).filter((ref) => !saved.references.includes(ref));
+  if (missing.length) differences.push({ field: 'references', missing, saved: saved.references });
+  return { recipe: saved, recipeDifferences: differences };
+}
+
+async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, continuation } = {}) {
   const base = operationClasses[name] ?? 'unknown';
   if (base === 'unknown') refuse('operation.unclassified', 'This operation has no policy', { operation: name });
   if (base === 'read') return null;
@@ -279,8 +354,10 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
 
   const generation = ['generation', 'longTake'].includes(base);
   let free = false;
+  let drivers;
   if (generation) {
-    const [drivers, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
+    const [catalog, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
+    drivers = catalog;
     free = isFree(modelId, drivers, comfyConfig);
     if (base === 'longTake' && !free) {
       refuse('generation.paid_long_take', 'Use separate clips for this model', { model_id: modelId });
@@ -294,6 +371,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   if (!projectId && (generation || base === 'loss' || base === 'dependent')) {
     check(false, 'Provide the film project ID');
   }
+  if (name === 'create_project') await projectNameAvailable(args.body?.name);
   if (!projectId) return null;
   const { project, data } = await activeFilm(projectId);
   if (base === 'jobCheck') {
@@ -306,9 +384,14 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     }
     return { project, data, key: data.key, entry, reservation: entry, jobCheck: true, before: undefined };
   }
-  const objects = actionObjects(name, projectId, args, startingShot);
+  const objects = actionObjects(name, projectId,
+    sceneId ? { ...args, query: { ...args.query, scene_id: sceneId } } : args, startingShot);
   if (assetToSave) objects.unshift({ type: 'asset', id: assetToSave });
   const step = workStep(data, name, objects, args.body);
+  if (name === 'generate_shot_frame') await checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId });
+  if (continuation) {
+    assertAvailable(data, { session, objects: [{ type: 'shot', id: continuation }] });
+  }
   const before = startingShot || /^(?:create_|upload_)/.test(name) ? undefined
     : await previousState(name, projectId, objects, project);
   const policy = classify(name, before, args.body ?? args.query);
@@ -713,6 +796,8 @@ async function submit(name, args, permit) {
     uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The studio returned no job ID');
   }
   const holder = { key: decision.key, data: journal.read(decision.key), entry: decision.reservation };
+  const look = await inspectRecipe(project_id, record, args);
+  if (look) record.look = look;
   if (flags['submit-only']) {
     const result = updateJob(holder, record);
     return { ...pendingJob(holder, record), ...result };
@@ -726,7 +811,7 @@ function reservationView(entry) {
 
 function pendingJob(holder, record, outcome = 'in_progress', saved) {
   return {
-    outcome, result: saved ?? journal.cleanJobRecord(record), key: holder.key,
+    outcome, result: saved ?? journal.cleanJobRecord(record), key: holder.key, ...record?.look,
     revision: journal.read(holder.key).revision,
     step: holder.entry.stepId ? { id: holder.entry.stepId, status: outcome === 'in_progress' ? 'in_progress'
       : (holder.data.plan?.steps ?? holder.data.draftPlan?.steps ?? []).find(({ id }) => id === holder.entry.stepId)?.status } : null,
@@ -781,9 +866,10 @@ function updateJob(holder, record, { outcome, saved, reason, filePath } = {}) {
     const status = outcome === 'done' ? 'completed' : outcome === 'unknown' ? 'unknown'
       : outcome === 'failed' ? 'failed' : 'processing';
     const previous = data.generations.find(({ id }) => id === rowId);
+    const look = record?.look ?? (previous?.recipe ? { recipe: previous.recipe, recipeDifferences: previous.recipeDifferences } : null);
     const stored = jsonSafe(saved);
     const row = { id: rowId, reservationId: live.id, type: live.operation, status,
-      modelId: live.modelId, ...(stored === undefined ? {} : { saved: stored }) };
+      modelId: live.modelId, ...look, ...(stored === undefined ? {} : { saved: stored }) };
     if (previous) Object.assign(previous, row);
     else data.generations.push(row);
     if (step) {
@@ -799,6 +885,7 @@ function updateJob(holder, record, { outcome, saved, reason, filePath } = {}) {
     history.reservation = { ...reservationView(live), operation: live.operation, modelId: live.modelId };
     if (reason) history.reason = reason;
     if (stored !== undefined) history.after = stored;
+    if (look?.recipe) history.recipe = look.recipe;
     if (step) history.stepId = step.id;
     if (outcome === 'done' || outcome === 'failed') {
       data.reservations = data.reservations.filter(({ id }) => id !== live.id);
@@ -810,7 +897,7 @@ function updateJob(holder, record, { outcome, saved, reason, filePath } = {}) {
     }
     if (outcome === 'done') data.verifiedAt = at;
     return { step: step ? { id: step.id, status: step.status } : null, outsidePlan: Boolean(data.plan && !step),
-      recheck: [], next: undefined };
+      recheck: [], ...look, next: undefined };
   }, { requireRevision: false });
 }
 
@@ -1004,8 +1091,8 @@ async function main() {
   }
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
     {
-      const result = await storyboard(command, args, call, submit, (name, payload) =>
-        call(name, payload, { preflight: true, startingShot: true }));
+      const result = await storyboard(command, args, call, submit, (name, payload, details) =>
+        call(name, payload, { preflight: true, ...details }), refuse);
       return print(result?.outcome ? result : printable(result));
     }
   if (command === 'call') return print(printable(await call(operation,args)));

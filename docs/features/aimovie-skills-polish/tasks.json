@@ -269,7 +269,7 @@
         "tests/skills/inputs.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/13-generation-inputs.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",

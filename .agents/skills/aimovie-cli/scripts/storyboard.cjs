@@ -14,7 +14,7 @@ function shotRecipe(shot) {
     extra_params:{loras,checkpoint_override,megapixels}
   };
 }
-async function storyboard(command,args,call,submit,preflight) {
+async function storyboard(command,args,call,submit,preflight,refuse) {
   const {project_id,scene_id,shot_id,asset_id} = args;
   if (!project_id) throw Error('Missing project_id');
   await call('get_project',{project_id});
@@ -49,9 +49,31 @@ async function storyboard(command,args,call,submit,preflight) {
       }
     }
     const operation = command === 'shot' ? 'generate_shot_frame' : 'generate_shot_video';
+    const continuation = command === 'clip' ? args.continue_from : null;
+    let earlier;
+    let selected;
+    if (continuation) {
+      earlier = await call('get_shot', { project_id, path: { shot_id: continuation } });
+      selected = earlier.video_takes?.find((take) => take.selected ||
+        (earlier.video_clip_path && take.path === earlier.video_clip_path));
+      if (!selected) refuse('generation.no_selected_take', 'The earlier shot has no selected take', { shot_id: continuation });
+      body.mode ??= 'i2v';
+      body.skip_continuity = true;
+    }
     let permit;
+    if (!target || continuation) {
+      permit = await preflight(operation, { project_id, body: { ...body, shot_id: target ?? 'new-shot' } },
+        { startingShot: !target, sceneId: scene_id, continuation });
+    }
+    if (selected) {
+      await call('select_video_take', { project_id, query: { shot_id: continuation, take_id: selected.id } });
+      const refreshed = await call('get_shot', { project_id, path: { shot_id: continuation } });
+      if (!refreshed.last_frame_path) {
+        refuse('generation.no_file', 'The studio did not extract the selected take’s last frame', { shot_id: continuation }, 1);
+      }
+      body.first_frame_path = refreshed.last_frame_path;
+    }
     if (!target) {
-      permit = await preflight(operation, { project_id, body: { ...body, shot_id: 'new-shot' } });
       const created=await call('create_shot',{project_id,body:create});
       target=created.id;
       process.stderr.write(JSON.stringify({project_id,shot_id:target})+'\n');
