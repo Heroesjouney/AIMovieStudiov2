@@ -159,7 +159,7 @@
         "tests/skills/setup-consent-rules.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/08-consent-rules.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",

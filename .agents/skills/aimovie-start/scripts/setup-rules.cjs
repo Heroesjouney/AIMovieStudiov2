@@ -525,3 +525,135 @@ function nextStep({ scope, engine, settings = [], restartNeeded = false, models 
 }
 
 Object.assign(module.exports, { memoryVerdict, fileReport, missingNodes, nextStep });
+
+const consentFields = {
+  download: ['name', 'size', 'source', 'destination'],
+  test: ['model', 'studioModelId'],
+  deletion: ['projectId', 'createdAt', 'name', 'contents'],
+};
+
+function consentItem(kind, item) {
+  return Object.fromEntries(consentFields[kind].map((field) => [field, structuredClone(item[field])]));
+}
+
+function storeOffer(record, kind, items, at) {
+  record.offers = record.offers.filter((offer) => offer.kind !== kind);
+  if (!items.length) return null;
+  const offer = { id: 'offer-' + randomUUID(), kind, at, items: items.map((item) => consentItem(kind, item)) };
+  record.offers.push(offer);
+  return offer;
+}
+
+function acceptOffer(record, id, words, at) {
+  if (!text(words)) throw new SetupError('input.invalid', 'The director’s words are required.');
+  const current = record.offers.find((offer) => offer.id === id);
+  if (!current) throw new SetupError('consent.offer_changed', 'The offer is no longer current.', {}, 2);
+  const consent = { id: 'consent-' + randomUUID(), kind: current.kind, at, words,
+    items: structuredClone(current.items) };
+  record.offers = record.offers.filter((offer) => offer.id !== id);
+  record.consents.push(consent);
+  return { consentId: consent.id, kind: consent.kind };
+}
+
+function sortedContents(item) {
+  return item.contents.map(({ type, id, sha256 }) => JSON.stringify([type, id, sha256])).sort();
+}
+
+function changedFields(kind, agreed, current) {
+  return consentFields[kind].filter((field) => field === 'contents'
+    ? JSON.stringify(sortedContents(agreed)) !== JSON.stringify(sortedContents(current))
+    : agreed[field] !== current[field]);
+}
+
+function matchConsent(record, kind, items, { satisfied = () => false } = {}) {
+  const key = consentFields[kind][0];
+  const candidates = record.consents.filter((consent) => consent.kind === kind).reverse();
+  let usedUp = false;
+  let closest = null;
+  for (const consent of candidates) {
+    const unused = consent.items.filter((entry) => !entry.usedAt);
+    const active = unused.filter((entry) => !satisfied(entry));
+    if (items.length && items.every((item) => consent.items.some((entry) =>
+      entry.usedAt && changedFields(kind, entry, item).length === 0))) usedUp = true;
+    const pool = [...active];
+    const changes = [];
+    for (const item of items) {
+      const index = pool.findIndex((entry) => entry[key] === item[key]);
+      if (index < 0) {
+        changes.push({ [key]: item[key], fields: [key] });
+        continue;
+      }
+      const [entry] = pool.splice(index, 1);
+      const fields = changedFields(kind, entry, item);
+      if (fields.length) changes.push({ [key]: item[key], fields });
+    }
+    if (kind !== 'test') {
+      changes.push(...pool.map((entry) => ({ [key]: entry[key], fields: [key] })));
+    }
+    if (!changes.length && items.length) return { consent };
+    if (changes.length && (!closest || changes.length < closest.length)) closest = changes;
+  }
+  if (usedUp) return { reason: 'used_up' };
+  if (!candidates.length) return { reason: 'none_recorded' };
+  return { reason: 'changed', changes: closest ?? [] };
+}
+
+function videoDownloadsAllowed(record, models) {
+  if (record?.models.image.confirmation) return true;
+  if (['failed', 'stopped', 'unknown'].includes(record?.models.image.test?.state)) return false;
+  return modelIds.every((model) => models.get(model)?.verdict.verdict === 'fits');
+}
+
+function downloadSelection(models, videoAllowed) {
+  const items = [];
+  const withheld = [];
+  for (const model of modelIds) {
+    const files = models[model];
+    if (!files) continue;
+    const outstanding = files.filter(({ state }) => state !== 'installed');
+    const restricted = outstanding.filter(({ blocked }) => blocked);
+    const mismatched = outstanding.filter(({ state }) => state === 'mismatch');
+    const comparisons = restricted.filter(({ state }) => state === 'not_compared');
+    const missingBlocked = restricted.filter(({ state }) => state !== 'not_compared' && state !== 'mismatch');
+    const downloadFiles = outstanding.filter(({ state, blocked }) => !blocked && ['missing', 'partial'].includes(state));
+    let reason;
+    let named = [];
+    if (mismatched.length) {
+      reason = 'mismatch';
+      named = mismatched;
+    } else if (missingBlocked.length) {
+      reason = 'blocked_file';
+      named = missingBlocked;
+    } else if (comparisons.length) {
+      reason = 'not_compared';
+      named = comparisons;
+    } else if (model === 'video' && !videoAllowed && downloadFiles.length) {
+      reason = 'image_first';
+    }
+    if (reason) {
+      withheld.push({ model, reason, files: named.map(({ item, blocked }) => ({ name: item.name, blocked })) });
+    } else {
+      items.push(...downloadFiles.map(({ item }) => item));
+    }
+  }
+  return { items, withheld };
+}
+
+function downloadSpace(items) {
+  const totals = new Map();
+  for (const { volume, free, size, received = 0 } of items) {
+    const entry = totals.get(volume) ?? { path: volume, free: free ?? null, size: 0, received: 0 };
+    if (free == null || entry.free === null) entry.free = null;
+    else entry.free = Math.min(entry.free, free);
+    entry.size += size;
+    entry.received += Math.min(Math.max(received, 0), size);
+    totals.set(volume, entry);
+  }
+  return [...totals.values()].map(({ path, free, size, received }) => {
+    const needed = size + Math.ceil(size / 10) - received;
+    return { path, free, needed, missing: free === null ? null : Math.max(0, needed - free) };
+  });
+}
+
+Object.assign(module.exports, { storeOffer, acceptOffer, matchConsent, videoDownloadsAllowed,
+  downloadSelection, downloadSpace, changedFields });
