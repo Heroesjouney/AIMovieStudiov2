@@ -9,8 +9,8 @@ files_hint: ["tests/skills/helpers/fake-studio.cjs", "tests/skills/fake-studio.t
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Build the fake studio that the skill tests run against

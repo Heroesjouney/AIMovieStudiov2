@@ -1,0 +1,277 @@
+const { execFile } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { once } = require('node:events');
+const { mkdtemp, rm } = require('node:fs/promises');
+const { createServer } = require('node:http');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const schema = require('../../../.agents/skills/aimovie-cli/references/openapi.json');
+
+const routes = Object.entries(schema.paths).flatMap(([path, methods]) => {
+  const parts = path.split('/').filter(Boolean);
+  return Object.entries(methods).map(([method, operation]) => ({
+    method: method.toUpperCase(),
+    operationId: operation.operationId,
+    parts,
+  }));
+}).sort((a, b) => a.parts.filter((part) => part.startsWith('{')).length
+  - b.parts.filter((part) => part.startsWith('{')).length);
+
+function matchRoute(method, path) {
+  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const route = routes.find((candidate) => candidate.method === method
+    && candidate.parts.length === parts.length
+    && candidate.parts.every((part, index) => part === parts[index] || part.startsWith('{')));
+  if (!route) return null;
+  const params = Object.fromEntries(route.parts.flatMap((part, index) =>
+    part.startsWith('{') ? [[part.slice(1, -1), parts[index]]] : []));
+  return { operationId: route.operationId, params };
+}
+
+function findOrFail(map, key) {
+  if (!map.has(key)) throw Object.assign(new Error('Not found'), { status: 404 });
+  return map.get(key);
+}
+
+async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new Date() } = {}) {
+  const progressDir = await mkdtemp(join(tmpdir(), 'aimovie-fake-'));
+  const projects = new Map();
+  const scenes = new Map();
+  const shots = new Map();
+  const assets = new Map();
+  const timelines = new Map();
+  const media = new Map();
+  const jobs = new Map();
+  const scripts = [];
+  const responses = new Map();
+  const requests = [];
+  let stopPromise;
+
+  function rows(map, projectId) {
+    if (!map.has(projectId)) map.set(projectId, new Map());
+    return map.get(projectId);
+  }
+
+  function resource(type, map, request) {
+    const { method, params, query, body } = request;
+    const projectId = params.project_id ?? body?.project_id ?? query.project_id;
+    const collection = rows(map, projectId);
+    const id = params[type + '_id'];
+    switch (method) {
+      case 'GET':
+        if (id) return findOrFail(collection, id);
+        return [...collection.values()].filter((item) => !query.scene_id || item.scene_id === query.scene_id);
+      case 'POST': {
+        const item = { ...body, id: randomUUID(), project_id: projectId };
+        if (type === 'shot') {
+          item.video_takes = [];
+          item.status = 'draft';
+        }
+        collection.set(item.id, item);
+        return item;
+      }
+      case 'PUT': {
+        const item = findOrFail(collection, id);
+        Object.assign(item, body);
+        return item;
+      }
+      case 'DELETE':
+        findOrFail(collection, id);
+        collection.delete(id);
+        return { status: 'deleted' };
+    }
+  }
+
+  function projectView(project) {
+    return {
+      ...project,
+      created_at: project.created_at ?? now().toISOString(),
+      asset_count: rows(assets, project.id).size,
+      shot_count: rows(shots, project.id).size,
+    };
+  }
+
+  function pickTake(shot, take) {
+    shot.last_frame_path = `/assets/${shot.project_id}/shots/${shot.id}/last_frame.png`;
+    media.set(shot.last_frame_path, Buffer.from(take.id));
+  }
+
+  function poll(jobId) {
+    const job = jobs.get(jobId);
+    if (!job) return { status: 'failed', error: 'Job not found' };
+    const state = { ...job.states[Math.min(job.checks++, job.states.length - 1)] };
+    if (state.status === 'completed' && !state.empty && job.kind === 'video') {
+      if (!job.take) {
+        const { project_id: project, shot_id: id, model_id } = job.input;
+        const shot = findOrFail(rows(shots, project), id);
+        const takeId = randomUUID();
+        const takePath = `/assets/${project}/shots/${id}/${takeId}.mp4`;
+        const selected = shot.video_takes.length === 0;
+        job.take = { id: takeId, path: takePath, model_id, selected };
+        shot.video_takes.push(job.take);
+        media.set(takePath, Buffer.from(takeId));
+        pickTake(shot, job.take);
+        if (selected) {
+          shot.video_clip_path = takePath;
+          shot.status = 'video_generated';
+        }
+      }
+      state.video_url ??= job.take.path;
+    }
+    delete state.empty;
+    return state;
+  }
+
+  function handle(request) {
+    const { operationId, method, params, query, body } = request;
+    if (responses.has(operationId)) return responses.get(operationId)(request);
+    if (operationId.startsWith('health_check_')) return { status: 'ok' };
+    if (operationId.startsWith('root_')) return { status: 'ok' };
+    if (operationId.startsWith('list_projects_')) return [...projects.values()].map(projectView);
+    if (operationId.startsWith('create_project_')) {
+      const id = body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (projects.has(id)) throw Object.assign(new Error('Project already exists'), { status: 409 });
+      const project = { ...body, id, created_at: now().toISOString() };
+      projects.set(id, project);
+      return projectView(project);
+    }
+    if (operationId.startsWith('get_project_')) return projectView(findOrFail(projects, params.project_id));
+    if (operationId.startsWith('delete_project_')) {
+      const id = params.project_id;
+      findOrFail(projects, id);
+      for (const map of [projects, scenes, shots, assets, timelines]) map.delete(id);
+      for (const path of media.keys()) if (path.startsWith(`/assets/${id}/`)) media.delete(path);
+      return { status: 'deleted', project_id: id };
+    }
+    if (operationId.startsWith('get_timeline_')) {
+      return timelines.get(params.project_id) ?? {
+        projectId: params.project_id, fps: 24,
+        format: { aspectRatio: '16:9', width: 1920, height: 1080 },
+        videoTracks: [], audioTracks: [],
+      };
+    }
+    if (operationId.startsWith('save_timeline_')) {
+      timelines.set(params.project_id, body);
+      return body;
+    }
+    if (operationId.startsWith('select_video_take_') || operationId.startsWith('delete_video_take_')) {
+      const { project_id: project, shot_id: id, take_id: takeId } = { ...query, ...body };
+      const shot = findOrFail(rows(shots, project), id);
+      const take = shot.video_takes.find(({ id }) => id === takeId);
+      if (!take) throw Object.assign(new Error('Take not found'), { status: 404 });
+      if (method === 'DELETE') {
+        shot.video_takes = shot.video_takes.filter(({ id }) => id !== takeId);
+        media.delete(take.path);
+        if (take.selected) shot.video_clip_path = null;
+        return { status: 'deleted', take_id: takeId };
+      }
+      for (const item of shot.video_takes) item.selected = item === take;
+      pickTake(shot, take);
+      shot.video_clip_path = take.path;
+      return { status: 'selected', take_id: takeId, video_clip_path: take.path };
+    }
+    if (params.job_id && /status/.test(operationId)) return poll(params.job_id);
+    const generation = /^(generate_(shot_frame|shot_video|retake|long_take|shot_variation|camera_angles|image|asset_sheet|character_sheet|turnaround_sheet|tts)|start_audio_job|render_timeline)_/.exec(operationId);
+    if (generation) {
+      const kind = /shot_video|retake|long_take/.test(operationId) ? 'video' : 'generic';
+      const job_id = randomUUID();
+      jobs.set(job_id, {
+        kind, input: { ...params, ...query, ...body }, checks: 0,
+        states: scripts.shift() ?? [{ status: 'processing' }],
+      });
+      return { job_id, status: 'pending' };
+    }
+    if (operationId.startsWith('get_all_drivers_')) return drivers;
+    const driverType = /^get_(image|video|audio)_drivers_/.exec(operationId);
+    if (driverType) return drivers[driverType[1]] ?? [];
+    if (operationId.startsWith('get_comfy_config_')) return comfyConfig;
+    for (const [type, map] of [['scene', scenes], ['shot', shots], ['asset', assets]]) {
+      if (new RegExp(`^(list_${type}s|(create|get|update|delete)_${type})_api_${type}s_`).test(operationId)) {
+        return resource(type, map, request);
+      }
+    }
+    throw Object.assign(new Error(`No fake response for ${operationId}`), { status: 501 });
+  }
+
+  const server = createServer(async (incoming, response) => {
+    try {
+      const url = new URL(incoming.url, 'http://127.0.0.1');
+      const method = incoming.method;
+      const path = url.pathname;
+      if (path === '/openapi.json' && method === 'GET') {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify(schema));
+        return;
+      }
+      const route = matchRoute(method, path);
+      const request = {
+        method, path, operationId: route?.operationId ?? null,
+        params: route?.params ?? {}, query: Object.fromEntries(url.searchParams),
+      };
+      requests.push(request);
+      if (!route && (method === 'GET' || method === 'HEAD') && media.has(path)) {
+        response.end(method === 'HEAD' ? undefined : media.get(path));
+        return;
+      }
+      if (!route) throw Object.assign(new Error('Not found'), { status: 404 });
+      const chunks = [];
+      for await (const chunk of incoming) chunks.push(chunk);
+      if (chunks.length) {
+        const raw = Buffer.concat(chunks);
+        request.body = incoming.headers['content-type']?.includes('application/json')
+          ? JSON.parse(raw) : raw;
+      }
+      const result = await handle(request);
+      if (Buffer.isBuffer(result)) {
+        response.end(result);
+        return;
+      }
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify(result));
+    } catch (error) {
+      response.statusCode = error.status ?? 500;
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ detail: error.message }));
+    }
+  });
+
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+  } catch (error) {
+    await rm(progressDir, { recursive: true, force: true });
+    throw error;
+  }
+  const url = `http://127.0.0.1:${server.address().port}`;
+  return {
+    url, progressDir, requests, projects, scenes, shots, assets, timelines, media,
+    count: (operationId) => requests.filter((request) => request.operationId === operationId).length,
+    restart: () => jobs.clear(),
+    respond: (operationId, responder) => responses.set(operationId, responder),
+    scriptJob(states) {
+      if (!Array.isArray(states) || states.length === 0) throw new TypeError('Expected at least one job state');
+      scripts.push(structuredClone(states));
+    },
+    run(script, args = [], { env, ...options } = {}) {
+      return new Promise((resolve, reject) => {
+        execFile(process.execPath, [script, ...args], {
+          ...options, env: { ...process.env, ...env, AIMOVIE_URL: url, AIMOVIE_PROGRESS_DIR: progressDir },
+        }, (error, stdout, stderr) => {
+          if (error && typeof error.code !== 'number') reject(error);
+          else resolve({ stdout, stderr, code: error?.code ?? 0 });
+        });
+      });
+    },
+    stop() {
+      if (!stopPromise) {
+        stopPromise = new Promise((resolve, reject) => {
+          server.close((error) => error ? reject(error) : resolve());
+          server.closeAllConnections();
+        }).finally(() => rm(progressDir, { recursive: true, force: true }));
+      }
+      return stopPromise;
+    },
+  };
+}
+
+module.exports = { startFakeStudio };
