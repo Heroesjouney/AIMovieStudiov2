@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/journal.cjs", ".agents/skills
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Move journal storage into a module with safe locking and film identity

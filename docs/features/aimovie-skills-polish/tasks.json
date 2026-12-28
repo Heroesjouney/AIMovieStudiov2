@@ -51,7 +51,7 @@
         "tests/skills/journal-storage.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/03-journal-storage.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",
