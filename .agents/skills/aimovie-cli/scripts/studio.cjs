@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const execFileAsync = promisify(execFile);
 const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
 const { classify, defaultModels, isFree, operationClasses } = require('./policy.cjs');
@@ -160,7 +164,7 @@ function workStep(data, name, references, body) {
     if (!explicit) refuse('step.not_found', 'The named step is missing', { stepId: flags.step });
     return explicit;
   }
-  const criterion = name === 'update_scene' && Object.hasOwn(body ?? {}, 'establishing_frame_path')
+  const criterion = name === 'render_timeline' ? 'export_matches' : name === 'update_scene' && Object.hasOwn(body ?? {}, 'establishing_frame_path')
     ? 'establishing_frame_set' : stepChecks[name];
   if (!criterion) return null;
   const matches = steps.filter(({ criterion: check }) => check.check === criterion);
@@ -673,7 +677,7 @@ function printable(result) {
 async function call(name, args = {}, internal = {}) {
   const baseClass = operationClasses[name];
   if (!baseClass) refuse('operation.unclassified', 'This operation has no policy', { operation: name });
-  if (baseClass === 'export') refuse('operation.use_export', 'Use export for this operation', { operation: name });
+  if (baseClass === 'export' && !internal.skipGuard) refuse('operation.use_export', 'Use export for this operation', { operation: name });
   if (baseClass === 'studioWide' && name.startsWith('delete_')) {
     refuse('operation.unclassified', 'Make this change in studio settings', { doInStudio: true, operation: name });
   }
@@ -1284,6 +1288,175 @@ async function reviewFilm(args) {
   }
 }
 
+const outputSizes = { '720p': [1280, 720], '1080p': [1920, 1080], '4k': [3840, 2160] };
+const editorHandoff = { soundIncluded: false, relinkNeeded: true };
+
+function vaultPath(value) {
+  try {
+    const url = new URL(value, origin);
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+      !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+    const pathname = url.pathname.replace(/^\/api\/assets\//, '/assets/');
+    return pathname.startsWith('/assets/') ? pathname : null;
+  } catch {
+    return null;
+  }
+}
+
+async function probeFile(file) {
+  try {
+    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file],
+      { timeout: 15000, maxBuffer: 1024 * 1024 });
+    const value = JSON.parse(stdout);
+    const video = value.streams?.find((stream) => stream.codec_type === 'video');
+    const audio = value.streams?.find((stream) => stream.codec_type === 'audio');
+    return { width: video?.width, height: video?.height, audio: Boolean(audio),
+      duration: Number(value.format?.duration ?? video?.duration ?? audio?.duration) };
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    return null;
+  }
+}
+
+async function inspectClipMedia(media, video, dimensionsKnown) {
+  if (!media) return { available: false, probe: null };
+  if (!video || dimensionsKnown) return { available: Boolean(await mediaHash(media)), probe: null };
+  const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'aimovie-media-'));
+  try {
+    const file = path.join(directory, 'clip' + path.extname(media));
+    try {
+      const response = await request(media);
+      await pipeline(response.body, fs.createWriteStream(file, { flags: 'wx' }));
+    } catch (error) {
+      if (error.details?.status === 404) return { available: false, probe: null };
+      throw error;
+    }
+    const { size } = await fs.promises.stat(file);
+    return { available: size > 0, probe: size ? await probeFile(file) : null };
+  } finally {
+    await fs.promises.rm(directory, { recursive: true, force: true });
+  }
+}
+
+function sameShape(firstWidth, firstHeight, secondWidth, secondHeight) {
+  if (![firstWidth, firstHeight, secondWidth, secondHeight].every((value) => Number.isFinite(value) && value > 0)) return true;
+  return Math.abs(firstWidth / firstHeight - secondWidth / secondHeight) < 0.002;
+}
+
+function editTiming(clip, probe) {
+  const trimIn = Number(clip.trimInSeconds ?? 0);
+  const trimOut = Number(clip.trimOutSeconds);
+  const hasOut = clip.trimOutSeconds != null && Number.isFinite(trimOut) && trimOut > trimIn;
+  const available = Number(clip.mediaDurationSeconds ?? probe?.duration);
+  const duration = hasOut ? trimOut - trimIn : available > trimIn ? available - trimIn : 5;
+  const speed = Number(clip.speed ?? 1);
+  const start = Number(clip.startTime ?? 0);
+  return { start, end: start + duration / (speed > 0 ? speed : 1),
+    duration, renderDuration: hasOut ? trimOut - trimIn : 5, hasOut };
+}
+
+async function inspectEdit(args) {
+  const projectId = args.project_id;
+  const preset = args.preset ?? 'source';
+  check(projectId && (preset === 'source' || Object.hasOwn(outputSizes, preset)),
+    'Provide project_id and a supported output preset');
+  const { project, data } = await activeFilm(projectId);
+  const [timeline, shots] = await Promise.all([
+    call('get_timeline', { project_id: projectId }), call('list_shots', { project_id: projectId }),
+  ]);
+  const format = { width: 1920, height: 1080, aspectRatio: '16:9', ...timeline.format };
+  const [width, height] = outputSizes[preset] ?? [format.width, format.height];
+  const entries = ['videoTracks', 'audioTracks'].flatMap((type) => (timeline[type] ?? []).flatMap((track) =>
+    (track.clips ?? []).map((clip) => ({ clip, track, video: type === 'videoTracks', media: vaultPath(clip.sourceUrl) }))));
+  const sources = new Map();
+  for (const entry of entries) {
+    if (!entry.media) continue;
+    const video = entry.video;
+    const dimensionsKnown = Boolean(entry.clip.width && entry.clip.height);
+    const planned = sources.get(entry.media);
+    if (!planned) sources.set(entry.media, { video, dimensionsKnown });
+    else if (video && !dimensionsKnown) sources.set(entry.media, { video, dimensionsKnown });
+  }
+  const inspected = new Map(await Promise.all([...sources].map(async ([file, opts]) =>
+    [file, await inspectClipMedia(file, opts.video, opts.dimensionsKnown)])));
+  const knownShots = Array.isArray(shots) ? shots : shots.shots ?? [];
+  const takes = new Map(knownShots.flatMap((shot) => (shot.video_takes ?? []).map((take) =>
+    [vaultPath(take.path), { shot, take }])));
+  const approvals = new Map((data?.shots ?? []).map(({ id, approvedTakes }) =>
+    [id, new Set(approvedTakes?.map(({ takeId }) => takeId))]));
+  const unavailable = [];
+  const unapproved = [];
+  const losses = [];
+  const add = (kind, detail) => losses.push({ kind, detail });
+  let duration = 0;
+  let videoEnd = 0;
+  const video = [];
+  for (const entry of entries) {
+    const { clip, track, media } = entry;
+    const file = inspected.get(media);
+    const match = media && takes.get(media);
+    const detail = { clipId: clip.id, name: clip.name ?? clip.id, path: media,
+      ...(match ? { shotId: match.shot.id, shotName: match.shot.name, takeId: match.take.id } : {}) };
+    if (!file?.available) unavailable.push(detail);
+    if (match && !approvals.get(match.shot.id)?.has(match.take.id)) unapproved.push(detail);
+    const time = editTiming(clip, file?.probe);
+    duration = Math.max(duration, time.end);
+    const label = (clip.name ?? clip.id) + ' (' + clip.id + ')';
+    if (entry.video) video.push(time);
+    if (!entry.video && time.start > 0) add('sound_start', label + ' starts at ' + time.start + 's but export starts it at 0s');
+    if (clip.speed && clip.speed !== 1) add('speed', label + ' uses ' + clip.speed + '× playback');
+    if (clip.transitionIn || clip.transitionOut) add('transition', label + ' has a transition');
+    if ((clip.volume !== undefined && clip.volume !== 1) || (track.volume !== undefined && track.volume !== 1)
+      || clip.fadeInSeconds > 0 || clip.fadeOutSeconds > 0) add('other', label + ' uses volume changes or fades');
+    if (!time.hasOut && Math.abs(time.duration - 5) > 0.01) {
+      add('other', label + ' has no end trim and the renderer uses 5s instead of ' + time.duration + 's');
+    } else if (!time.hasOut && !Number.isFinite(file?.probe?.duration) && !clip.mediaDurationSeconds) {
+      add('other', label + ' has no end trim and the renderer assumes 5s');
+    }
+    if (entry.video && !sameShape(clip.width ?? file?.probe?.width, clip.height ?? file?.probe?.height, width, height)) {
+      add('picture_shape', label + ' will be fitted to ' + width + '×' + height);
+    }
+  }
+  for (const time of video.sort((a, b) => a.start - b.start)) {
+    if (time.start - videoEnd > 0.01) add('gap', 'Picture gap from ' + videoEnd + 's to ' + time.start + 's');
+    if (videoEnd - time.start > 0.01) add('overlap', 'Picture overlap from ' + time.start + 's to ' + Math.min(videoEnd, time.end) + 's');
+    videoEnd = Math.max(videoEnd, time.end);
+  }
+  if (!sameShape(width, height, format.width, format.height)) {
+    add('picture_shape', 'The ' + preset + ' preset changes the edit’s picture shape');
+  }
+  const exportStep = workStep(data, 'render_timeline', [{ type: 'edit', id: projectId }], {});
+  const rows = data?.history.flatMap((event) =>
+    event.operation === 'accept-losses' && event.stepId === null ? event.losses ?? [] : []) ?? [];
+  const recorded = exportStep?.acceptedLosses ?? rows;
+  const accepted = losses.filter((loss) => recorded.some((entry) => entry.kind === loss.kind && entry.detail === loss.detail));
+  const report = {
+    ready: video.length > 0 && !unavailable.length && !unapproved.length,
+    unavailable, unapproved, losses, accepted,
+    edit: { aspectRatio: format.aspectRatio, width, height, duration, fps: timeline.fps ?? 24 },
+    editorHandoff,
+  };
+  return { report, project, data, timeline, exportStep, media: [...sources.keys()], preset };
+}
+
+async function handoffExport(args, mode, edit) {
+  check(flags.out, 'Provide --out for the editing file');
+  const result = await call('export_' + mode, { project_id: args.project_id }, { skipGuard: true });
+  await fs.promises.writeFile(flags.out, typeof result === 'string' ? result : JSON.stringify(result), { flag: 'wx' });
+  journal.recordStudioChange({
+    ...edit.project, key: edit.data?.key, operation: 'export_' + mode, object: { type: 'edit', id: args.project_id },
+    before: null, after: { file: flags.out, media: edit.media },
+  });
+  return { file: flags.out, media: edit.media, ...editorHandoff };
+}
+
+async function exportCommand(args, mode) {
+  check(['check', 'edl', 'xml'].includes(mode), 'Use export check, export edl, or export xml');
+  const edit = await inspectEdit(args);
+  if (mode === 'check') return edit.report;
+  return handoffExport(args, mode, edit);
+}
+
 async function main() {
   if (!command || flags.help || command === 'help') return print(usage);
   check(extra.length === 0, 'Unexpected arguments');
@@ -1302,6 +1475,10 @@ async function main() {
   if (command === 'routes') return print([...routes].filter(([key,op])=>!operation || (key+' '+op.url).includes(operation))
     .map(([name,op])=>[name,op.method,op.url]));
   if (command === 'schema') return print(describe(operation));
+  if (command === 'export') {
+    const result = await exportCommand(args, operation);
+    return process.stdout.write(JSON.stringify(result, redact, 2) + '\n');
+  }
   if (command === 'confirm') return print(await confirmSteps(args));
   if (command === 'download') {
     check(flags.out && args.url?.startsWith('/assets/'), 'Expected /assets/ URL and --out');

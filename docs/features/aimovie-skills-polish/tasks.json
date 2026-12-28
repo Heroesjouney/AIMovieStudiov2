@@ -339,7 +339,7 @@
         "tests/skills/export-check.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/16-export-check.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T17",
