@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T14 — Confirm steps against the studio

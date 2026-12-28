@@ -231,7 +231,7 @@ function verifyPlan(steps, mode, existing = new Set()) {
       const allowed = [...definitionFields];
       if (!existing.has(id)) {
         allowed.push('links', 'notes');
-        if (mode === 'draft') allowed.push('status', 'obstacle', 'skip', 'acceptedLosses', 'fingerprint');
+        if (mode === 'draft') allowed.push('status', 'obstacle', 'skip', 'acceptedLosses', 'fingerprint', 'confirmation');
       }
       const extra = Object.keys(step).filter((name) => !allowed.includes(name));
       if (extra.length) fault(id, 'invalid_field', extra);
@@ -950,6 +950,33 @@ function otherFilm(input) {
   }, { allowCreate: true });
 }
 
+function markConfirmed(step, snapshot, now, words) {
+  step.status = 'done';
+  delete step.obstacle;
+  delete step.skip;
+  step.fingerprint = buildFingerprint(step, snapshot, now);
+  if (step.criterion.check === 'director_confirmed') step.confirmation = { at: now, words };
+}
+
+function confirmJournalSteps(input) {
+  return changeJournal(input, 'confirm', (data, history, now) => {
+    const steps = [];
+    for (const { step: observed, snapshot, words } of input.results) {
+      const step = findStep(data, observed.id);
+      if (!isDeepStrictEqual(step, observed) || data.reservations?.some(({ stepId }) => stepId === step.id)) {
+        throw new JournalError('journal.stale_revision', 'A step changed before confirmation', { revision: data.revision });
+      }
+      markConfirmed(step, snapshot, now, words);
+      steps.push({ id: step.id, status: step.status });
+    }
+    history.source = 'studio';
+    history.note = 'Confirmed plan steps against studio evidence';
+    history.steps = steps;
+    data.verifiedAt = now;
+    return { steps };
+  });
+}
+
 function recordStudioChange(input) {
   return changeJournal(input, input.operation, (data, history, now) => {
     const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
@@ -964,10 +991,7 @@ function recordStudioChange(input) {
     const recheck = invalidateSteps(steps, changed.map(({ stepId }) => stepId));
     if (step && input.links) step.links = { ...step.links, ...input.links };
     if (step && input.confirmed && !recheck.includes(step.id) && step.status !== 'skipped') {
-      step.status = 'done';
-      delete step.obstacle;
-      delete step.skip;
-      step.fingerprint = buildFingerprint(step, input.snapshot, now);
+      markConfirmed(step, input.snapshot, now, input.words);
     }
     if (input.object?.type === 'shot' && input.shot) {
       const { id, scene_id: sceneId, name } = input.shot;
@@ -1143,5 +1167,5 @@ function save(input) {
 }
 
 module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
-  buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange,
+  buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

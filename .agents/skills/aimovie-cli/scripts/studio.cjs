@@ -257,8 +257,12 @@ async function mediaHash(file) {
   try {
     const response = await request(url);
     const hash = createHash('sha256');
-    for await (const chunk of response.body) hash.update(chunk);
-    return hash.digest('hex');
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      hash.update(chunk);
+    }
+    return size ? hash.digest('hex') : null;
   } catch (error) {
     if (error.details?.status === 404) return null;
     throw error;
@@ -507,20 +511,104 @@ async function stepSnapshot(projectId, step, read = (target) => readFilmObject(p
     asset?.primary_image, take?.path, earlierTake?.path, ...references.map((ref) => ref.image_path),
     ...assets.map((entry) => entry?.primary_image), ...(approvedTakes ?? []).map((entry) => entry.path)].filter(Boolean));
   const fileHashes = Object.fromEntries(await Promise.all([...files].map(async (file) => [file, await mediaHash(file)])));
-  return { shot, scene, asset, take, earlierTake, fileHashes, assets: assets.filter(Boolean), timeline, approvedTakes };
+  return { shot, scene, asset, take, earlierTake, references, fileHashes, assets: assets.filter(Boolean), timeline, approvedTakes };
 }
 
-function resultConfirmed(step, snapshot) {
-  switch (step?.criterion.check) {
-    case 'scene_saved': return Boolean(snapshot.scene);
-    case 'shot_saved': return Boolean(snapshot.shot);
-    case 'asset_image_saved': return Boolean(snapshot.fileHashes[snapshot.asset?.primary_image]);
-    case 'references_linked': return Boolean(snapshot.shot?.assets?.length || snapshot.scene?.reference_assets?.length);
-    case 'establishing_frame_set': return Boolean(snapshot.fileHashes[snapshot.scene?.establishing_frame_path]);
-    case 'frame_saved': return Boolean(snapshot.fileHashes[snapshot.shot?.frame_image_path]);
-    case 'sound_saved': return Boolean(snapshot.fileHashes[step.links?.path]);
-    default: return false;
+function confirmationFailure(step, snapshot, data, words) {
+  const { shot, scene, asset, take, fileHashes, timeline } = snapshot;
+  const links = step.links ?? {};
+  const readable = (file) => Boolean(file && fileHashes[file]);
+  let confirmed = false;
+  switch (step.criterion.check) {
+    case 'scene_saved':
+      confirmed = Boolean(scene);
+      break;
+    case 'shot_saved':
+      confirmed = Boolean(shot);
+      break;
+    case 'asset_image_saved':
+      confirmed = readable(asset?.primary_image) && (!links.path || links.path === asset.primary_image);
+      break;
+    case 'references_linked': {
+      const references = snapshot.references ?? [];
+      const ids = new Set(references.map(({ asset_id }) => asset_id));
+      const paths = new Map(snapshot.assets.map(({ id, primary_image }) => [id, primary_image]));
+      confirmed = references.length > 0 && (!links.assetId || ids.has(links.assetId))
+        && references.every((reference) => readable(paths.get(reference.asset_id) ?? reference.image_path));
+      break;
+    }
+    case 'establishing_frame_set':
+      confirmed = readable(scene?.establishing_frame_path) && (!links.path || links.path === scene.establishing_frame_path);
+      break;
+    case 'frame_saved':
+      confirmed = readable(shot?.frame_image_path) && (!links.path || links.path === shot.frame_image_path);
+      break;
+    case 'take_approved':
+      if (take && !data?.shots?.find(({ id }) => id === links.shotId)?.approvedTakes?.some(({ takeId }) => takeId === take.id)) {
+        return 'step.approval_missing';
+      }
+      confirmed = readable(take?.path) && (!links.path || links.path === take.path);
+      break;
+    case 'sound_saved':
+      confirmed = readable(links.path);
+      break;
+    case 'clips_in_edit': {
+      const clips = [...(timeline?.videoTracks ?? []), ...(timeline?.audioTracks ?? [])].flatMap((track) => track.clips ?? []);
+      confirmed = clips.some((clip) => (links.path || links.shotId || links.takeId) &&
+        (!links.path || clip.sourceUrl === links.path) &&
+        (!links.shotId || clip.sourceId === links.shotId) &&
+        (!links.takeId || clip.sourceId === links.takeId || clip.takeId === links.takeId));
+      break;
+    }
+    case 'export_matches':
+      confirmed = readable(links.path) && Boolean(step.fingerprint)
+        && journal.compareFingerprints(step.fingerprint, journal.buildFingerprint(step, snapshot)).length === 0;
+      break;
+    case 'director_confirmed':
+      if (typeof words !== 'string' || !words.trim()) return 'step.approval_missing';
+      confirmed = !links.path || readable(links.path);
+      break;
   }
+  return confirmed ? null : 'step.not_confirmed';
+}
+
+async function confirmSteps(args) {
+  check(args.project_id && Array.isArray(args.steps) && args.steps.length
+    && args.steps.every((id) => typeof id === 'string' && id) &&
+    new Set(args.steps).size === args.steps.length, 'Provide project_id and distinct step IDs');
+  const { project, data } = await activeFilm(args.project_id);
+  const steps = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+  const failures = [];
+  const results = [];
+  for (const id of args.steps) {
+    const step = steps.find((entry) => entry.id === id);
+    if (!step) {
+      failures.push({ id, code: 'step.not_found' });
+      continue;
+    }
+    if (data.reservations?.some(({ stepId }) => stepId === id)) {
+      failures.push({ id, code: 'step.not_confirmed' });
+      continue;
+    }
+    try {
+      const snapshot = await stepSnapshot(project.projectId, step);
+      const code = confirmationFailure(step, snapshot, data, args.words);
+      if (code) failures.push({ id, code });
+      else results.push({ step, snapshot, words: args.words });
+    } catch (error) {
+      if (error.code !== 'studio.unavailable' && error.code !== 'studio.request_failed') throw error;
+      failures.push({ id, code: error.code });
+    }
+  }
+  const recorded = results.length
+    ? journal.confirmJournalSteps({ key: data.key, revision: data.revision, results })
+    : { key: data?.key ?? null, revision: data?.revision ?? null, steps: [], next: journal.nextStep(data?.plan) };
+  if (failures.length) {
+    const [{ code }] = failures;
+    refuse(code, 'Some steps could not be confirmed', { ...recorded, failures },
+      code.startsWith('studio.') ? 1 : 2);
+  }
+  return recorded;
 }
 
 async function recordMutation(name, args, decision, result) {
@@ -560,7 +648,7 @@ async function recordMutation(name, args, decision, result) {
     if (step && !name.startsWith('delete_')) {
       const linked = { ...step, links: { ...step.links, ...links } };
       snapshot = await stepSnapshot(projectId, linked, read);
-      confirmed = resultConfirmed(linked, snapshot);
+      confirmed = !confirmationFailure(linked, snapshot, data);
     }
     const recorded = journal.recordStudioChange({
       ...project, key: decision.key ?? data?.key, ...jsonSafe(change), stepId: step?.id,
@@ -850,7 +938,7 @@ async function jobHolder(input) {
   return { project, data, key: data.key, entry };
 }
 
-function updateJob(holder, record, { outcome, saved, reason, filePath } = {}) {
+function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation } = {}) {
   const { key, entry } = holder;
   const rowId = record?.result?.job_id ?? entry.id;
   const job = journal.cleanJobRecord(record ?? {});
@@ -876,7 +964,8 @@ function updateJob(holder, record, { outcome, saved, reason, filePath } = {}) {
       if (discoveredShot) step.links = { ...step.links, shotId: discoveredShot };
       if (filePath) step.links = { ...step.links, path: filePath };
       if (saved?.takeId) step.links = { ...step.links, takeId: saved.takeId };
-      step.status = outcome === 'unknown' ? 'unknown_result' : outcome === 'done' ? 'needs_recheck'
+      if (confirmation && outcome === 'done') journal.markConfirmed(step, confirmation, at);
+      else step.status = outcome === 'unknown' ? 'unknown_result' : outcome === 'done' ? 'needs_recheck'
         : outcome === 'failed' ? 'todo' : 'in_progress';
     }
     history.source = 'studio';
@@ -982,7 +1071,18 @@ async function resumeJob(input, immediate, finishOnly = false) {
   }
   if (statusValue === 'partial_failure') failedJob(holder, record, 'generation.failed', 'Some parts did not finish', saved);
   const filePath = saved?.path ?? saved?.frame_image_path ?? saved?.[0]?.primary_image;
-  const result = updateJob(holder, record, { outcome: 'done', saved, filePath });
+  let confirmation;
+  const current = (holder.data.plan?.steps ?? holder.data.draftPlan?.steps ?? [])
+    .find(({ id }) => id === holder.entry.stepId);
+  if (current) {
+    const step = { ...current, links: { ...current.links } };
+    if (record.shot_id) step.links.shotId = record.shot_id;
+    if (filePath) step.links.path = filePath;
+    if (saved?.takeId) step.links.takeId = saved.takeId;
+    const snapshot = await stepSnapshot(project.projectId, step);
+    if (!confirmationFailure(step, snapshot, holder.data)) confirmation = snapshot;
+  }
+  const result = updateJob(holder, record, { outcome: 'done', saved, filePath, confirmation });
   process.exitCode = 0;
   return { outcome: 'done', result: saved, ...result };
 }
@@ -1081,6 +1181,7 @@ async function main() {
   if (command === 'routes') return print([...routes].filter(([key,op])=>!operation || (key+' '+op.url).includes(operation))
     .map(([name,op])=>[name,op.method,op.url]));
   if (command === 'schema') return print(describe(operation));
+  if (command === 'confirm') return print(await confirmSteps(args));
   if (command === 'download') {
     check(flags.out && args.url?.startsWith('/assets/'), 'Expected /assets/ URL and --out');
     const url = new URL(args.url, origin);

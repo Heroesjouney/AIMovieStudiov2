@@ -291,7 +291,7 @@
         "tests/skills/confirm.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/14-confirm-steps.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",
