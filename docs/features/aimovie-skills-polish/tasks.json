@@ -226,7 +226,7 @@
         "tests/skills/recording.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/11-gateway-recording.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

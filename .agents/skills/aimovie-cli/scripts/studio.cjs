@@ -33,6 +33,7 @@ const interval = Number(flags.interval ?? 3);
 const secrets = [];
 const routes = new Map();
 let schemas;
+let lastMutation;
 
 function check(condition, message) {
   if (!condition) throw Error(message);
@@ -222,7 +223,7 @@ async function previousState(name, projectId, references, project) {
   if (!projectId) return undefined;
   if (name === 'save_timeline' || name === 'save_timeline_post') return call('get_timeline', { project_id: projectId });
   const target = references.find(({ type }) => ['shot', 'asset', 'scene'].includes(type));
-  if (target) return call('get_' + target.type, { project_id: projectId, path: { [target.type + '_id']: target.id } });
+  if (target) return readFilmObject(projectId, target);
   return references[0]?.type === 'project' ? project : undefined;
 }
 
@@ -308,8 +309,8 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   const objects = actionObjects(name, projectId, args, startingShot);
   if (assetToSave) objects.unshift({ type: 'asset', id: assetToSave });
   const step = workStep(data, name, objects, args.body);
-  const before = startingShot ? undefined
-    : base === 'safe' ? undefined : await previousState(name, projectId, objects, project);
+  const before = startingShot || /^(?:create_|upload_)/.test(name) ? undefined
+    : await previousState(name, projectId, objects, project);
   const policy = classify(name, before, args.body ?? args.query);
   if (assetToSave && before?.primary_image) {
     policy.losses.push({ type: 'media', id: before.primary_image, value: before.primary_image });
@@ -340,6 +341,162 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   }
   const reserved = journal.reserve(request);
   return { project, data, step, before, objects, key: reserved.key, reservation: reserved.reservation };
+}
+
+function jsonSafe(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value, redact));
+}
+
+function shallowChange(before, after, requested = {}) {
+  if (!object(before) || !object(after)) return { before: before ?? null, after: after ?? null };
+  const previous = {};
+  const next = {};
+  for (const field of new Set([...Object.keys(before), ...Object.keys(after), ...Object.keys(requested)])) {
+    if (['created_at', 'updated_at', 'id'].includes(field)) continue;
+    if (journal.hashValue(before[field]) === journal.hashValue(after[field]) && !Object.hasOwn(requested, field)) continue;
+    previous[field] = before[field] ?? null;
+    next[field] = after[field] ?? null;
+  }
+  return { before: previous, after: next };
+}
+
+function timelineChange(before, after) {
+  function clips(timeline) {
+    return [...(timeline?.videoTracks ?? []), ...(timeline?.audioTracks ?? [])].flatMap((track) =>
+      (track.clips ?? []).map((clip) => ({ trackId: track.id, ...clip })));
+  }
+  const previous = new Map(clips(before).map((clip) => [clip.id, clip]));
+  const next = new Map(clips(after).map((clip) => [clip.id, clip]));
+  const changed = [...new Set([...previous.keys(), ...next.keys()])].filter((id) =>
+    journal.hashValue(previous.get(id)) !== journal.hashValue(next.get(id)));
+  const settings = shallowChange(
+    { format: before?.format, fps: before?.fps }, { format: after?.format, fps: after?.fps },
+  );
+  return {
+    before: { ...settings.before, clips: changed.flatMap((id) => previous.has(id) ? [previous.get(id)] : []) },
+    after: { ...settings.after, clips: changed.flatMap((id) => next.has(id) ? [next.get(id)] : []) },
+  };
+}
+
+function writeTarget(name, decision, result) {
+  if (result?.id) {
+    if (/^(create_scene|create_shot|create_asset|save_generated_image|upload_asset)$/.test(name)) {
+      const type = name === 'save_generated_image' || name === 'upload_asset' ? 'asset' : name.slice(7);
+      return { type, id: result.id };
+    }
+  }
+  if (name === 'select_video_take' || name === 'delete_video_take') {
+    return decision.objects.find(({ type }) => type === 'shot') ?? decision.objects[0];
+  }
+  return decision.objects[0];
+}
+
+function readFilmObject(projectId, target) {
+  if (!target) return Promise.resolve(undefined);
+  if (target.type === 'edit') return call('get_timeline', { project_id: projectId });
+  if (!['project', 'shot', 'asset', 'scene'].includes(target.type)) return Promise.resolve(undefined);
+  return call('get_' + target.type, { project_id: projectId,
+    ...(target.type === 'project' ? {} : { path: { [target.type + '_id']: target.id } }),
+  }).catch((error) => {
+    if (error.details?.status === 404) return null;
+    throw error;
+  });
+}
+
+async function stepSnapshot(projectId, step, read = (target) => readFilmObject(projectId, target)) {
+  const links = step.links ?? {};
+  const shot = links.shotId && await read({ type: 'shot', id: links.shotId });
+  const sceneId = links.sceneId ?? shot?.scene_id;
+  const scene = sceneId && await read({ type: 'scene', id: sceneId });
+  const asset = links.assetId && await read({ type: 'asset', id: links.assetId });
+  const take = shot?.video_takes?.find(({ id }) => id === links.takeId);
+  const earlier = shot?.continued_from || shot?.continue_from;
+  const previousShot = earlier && await read({ type: 'shot', id: earlier });
+  const earlierTake = previousShot?.video_takes?.find(({ selected }) => selected);
+  const references = shot?.assets ?? scene?.reference_assets ?? [];
+  const assets = await Promise.all([...new Set(references.map(({ asset_id }) => asset_id).filter(Boolean))]
+    .map((id) => read({ type: 'asset', id })));
+  const timeline = ['export_matches', 'clips_in_edit'].includes(step.criterion.check)
+    ? await read({ type: 'edit', id: projectId }) : undefined;
+  const approvedTakes = step.criterion.check === 'export_matches'
+    ? (step.approvedTakes ?? []) : undefined;
+  const files = new Set([links.path, shot?.frame_image_path, scene?.establishing_frame_path,
+    asset?.primary_image, take?.path, earlierTake?.path, ...references.map((ref) => ref.image_path),
+    ...assets.map((entry) => entry?.primary_image), ...(approvedTakes ?? []).map((entry) => entry.path)].filter(Boolean));
+  const fileHashes = Object.fromEntries(await Promise.all([...files].map(async (file) => [file, await mediaHash(file)])));
+  return { shot, scene, asset, take, earlierTake, fileHashes, assets: assets.filter(Boolean), timeline, approvedTakes };
+}
+
+function resultConfirmed(step, snapshot) {
+  switch (step?.criterion.check) {
+    case 'scene_saved': return Boolean(snapshot.scene);
+    case 'shot_saved': return Boolean(snapshot.shot);
+    case 'asset_image_saved': return Boolean(snapshot.fileHashes[snapshot.asset?.primary_image]);
+    case 'references_linked': return Boolean(snapshot.shot?.assets?.length || snapshot.scene?.reference_assets?.length);
+    case 'establishing_frame_set': return Boolean(snapshot.fileHashes[snapshot.scene?.establishing_frame_path]);
+    case 'frame_saved': return Boolean(snapshot.fileHashes[snapshot.shot?.frame_image_path]);
+    case 'sound_saved': return Boolean(snapshot.fileHashes[step.links?.path]);
+    default: return false;
+  }
+}
+
+async function recordMutation(name, args, decision, result) {
+  if (!decision || decision.jobCheck || !decision.project || ['failed', 'partial_failure', 'error'].includes(result?.status)) return;
+  const { project, data, step, reservation } = decision;
+  const projectId = project.projectId;
+  const target = writeTarget(name, decision, result);
+  const cache = new Map();
+  const read = (object) => {
+    const key = object.type + ':' + object.id;
+    if (!cache.has(key)) cache.set(key, readFilmObject(projectId, object));
+    return cache.get(key);
+  };
+  try {
+    let after = result;
+    if (name !== 'delete_project' && target && !name.startsWith('delete_')) {
+      after = await read(target) ?? result;
+    } else if (name.startsWith('delete_')) {
+      if (target && target.type !== 'project') await read(target);
+      after = null;
+    }
+    const before = /^(?:create_|upload_)/.test(name) ? null : decision.before;
+    const change = {
+      operation: name, object: target,
+      ...(target?.type === 'edit' ? timelineChange(before, after) : shallowChange(before, after, args.body)),
+    };
+    const links = target && ['scene', 'shot', 'asset', 'take'].includes(target.type)
+      ? { [target.type + 'Id']: target.id } : {};
+    if (name === 'upload_audio_file' && result?.url) links.path = result.url;
+    const candidates = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+    const snapshots = Object.fromEntries(await Promise.all(candidates.flatMap((entry) =>
+      entry.status === 'done' && entry.fingerprint
+        ? [stepSnapshot(projectId, entry, read).then((snapshot) => [entry.id, snapshot])]
+        : [])));
+    let confirmed = false;
+    let snapshot;
+    if (step && !name.startsWith('delete_')) {
+      const linked = { ...step, links: { ...step.links, ...links } };
+      snapshot = await stepSnapshot(projectId, linked, read);
+      confirmed = resultConfirmed(linked, snapshot);
+    }
+    const recorded = journal.recordStudioChange({
+      ...project, key: decision.key ?? data?.key, ...jsonSafe(change), stepId: step?.id,
+      links, confirmed, snapshot, snapshots, shot: target?.type === 'shot' ? after : undefined,
+      session, reservationId: reservation?.id,
+    });
+    lastMutation = { outcome: 'done', result, change: jsonSafe(change), ...recorded };
+  } catch (error) {
+    if (error.code === 'studio.unavailable' || error.code === 'studio.request_failed') {
+      refuse('journal.not_recorded', 'The studio accepted the change but it could not be verified or recorded. Check the film before retrying.',
+        { operation: name, object: target }, 1);
+    }
+    refuse('journal.not_recorded', 'The studio made the change but the journal could not record it. Check the film before retrying.',
+      { operation: name, object: target, reason: error.code }, 1);
+  }
+}
+
+function printable(result) {
+  return lastMutation ? { ...lastMutation, result } : result;
 }
 
 async function call(name, args = {}, internal = {}) {
@@ -434,7 +591,7 @@ async function call(name, args = {}, internal = {}) {
     return {...config, has_auth_token:!!auth_token};
   }
   const normalized = { ...args, path: params, query, body, form };
-  const decision = internal.permit ?? await guard(name, op, normalized, modelId, internal);
+  let decision = internal.permit ?? await guard(name, op, normalized, modelId, internal);
   if (internal.preflight) return decision;
   let res;
   try {
@@ -446,21 +603,27 @@ async function call(name, args = {}, internal = {}) {
     throw error;
   }
   const result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+  if (name === 'create_project' && result?.id) {
+    const film = await activeFilm(result.id);
+    decision = { ...film, objects: [{ type: 'project', id: result.id }] };
+  }
+  let running = false;
   if (decision?.reservation && !decision.jobCheck) {
     const job = result?.generation ?? result;
     if (job?.job_id && !['failed', 'error'].includes(job.status)) {
+      running = true;
       journal.attachJob({
         key: decision.key, reservationId: decision.reservation.id, session,
         job: { name, project_id: decision.project.projectId, model_id: modelId, result: job },
       });
-    } else {
+    } else if (['failed', 'error'].includes(job?.status)) {
       journal.finishReservation({
-        key: decision.key, reservationId: decision.reservation.id, session,
-        finding: ['failed', 'error'].includes(job?.status) ? 'failed' : 'result_saved',
+        key: decision.key, reservationId: decision.reservation.id, session, finding: 'failed',
       });
     }
   }
   if (['failed','partial_failure','error'].includes(result?.status)) process.exitCode = 1;
+  if (!running) await recordMutation(name, normalized, decision, result);
   return result;
 }
 async function rawConfig() {
@@ -643,9 +806,9 @@ async function main() {
     return;
   }
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
-    return print(await storyboard(command, args, call, submit, (name, payload) =>
-      call(name, payload, { preflight: true, startingShot: true })));
-  if (command === 'call') return print(await call(operation,args));
+    return print(printable(await storyboard(command, args, call, submit, (name, payload) =>
+      call(name, payload, { preflight: true, startingShot: true }))));
+  if (command === 'call') return print(printable(await call(operation,args)));
   if (command === 'job') return print(await submit(operation,args));
   if (command === 'resume') return print(args.saved ? args : await resume(args));
   if (command === 'finish') return print(await finish(args));
@@ -667,7 +830,7 @@ async function main() {
     if (flags.preview || !args.actions?.length) return print(body);
     check(JSON.stringify(current) === JSON.stringify(await call(get,{project_id})), 'Project changed during edit');
     await call(timeline ? 'save_timeline' : 'save_previs_scene',{project_id,body});
-    return print(body);
+    return print(printable(body));
   }
   throw Error('Unknown command. Use help.');
 }

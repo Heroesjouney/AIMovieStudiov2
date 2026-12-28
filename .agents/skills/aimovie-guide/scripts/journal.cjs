@@ -231,7 +231,7 @@ function verifyPlan(steps, mode, existing = new Set()) {
       const allowed = [...definitionFields];
       if (!existing.has(id)) {
         allowed.push('links', 'notes');
-        if (mode === 'draft') allowed.push('status', 'obstacle', 'skip', 'acceptedLosses');
+        if (mode === 'draft') allowed.push('status', 'obstacle', 'skip', 'acceptedLosses', 'fingerprint');
       }
       const extra = Object.keys(step).filter((name) => !allowed.includes(name));
       if (extra.length) fault(id, 'invalid_field', extra);
@@ -309,7 +309,7 @@ function initialStepStatus(step, journal) {
   return shot?.approvedTakes?.some((take) => take === takeId || take?.takeId === takeId) ? 'todo' : 'needs_recheck';
 }
 
-function changeJournal(input, operation, change, { allowCreate = false, requireRevision = true } = {}) {
+function changeJournal(input, operation, change, { allowCreate = false, requireRevision = true, reuseExisting = false } = {}) {
   check(object(input), 'Expected a JSON object');
   return withLock(() => {
     let data;
@@ -319,14 +319,19 @@ function changeJournal(input, operation, change, { allowCreate = false, requireR
       check(text(projectId) && text(createdAt) && text(name), 'Expected the film identity');
       const all = projects();
       const conflict = all.find((item) => item.projectId === projectId && item.createdAt === createdAt);
-      check(!conflict, 'A journal already has this film identity',
-        'project.identity_conflict', { key: conflict?.key, projectId, createdAt }, 2);
-      data = {
-        projectId, createdAt, name, goal: '', next: '', blockers: [], scenes: [], shots: [],
-        generations: [], stages: Object.fromEntries(stages.map((id) => [id, 'unknown'])),
-        history: [], revision: 0, verifiedAt: null, stage: null,
-      };
-      data.key = newProjectKey(data, all);
+      if (conflict && reuseExisting) {
+        data = conflict;
+        previous = journal(data.key);
+      } else {
+        check(!conflict, 'A journal already has this film identity',
+          'project.identity_conflict', { key: conflict?.key, projectId, createdAt }, 2);
+        data = {
+          projectId, createdAt, name, goal: '', next: '', blockers: [], scenes: [], shots: [],
+          generations: [], stages: Object.fromEntries(stages.map((id) => [id, 'unknown'])),
+          history: [], revision: 0, verifiedAt: null, stage: null,
+        };
+        data.key = newProjectKey(data, all);
+      }
     } else {
       data = read(input.key);
       previous = journal(data.key);
@@ -945,6 +950,56 @@ function otherFilm(input) {
   }, { allowCreate: true });
 }
 
+function recordStudioChange(input) {
+  return changeJournal(input, input.operation, (data, history, now) => {
+    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const step = input.stepId ? steps.find(({ id }) => id === input.stepId) : null;
+    const changed = [];
+    for (const current of steps) {
+      if (current.status !== 'done' || !current.fingerprint || !input.snapshots?.[current.id]) continue;
+      const fresh = buildFingerprint(current, input.snapshots[current.id], now);
+      const names = compareFingerprints(current.fingerprint, fresh);
+      if (names.length) changed.push({ stepId: current.id, changed: names });
+    }
+    const recheck = invalidateSteps(steps, changed.map(({ stepId }) => stepId));
+    if (step && input.links) step.links = { ...step.links, ...input.links };
+    if (step && input.confirmed && !recheck.includes(step.id) && step.status !== 'skipped') {
+      step.status = 'done';
+      delete step.obstacle;
+      delete step.skip;
+      step.fingerprint = buildFingerprint(step, input.snapshot, now);
+    }
+    if (input.object?.type === 'shot' && input.shot) {
+      const { id, scene_id: sceneId, name } = input.shot;
+      const existing = data.shots.find((row) => row.id === id);
+      const selected = input.shot.video_takes?.find(({ selected }) => selected);
+      const row = { id, sceneId, name,
+        stage: step?.stage ?? existing?.stage ?? '2',
+        status: step?.status === 'done' ? 'done' : existing?.status ?? 'active' };
+      if (selected) row.selectedTakeId = selected.id;
+      if (existing) Object.assign(existing, row);
+      else data.shots.push(row);
+    }
+    history.source = 'studio';
+    history.note = 'Recorded a studio change';
+    if (step) history.stepId = step.id;
+    history.object = input.object;
+    history.before = input.before;
+    history.after = input.after;
+    if (changed.length) history.differences = changed;
+    if (input.reservationId) {
+      const entry = heldReservation(data, input.reservationId, input.session);
+      data.reservations = data.reservations.filter(({ id }) => id !== entry.id);
+    }
+    if (input.recipe) history.recipe = input.recipe;
+    data.verifiedAt = now;
+    return {
+      step: step ? { id: step.id, status: step.status } : null,
+      recheck, outsidePlan: Boolean(data.plan && !step), next: undefined,
+    };
+  }, { allowCreate: true, requireRevision: false, reuseExisting: true });
+}
+
 function projectKey(identity) {
   return 'project-' + createHash('sha256').update(identity).digest('hex');
 }
@@ -1088,5 +1143,5 @@ function save(input) {
 }
 
 module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
-  buildFingerprint, compareFingerprints, invalidateSteps, hashValue,
+  buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

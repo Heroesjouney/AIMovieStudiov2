@@ -18,7 +18,7 @@
 | [T8](./08-link-journal-to-film.md) | Link a mismatched journal or mark it as another film | domain | neskor | S | T5 | done | COMMIT |
 | [T9](./09-fingerprints.md) | Compute fingerprints and mark steps that need a recheck | domain | neskor | M | T5 | done | COMMIT |
 | [T10](./10-gateway-guard.md) | Guard every studio call before it is sent | app | neskor | M | T1, T2, T7 | done | COMMIT |
-| [T11](./11-gateway-recording.md) | Record every change in the journal and update its step | app | neskor | M | T9, T10 | todo | — |
+| [T11](./11-gateway-recording.md) | Record every change in the journal and update its step | app | neskor | M | T9, T10 | done | COMMIT |
 | [T12](./12-generation-jobs.md) | Run generation jobs with counted consent and safe checks | app | neskor | M | T11 | todo | — |
 | [T13](./13-generation-inputs.md) | Check references, continuation, look, and film name before starting | app | neskor | M | T12 | todo | — |
 | [T14](./14-confirm-steps.md) | Confirm steps against the studio | app | neskor | M | T6, T12 | todo | — |
