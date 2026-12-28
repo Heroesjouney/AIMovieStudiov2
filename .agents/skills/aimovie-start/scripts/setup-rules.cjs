@@ -1,0 +1,291 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { performance } = require('node:perf_hooks');
+const { setTimeout: delay } = require('node:timers/promises');
+
+const modelIds = ['image', 'video'];
+const finalStates = ['succeeded', 'failed', 'stopped', 'unknown'];
+const offerKinds = ['download', 'test', 'deletion'];
+const text = (value) => typeof value === 'string' && value.trim().length > 0;
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const utc = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value)
+  && Number.isFinite(Date.parse(value));
+const absolute = (value) => text(value) && path.isAbsolute(value);
+const integer = (value) => Number.isSafeInteger(value) && value >= 0;
+const digest = (value) => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value);
+const namedId = (prefix) => (value) => text(value) && new RegExp(
+  '^' + prefix + '-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$', 'i').test(value);
+const modelId = (value) => modelIds.includes(value);
+const oneOf = (...values) => (value) => values.includes(value);
+
+class SetupError extends Error {
+  constructor(code, message, details = {}, exitCode = 1) {
+    super(message);
+    this.code = code;
+    this.details = details;
+    this.exitCode = exitCode;
+  }
+}
+
+function assert(condition, field) {
+  if (!condition) throw new TypeError('Invalid setup field: ' + field);
+}
+
+function fields(value, required, optional = {}) {
+  assert(object(value), 'expected object');
+  for (const [key, check] of Object.entries(required)) assert(check(value[key]), key);
+  for (const [key, check] of Object.entries(optional)) {
+    if (Object.hasOwn(value, key)) assert(check(value[key]), key);
+  }
+}
+
+function rows(list, field, key, check) {
+  assert(Array.isArray(list), field);
+  const seen = new Set();
+  for (const row of list) {
+    check(row);
+    if (key) {
+      const identity = typeof key === 'function' ? key(row) : row[key];
+      assert(!seen.has(identity), field + ' duplicate item');
+      seen.add(identity);
+    }
+  }
+}
+
+function httpsUrl(value) {
+  if (!text(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+function validateItem(item, kind) {
+  const optional = { usedAt: utc };
+  if (kind === 'download') {
+    fields(item, { name: text, size: (value) => integer(value) && value > 0,
+      source: httpsUrl, destination: absolute }, optional);
+  } else if (kind === 'test') {
+    fields(item, { model: modelId, studioModelId: text }, optional);
+  } else {
+    fields(item, { projectId: text, createdAt: text, name: text, contents: Array.isArray }, optional);
+    rows(item.contents, 'contents', (entry) => JSON.stringify([entry.type, entry.id]), (entry) => {
+      fields(entry, { type: oneOf('scene', 'shot', 'asset', 'take', 'file'), id: text, sha256: digest });
+    });
+  }
+}
+
+function validateOffer(entry, accepted) {
+  const prefix = accepted ? 'consent' : 'offer';
+  fields(entry, {
+    id: namedId(prefix), kind: oneOf(...offerKinds), at: utc, items: (value) => Array.isArray(value) && value.length > 0,
+    ...(accepted ? { words: text } : {}),
+  });
+  const key = { download: 'name', test: 'model', deletion: 'projectId' }[entry.kind];
+  rows(entry.items, 'items', key, (item) => {
+    validateItem(item, entry.kind);
+    assert(accepted || item.usedAt === undefined, 'offer item usedAt');
+  });
+}
+
+function validateModel(state, model, consents) {
+  fields(state, {}, { confirmation: object, removal: object, test: object });
+  assert(!state.confirmation || !state.removal, 'confirmation and removal');
+  if (state.removal) {
+    fields(state.removal, { at: utc, detail: text, reason: oneOf(
+      'file_missing', 'file_changed', 'engine_missing', 'engine_moved', 'test_failed', 'test_stopped',
+    ) });
+  }
+  if (state.confirmation) {
+    fields(state.confirmation, { at: utc, studioModelId: text, testId: namedId('test'),
+      provenBy: oneOf('tool', 'director'), result: object });
+    assert(model === 'video' || state.confirmation.provenBy === 'tool', 'image proof');
+    fields(state.confirmation.result, { path: text, sha256: digest });
+  }
+  const test = state.test;
+  if (!test) return;
+  fields(test, { id: namedId('test'), consentId: namedId('consent'), startedAt: utc,
+    state: oneOf('starting', 'running', 'awaiting_director', ...finalStates) }, {
+    shotId: text, studioJobId: text, engineJobId: text, takeId: text, waitFrom: utc, cause: text, endedAt: utc,
+  });
+  const consent = consents.get(test.consentId);
+  assert(consent?.kind === 'test' && consent.items.some((item) => item.model === model && item.usedAt), 'test consent');
+  assert(finalStates.includes(test.state) === Boolean(test.endedAt), 'test endedAt');
+  assert(test.state !== 'running' || (test.engineJobId && test.waitFrom), 'running test');
+  assert(!test.cause || test.state === 'failed', 'test cause');
+  assert(model === 'video' || (!test.takeId && test.state !== 'awaiting_director'), 'image test fields');
+}
+
+function validateDownload(download, consents) {
+  fields(download, { id: namedId('download'), consentId: namedId('consent'), startedAt: utc,
+    files: Array.isArray }, { endedAt: utc, process: object });
+  const consent = consents.get(download.consentId);
+  assert(consent?.kind === 'download', 'download consent');
+  if (download.process) fields(download.process, { pid: (pid) => integer(pid) && pid > 0, startedAt: text });
+  rows(download.files, 'download files', 'name', (file) => {
+    fields(file, { name: text, partialPath: absolute, source: httpsUrl,
+      size: (size) => integer(size) && size > 0, receivedBytes: integer,
+      state: oneOf('waiting', 'downloading', 'verifying', 'interrupted', 'damaged') }, {
+      reason: oneOf('connection_lost', 'stopped', 'process_died', 'no_space', 'size_mismatch',
+        'checksum_mismatch', 'name_taken', 'source_refused', 'host_not_allowed'),
+    });
+    assert(file.receivedBytes <= file.size, 'receivedBytes');
+    assert(!['interrupted', 'damaged'].includes(file.state) || file.reason, 'download reason');
+  });
+}
+
+function validateRecord(record) {
+  fields(record, { createdAt: utc, updatedAt: utc, models: object }, {
+    startedAt: utc, completedAt: utc, launchChoice: object, refusals: Array.isArray,
+    engine: object, files: Array.isArray, offers: Array.isArray, consents: Array.isArray,
+    download: object, testProject: object,
+  });
+  if (record.launchChoice) fields(record.launchChoice, { at: utc, words: text });
+  if (record.engine) {
+    fields(record.engine, {}, { folder: absolute, installed: object });
+    assert(!record.engine.folder || !record.engine.installed, 'engine folder and installed');
+    if (record.engine.installed) {
+      fields(record.engine.installed, { value: (value) => typeof value === 'boolean', at: utc, words: text });
+    }
+  }
+  assert(Object.keys(record.models).length === modelIds.length && modelIds.every((id) => Object.hasOwn(record.models, id)),
+    'models');
+  rows(record.refusals ?? [], 'refusals', null, (refusal) => {
+    fields(refusal, { kind: oneOf('continue', 'recheck'), at: utc, words: text });
+    if (refusal.kind === 'recheck') {
+      fields(refusal, { model: modelId, removedAt: utc });
+      assert(record.models[refusal.model]?.removal?.at === refusal.removedAt, 'refusal removal');
+    }
+  });
+  rows(record.files ?? [], 'files', 'name', (file) => {
+    fields(file, { name: text, path: absolute, size: integer, modifiedAt: utc, at: utc,
+      expectedSha256: (value) => value === null || digest(value),
+      checksum: oneOf('match', 'mismatch', 'not_published') });
+    assert((file.expectedSha256 === null) === (file.checksum === 'not_published'), 'checksum');
+  });
+  rows(record.offers ?? [], 'offers', 'kind', (offer) => validateOffer(offer, false));
+  rows(record.consents ?? [], 'consents', 'id', (consent) => validateOffer(consent, true));
+  const consents = new Map((record.consents ?? []).map((entry) => [entry.id, entry]));
+  for (const model of modelIds) validateModel(record.models[model], model, consents);
+  const tests = Object.values(record.models).flatMap((model) => model.test ? [model.test] : []);
+  assert(tests.filter((test) => !finalStates.includes(test.state)).length <= 1, 'active tests');
+  if (record.download) validateDownload(record.download, consents);
+  if (record.testProject) {
+    fields(record.testProject, { name: text, requestedAt: utc }, { id: text, createdAt: text });
+    assert(Boolean(record.testProject.id) === Boolean(record.testProject.createdAt), 'test project identity');
+  }
+  return record;
+}
+
+function progressDirectory() {
+  return path.resolve(process.env.AIMOVIE_PROGRESS_DIR ||
+    path.join(process.env.AIMOVIE_ROOT || path.resolve(__dirname, '../../../..'), 'AIMovieProgress'));
+}
+
+function readRecord(directory = progressDirectory()) {
+  const file = path.join(directory, 'setup.json');
+  try {
+    assert(fs.lstatSync(file).isFile(), 'regular record file');
+    const record = validateRecord(JSON.parse(fs.readFileSync(file, 'utf8')));
+    return { refusals: [], files: [], offers: [], consents: [], ...record };
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new SetupError('record.damaged', 'Could not read the setup record.', { file }, 1);
+  }
+}
+
+function processExists(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+}
+
+function removeLockEntry(lock, entry) {
+  try {
+    fs.unlinkSync(path.join(lock, entry));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  try {
+    fs.rmdirSync(lock);
+  } catch (error) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+  }
+}
+
+async function acquireLock(directory) {
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const lock = path.join(directory, '.setup.lock');
+  const candidate = fs.mkdtempSync(path.join(directory, '.setup-lock-'));
+  const owner = process.pid + '-' + randomUUID();
+  let pid;
+  try {
+    fs.writeFileSync(path.join(candidate, owner), '', { flag: 'wx', mode: 0o600 });
+    const deadline = performance.now() + 5000;
+    do {
+      try {
+        fs.renameSync(candidate, lock);
+        return () => removeLockEntry(lock, owner);
+      } catch (error) {
+        if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      }
+      let entries;
+      try {
+        entries = fs.readdirSync(lock);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        continue;
+      }
+      const [entry] = entries;
+      const ownerMatch = /^(\d+)-[a-f\d-]{36}$/i.exec(entry ?? '');
+      pid = ownerMatch ? Number(ownerMatch[1]) : undefined;
+      if (entries.length === 1 && pid > 0 && !processExists(pid)) removeLockEntry(lock, entry);
+      if (!entries.length) {
+        try { fs.rmdirSync(lock); } catch (error) {
+          if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
+        }
+      }
+      await delay(15 + Math.random() * 15);
+    } while (performance.now() < deadline);
+    throw new SetupError('record.locked', 'Another process is writing the setup record.', { lock, pid });
+  } finally {
+    fs.rmSync(candidate, { recursive: true, force: true });
+  }
+}
+
+async function updateRecord(mutate, directory = progressDirectory()) {
+  const release = await acquireLock(directory);
+  let temporary;
+  try {
+    const now = new Date().toISOString();
+    const record = readRecord(directory) ?? {
+      createdAt: now, updatedAt: now, models: { image: {}, video: {} },
+      refusals: [], files: [], offers: [], consents: [],
+    };
+    const result = mutate(record);
+    assert(!result || typeof result.then !== 'function', 'synchronous record updater');
+    record.updatedAt = now;
+    validateRecord(record);
+    temporary = path.join(directory, '.setup-' + randomUUID() + '.tmp');
+    fs.writeFileSync(temporary, JSON.stringify(record, null, 2) + '\n', { flag: 'wx', mode: 0o600, flush: true });
+    fs.renameSync(temporary, path.join(directory, 'setup.json'));
+    return result;
+  } finally {
+    try {
+      if (temporary) fs.rmSync(temporary, { force: true });
+    } finally {
+      release();
+    }
+  }
+}
+
+module.exports = { SetupError, validateRecord, progressDirectory, readRecord, updateRecord,
+  modelIds, finalStates, text, object, utc, absolute, integer, digest, httpsUrl, assert, fields, rows, oneOf };

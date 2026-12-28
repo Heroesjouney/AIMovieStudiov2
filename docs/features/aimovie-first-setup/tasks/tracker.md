@@ -9,7 +9,7 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
 | [T1](./01-fake-engine.md) | Build the fake engine, file source, and record builders for the setup tests | tests | neskor | M | — | done | COMMIT |
-| [T2](./02-setup-record.md) | Store the setup record with a lock, validation, and safe replacement | infra | neskor | M | — | todo | — |
+| [T2](./02-setup-record.md) | Store the setup record with a lock, validation, and safe replacement | infra | neskor | M | — | done | COMMIT |
 | [T3](./03-source-list.md) | Create the approved source list and check it against the studio workflows | infra | neskor | S | — | todo | — |
 | [T4](./04-status-and-answer.md) | Decide what to say when the studio opens, and save the director's answers | app | neskor | M | T2 | todo | — |
 | [T5](./05-check-rules.md) | Judge files, nodes, memory, and the next step from given facts | domain | neskor | M | T2, T3 | todo | — |

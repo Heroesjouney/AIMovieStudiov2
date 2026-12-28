@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup-rules.cjs", "tests/skil
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Store the setup record with a lock, validation, and safe replacement
