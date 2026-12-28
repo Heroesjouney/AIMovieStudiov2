@@ -95,7 +95,7 @@
         "tests/skills/setup-check-rules.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/05-check-rules.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",

@@ -463,3 +463,65 @@ function saveAnswer(record, input, at) {
 }
 
 Object.assign(module.exports, { removeConfirmation, statusFromRecord, assessConfirmationChanges, saveAnswer });
+
+function memoryVerdict(model, platform, needed, available) {
+  const memory = { needed: needed ?? null, available: available ?? null };
+  if (model === 'video' && platform === 'darwin') {
+    return { verdict: 'not_proven', reason: 'apple_computer', memory };
+  }
+  if (memory.needed === null) return { verdict: 'not_proven', reason: 'need_not_established', memory };
+  if (memory.available === null) return { verdict: 'not_proven', reason: 'memory_unknown', memory };
+  if (available < needed) return { verdict: 'does_not_fit', reason: 'memory_too_small', memory };
+  return { verdict: 'fits', reason: null, memory };
+}
+
+function fileReport(entry, { disk, checked, partial, seen } = {}) {
+  const authorized = positive(entry.size) && Object.hasOwn(entry, 'sha256') && entry.access;
+  const blocked = !authorized ? 'no_entry' : entry.access === 'open' ? null : entry.access;
+  const base = { name: entry.name, purpose: entry.purpose ?? null, size: entry.size ?? null, blocked };
+  if (!disk) {
+    return { ...base, state: partial ? 'partial' : seen === false ? 'missing' : 'not_checked' };
+  }
+  if (!authorized) return { ...base, state: 'not_checked' };
+  if (disk.size !== entry.size) return { ...base, state: 'mismatch' };
+  const current = checked && checked.path === disk.path && checked.size === disk.size
+    && checked.modifiedAt === disk.modifiedAt && checked.expectedSha256 === entry.sha256;
+  if (!current) return { ...base, state: 'not_compared' };
+  return { ...base, state: checked.checksum === 'mismatch' ? 'mismatch' : 'installed', checksum: checked.checksum };
+}
+
+function missingNodes(declarations, reported) {
+  const present = reported && new Set(reported);
+  return declarations.filter(({ type }) => !present?.has(type))
+    .map((node) => ({ ...node, state: present ? 'missing' : 'not_checked' }));
+}
+
+function modelStep(model) {
+  if (model.confirmed) return 'finish';
+  if (model.nodes.length > 0 || model.files.some(({ state, blocked }) =>
+    state === 'mismatch' || state === 'not_checked' || (blocked && !['installed', 'not_compared'].includes(state)))) {
+    return 'attention';
+  }
+  if (model.files.some(({ state }) => state === 'not_compared')) return 'compare';
+  if (model.resumable) return 'download_resume';
+  if (model.files.some(({ state }) => state === 'missing' || state === 'partial')) return 'download_list';
+  return model.ready ? 'test' : 'attention';
+}
+
+function nextStep({ scope, engine, settings = [], restartNeeded = false, models }) {
+  if (scope === 'remote') return { nextStep: 'stop' };
+  // An unanswered engine first needs attention even if its local identity could not be read.
+  if (engine !== 'running') return { nextStep: 'attention' };
+  if (scope !== 'local') return { nextStep: 'stop' };
+  if (settings.length || restartNeeded) return { nextStep: 'setting' };
+  const candidates = modelIds.filter((id) => models[id]).map((id) => [id, modelStep(models[id])]);
+  const pending = candidates.filter(([, step]) => step !== 'finish');
+  if (!pending.length) return { nextStep: 'finish' };
+  const blocked = pending.some(([, step]) => step === 'attention');
+  const available = pending.find(([id, step]) => step !== 'attention'
+    && (id !== 'video' || step !== 'test' || models.image?.confirmed));
+  if (blocked) return { nextStep: 'attention', ...(available ? { continueWith: available[0] } : {}) };
+  return { nextStep: available?.[1] ?? 'attention' };
+}
+
+Object.assign(module.exports, { memoryVerdict, fileReport, missingNodes, nextStep });

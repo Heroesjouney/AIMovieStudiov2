@@ -12,7 +12,7 @@
 | [T2](./02-setup-record.md) | Store the setup record with a lock, validation, and safe replacement | infra | neskor | M | — | done | COMMIT |
 | [T3](./03-source-list.md) | Create the approved source list and check it against the studio workflows | infra | neskor | S | — | done | COMMIT |
 | [T4](./04-status-and-answer.md) | Decide what to say when the studio opens, and save the director's answers | app | neskor | M | T2 | done | COMMIT |
-| [T5](./05-check-rules.md) | Judge files, nodes, memory, and the next step from given facts | domain | neskor | M | T2, T3 | todo | — |
+| [T5](./05-check-rules.md) | Judge files, nodes, memory, and the next step from given facts | domain | neskor | M | T2, T3 | done | COMMIT |
 | [T6](./06-local-run.md) | Read the engine and confirm that it runs on this computer | infra | neskor | M | T1, T4 | todo | — |
 | [T7](./07-check-command.md) | Report on the computer with the check command | app | neskor | M | T5, T6 | todo | — |
 | [T8](./08-consent-rules.md) | Decide what may be offered, agreed to, and downloaded | domain | neskor | M | T5 | todo | — |
