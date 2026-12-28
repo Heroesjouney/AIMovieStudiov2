@@ -22,13 +22,14 @@ updated_at: "2026-12-28"
 - The settings panel opens only inside a project and says that engine settings need a restart of the studio's server part. A director without any project cannot reach it.
 - The test project is an ordinary studio project, so the studio's own project list will show it. Its name has to make clear that it is a test.
 - Whether the chat can show an image or play a video depends on the chat application, so SCR-07 also links to SCR-09.
-- After a "no", the setup record has to distinguish a paused step from a refusal of setup, of its continuation, or of checking a changed part.
+- After a "no", the setup record has to distinguish a paused step from the choice to just launch, a refusal of continuation, or a refusal to check a changed part.
 
 ## Screen inventory
 
 | ID | Screen | Purpose | Entry | Exit |
 |---|---|---|---|---|
-| SCR-01 | Studio-ready message (chat) | Says that the studio is open and, when it applies, offers setup, its continuation, or a check of a changed part | The studio is opened | SCR-02, or ordinary work in the studio |
+| SCR-01 | Studio-ready message (chat) | Says that the studio is open and, when it applies, offers to continue setup or to check a changed part | The studio is opened, directly or after SCR-12 | SCR-02, or ordinary work in the studio |
+| SCR-12 | First-launch question (chat) | Asks whether to set up the project or just launch it, before the studio opens | The start skill runs with no setup started and no earlier choice | SCR-01 |
 | SCR-02 | Check report (chat) | Shows the verdict per model and the state of the engine, add-on nodes, files, and free space; explains anything that blocks a model | SCR-01, SCR-10, or the director asks for setup or a repeated check | SCR-03, SCR-04, SCR-05, SCR-08, SCR-10, a repeated check, or a pause |
 | SCR-03 | Download list (chat) | Shows exactly what would be downloaded and asks for consent, or explains why a file cannot be offered or does not fit on the disk | SCR-02, SCR-05 when a file does not match, or SCR-07 when the video files come later | SCR-04, a new list, or a pause |
 | SCR-04 | Download progress and result (chat) | Reports progress, interruptions, and what was verified | SCR-03, or a resumed setup | SCR-05, a retry, or a pause |
@@ -46,26 +47,31 @@ updated_at: "2026-12-28"
 
 ```mermaid
 flowchart TD
-    open(["Studio has just been opened"]) --> record{"What does the setup record show?"}
-    record -->|"no completed setup, no refusal"| offer["SCR-01 Studio ready, with a one-sentence setup offer"]
-    record -->|"started, not complete, not declined"| resume["SCR-01 Studio ready, with what is confirmed and an offer to continue"]
-    record -->|"declined, or cloud services only"| plain["SCR-01 Studio ready, no offer"]
+    open(["Director asks to open the studio"]) --> record{"What does the setup record show?"}
+    record -->|"nothing started, no earlier choice"| ask["SCR-12 Set up the project, or just launch it?"]
+    ask -->|"set up"| setup["SCR-01 Studio ready, setup begins"]
+    ask -->|"just launch, or cloud services only"| chosen["The choice is kept in the setup record"]
+    ask -->|"does not answer"| silent["Nothing is recorded"]
+    setup --> check["SCR-02 Check report: see flow US-02"]
+    chosen --> plain["SCR-01 Studio ready, no offer"]
+    silent --> plain
+    silent -.->|"next launch"| open
+    record -->|"just launch was chosen earlier"| plain
     record -->|"complete, nothing changed"| plain
     record -->|"complete, but a part was removed, replaced, or moved"| changed["SCR-01 Studio ready, with the changed part named: see flow US-05"]
-    offer --> answer{"Director's answer?"}
-    resume --> answer
-    answer -->|"accepts the first offer"| check["SCR-02 Check report: see flow US-02"]
-    answer -->|"agrees to continue"| back["SCR-02 Check report: see flow US-05"]
-    answer -->|"declines, or works only with cloud services"| refused["Refusal is kept in the setup record"]
-    answer -->|"does not answer"| silent["Nothing is recorded as a refusal"]
+    record -->|"started, not complete, continuation declined"| plain
+    record -->|"started, not complete, not declined"| resume["SCR-01 Studio ready, with what is confirmed and an offer to continue"]
+    resume -->|"agrees to continue"| back["SCR-02 Check report: see flow US-05"]
+    resume -->|"declines"| refused["Refusal is kept in the setup record"]
+    resume -->|"does not answer, the offer returns at the next launch"| work
     refused --> work(["Director works in the studio"])
-    silent --> work
     plain --> work
-    silent -.->|"next opening"| open
     work -->|"asks for setup at any time"| check
 ```
 
-When the studio opens, the agent looks at the setup record. If setup was never completed or refused, the ready message includes a one-sentence offer that says the check downloads nothing. If setup was started but not finished, the message says what is confirmed and offers to continue instead. If the director declined earlier, works only with cloud services, or has a completed setup in which nothing changed, there is no offer. If a confirmed part has changed since, the message names it, and flow US-05 takes over. Accepting leads to the check. Declining is remembered and stops the offer or the reminder. Silence is not a refusal, so the message returns at the next opening. The studio is usable after every answer, and the director can ask for setup at any time.
+When the director asks to open the studio, the agent looks at the setup record. At the first launch it asks one question before opening the studio: set up the project, or just launch it. It adds that the check downloads nothing. The studio opens either way. "Set up" continues with the check. "Just launch" is remembered, and setup is not offered again until the director asks for it. The same applies to a director who works only with cloud services. Silence is not a choice: the studio opens, and the question returns at the next launch.
+
+If setup was started but not finished, the question is not asked. The ready message says what is confirmed and offers to continue; declining is remembered and stops the reminder, and silence is not a refusal. If setup is complete and nothing changed, there is no offer. If a confirmed part has changed since, the message names it, and flow US-05 takes over. The director can ask for setup at any time.
 
 ### Flow: US-02 — Know whether my computer fits
 
@@ -252,9 +258,9 @@ When the director later asks about their films or where they stopped, the test p
 
 | AC | Shown by | Notes |
 |---|---|---|
-| AC-01 | US-01 → first offer in SCR-01 | One sentence; says that the check downloads nothing |
+| AC-01 | US-01 → first-launch question in SCR-12 | Asked before the studio opens; says that the check downloads nothing |
 | AC-01b | US-01 → offer to continue in SCR-01 | A "no" to this offer stops the reminder |
-| AC-02 | US-01 → declined, unanswered, and "asks at any time" branches | Silence is not a refusal |
+| AC-02 | US-01 → "just launch", unanswered, and "asks at any time" branches | The choice is remembered; silence is not a choice |
 | AC-03 | US-02 → SCR-02 check report; "local only" branch | The 60-second limit is an NFR, not a branch |
 | AC-04 | US-02 → "try anyway?" branch | Agreement covers the image model only |
 | AC-05 | US-02 → missing engine and missing add-on node branches | Nothing is installed |
