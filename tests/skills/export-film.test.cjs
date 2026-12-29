@@ -20,7 +20,7 @@ const inputPath = '/assets/forest/input.mp4';
 const outputPath = '/assets/forest/renders/film.mp4';
 const render = 'render_timeline_api_timeline__project_id__render_post';
 
-async function fixture(t, { missing = false, duration = null, gap = false, accepted = false, sound = false } = {}) {
+async function fixture(t, { missing = false, duration = null, gap = false, accepted = false, sound = false, finished = false } = {}) {
   const fake = await startFakeStudio();
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
@@ -29,7 +29,7 @@ async function fixture(t, { missing = false, duration = null, gap = false, accep
   await writeFile(path.join(folder, 'film.json'), JSON.stringify(legacyJournal({
     key, projectId: project.id, createdAt: date,
     plan: { approval: { at: date, words: 'Approved' }, steps: [planStep(stepId, [], {
-      status: 'todo', criterion: { check: 'export_matches', text: 'Check the export' },
+      status: finished ? 'done' : 'todo', criterion: { check: 'export_matches', text: 'Check the export' },
       ...(accepted ? { acceptedLosses: [{ kind: 'gap', detail: 'Picture gap from 0s to 1s', at: date, words: 'Accept the gap' }] } : {}),
     })] },
   })));
@@ -98,7 +98,7 @@ test('even an accepted gap cannot close an export that is more than half a secon
 });
 
 const renderStatus = 'get_render_status_api_timeline__project_id__render__job_id__get';
-const finished = { job_id: 'render-1', status: 'completed', video_url: outputPath };
+const renderDone = { job_id: 'render-1', status: 'completed', video_url: outputPath };
 
 async function timedOut(t, mode, options) {
   const env = await fixture(t, options);
@@ -106,7 +106,7 @@ async function timedOut(t, mode, options) {
   const waiting = await env.run(mode, '0.5');
   assert.equal(waiting.code, 0, waiting.stderr);
   assert.equal(JSON.parse(waiting.stdout).outcome, 'in_progress');
-  env.fake.respond(renderStatus, () => finished);
+  env.fake.respond(renderStatus, () => renderDone);
   return env;
 }
 
@@ -158,3 +158,14 @@ for (const sound of [false, true]) {
     assert.deepEqual(failure.details.differences.map(({ field }) => field), ['sound']);
   });
 }
+
+test('losses accepted for a finished film still hold when it is exported again', async (t) => {
+  const env = await fixture(t, { gap: true, accepted: true, finished: true });
+  const check = JSON.parse((await env.run('check')).stdout);
+  assert.deepEqual(check.accepted, check.losses);
+  assert.equal(check.losses.length, 1);
+  env.fake.respond(renderStatus, () => ({ job_id: 'render-1', status: 'processing' }));
+  const again = await env.run('film', '0.5');
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(env.fake.count(render), 1);
+});

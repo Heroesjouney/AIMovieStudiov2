@@ -14,7 +14,7 @@ const inputFields = {
   'accept-losses': ['key', 'revision', 'stepId', 'words', 'losses'],
   consent: [...film, 'kind', 'operation', 'modelId', 'items', 'words'],
   release: ['key', 'revision', 'reservationId', 'finding', 'words'],
-  'link-project': ['key', 'revision', 'projectId', 'createdAt', 'words'],
+  'link-project': [...film, 'words'],
   'other-film': [...film, 'otherKey', 'words'],
 };
 const rowFields = {
@@ -28,7 +28,9 @@ function checkFields(value, allowed) {
 }
 
 function checkInput(action, input) {
-  checkFields(input, inputFields[action]);
+  // A name only helps to start a new journal. An existing one keeps its own.
+  const named = action !== 'link-project' || input?.key === undefined;
+  checkFields(input, inputFields[action]?.filter((field) => named || field !== 'name'));
   for (const [field, allowed] of Object.entries(rowFields)) {
     if (Array.isArray(input?.[field])) input[field].forEach((row) => checkFields(row, allowed));
   }

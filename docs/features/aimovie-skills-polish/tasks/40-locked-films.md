@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs",".agents/skills/aim
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T40 — Unlock undated films, angles, and repeated exports
@@ -52,8 +52,8 @@ A fix from the [second review of 2026-12-29](../_review/review-2026-12-29-2.md).
 
 ## Definition of Done
 
-- [ ] an undated film can be started or refused as another film, angles run only as a job, and accepted losses hold for the next export
-- [ ] the new tests fail before the fix and pass after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] an undated film can be started or refused as another film, angles run only as a job, and accepted losses hold for the next export
+- [x] the new tests fail before the fix and pass after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

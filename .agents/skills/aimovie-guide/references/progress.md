@@ -12,8 +12,8 @@ Run `node ./.agents/skills/aimovie-guide/scripts/progress.cjs list` from the rep
 | `accept-losses` | `key`, `revision`, `stepId` or null, the exact `losses` from export check, and `words`. |
 | `consent` | Add the current journal identity and `words` to the `details.consent` from a refusal. For a new film, use projectId, createdAt, name, and revision 0. |
 | `release` | `key`, `revision`, `reservationId`, the review's `finding`, and `words`. |
-| `link-project` | `key`, `revision`, `projectId`, `createdAt`, and `words`. Keeps the journal and marks done steps for recheck. |
-| `other-film` | Current film identity, `otherKey`, and `words`. Records that the other journal is a different film. |
+| `link-project` | `key`, `revision`, `projectId`, `createdAt`, and `words`. Keeps the journal and marks done steps for recheck. For `project.identity_uncertain` without candidates, ask the director whether this is their film, then send the shown `projectId`, `createdAt`, and `name` with `revision: 0` instead of `key`. |
+| `other-film` | Current film identity, `otherKey`, and `words`. Records that the other journal is a different film. Pass `createdAt: null` as shown when the studio gives no creation date. |
 
 Use the director's own words for approval, refusal, consent, release, and accepted losses. A plan derives the stage and next action from step statuses. Use the plan commands for those steps and the studio command to confirm their criteria.
 

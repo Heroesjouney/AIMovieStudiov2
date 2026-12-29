@@ -68,7 +68,7 @@ Each command is a separate process, so the caller names its session with `--sess
 ### Film and revision
 
 - `progress.cjs` commands that write take `key` and `revision` from the last read. A changed journal gives `journal.stale_revision`.
-- `consent` and `other-film` may be the first record of a film. They then take `projectId`, `createdAt`, and `name` with `revision: 0` instead of `key`, and create a journal without a plan.
+- `consent`, `other-film`, and `link-project` may be the first record of a film. They then take `projectId`, `createdAt`, and `name` with `revision: 0` instead of `key`, and create a journal without a plan. `createdAt` is `null` when the studio gives no stable creation date; the director's `words` then tie the journal to this `projectId`.
 - `studio.cjs` finds the journal by project ID and creation date and reads the revision itself.
 - Every command that writes returns the new `key` and `revision`.
 - A busy lock is waited for, up to a limited time, and then gives `journal.locked`.
@@ -221,7 +221,7 @@ Use it only after the director was told the finding and confirmed. Starting the 
 
 ### `link-project`
 
-Input: `{"key", "revision", "projectId", "createdAt", "words"}`. `createdAt` is `null` when the studio gives no stable creation date; the link then holds for this `projectId` until the studio gives one. Keeps the folder, plan, and history. Done steps of the plan and the draft become `needs_recheck`. Output: `{"key", "revision", "recheck": [stepId]}`. Code: `project.identity_conflict` when another journal already holds this project.
+Input: `{"key", "revision", "projectId", "createdAt", "words"}`. `createdAt` is `null` when the studio gives no stable creation date; the link then holds for this `projectId` until the studio gives one. Keeps the folder, plan, and history. Done steps of the plan and the draft become `needs_recheck`. Output: `{"key", "revision", "recheck": [stepId]}`. Codes: `project.identity_conflict` when another journal already holds this project. Without `key`, `project.identity_uncertain` or `project.identity_mismatch` when a saved journal may be this film, so that question is answered first.
 
 ### `other-film`
 
@@ -291,6 +291,7 @@ Data rules:
 - `upload_asset` and `save_generated_image` make the studio describe the new image with `qwen_vl_caption`. They are safe while that model is free. Otherwise they are paid work and need consent for that model. A generated image saved to the library by `job` is stored without that description instead, so it needs no second consent.
 - `update_scene` with another `establishing_frame_path` is safe while the old file stays in the studio.
 - `generate_tts` is always refused with `operation.unclassified` and `details.useInstead: "start_audio_job"`, because the studio keeps no job for it that could be resumed.
+- `call generate_camera_angles` is always refused with `operation.unclassified` and `details.useInstead: "job"`, because its request to the studio does not name the shot.
 - Saving an edit is safe when every existing clip keeps its content and place and each new clip stands at the end or in an empty place. Anything else loses work.
 - The model is always sent by name. If the caller gives none, the gateway uses its own default for the operation, never the studio's.
 
@@ -454,7 +455,7 @@ Input: `--project ID`, or `{"key"}` for a film without a project or when the stu
 | Code | Exit | `details` |
 |---|---|---|
 | `project.identity_mismatch` | 2 | `project`: `projectId`, `createdAt`, `name`; `candidates`: journals with `key`, `name`, `projectId`, `createdAt`. Nothing was changed |
-| `project.identity_uncertain` | 2 | Same, when a creation date is missing or changes between reads. `link-project` with the shown `createdAt` settles it |
+| `project.identity_uncertain` | 2 | Same, when a creation date is missing or changes between reads. `link-project` with the shown `createdAt`, also when it is `null`, settles it. With no `candidates`, it is given the shown `projectId`, `createdAt`, and `name` instead of a `key`. If a candidate is another film, use `other-film` with the same three fields |
 
 Journals in `otherFilms` are not offered again. A review of a film never checks jobs.
 
@@ -485,7 +486,7 @@ Output: `{"key", "revision", "steps": [{"id", "status"}], "next"}`. The confirme
 | `export edl --project P --out FILE`, `export xml ...` | — | `{"file", "media", "soundIncluded": false, "relinkNeeded": true}` |
 
 - `preset` is `source` (default), `720p`, `1080p`, or `4k`.
-- `losses` is a list of `{kind, detail}` in the form that `accept-losses` takes. `edit` holds the expected shape, resolution, and length, and `sound`: whether the edit has sound tracks. The renderer keeps only the sound tracks, so sound inside a video file is a loss of kind `other` unless a sound track carries the same file at that time.
+- `losses` is a list of `{kind, detail}` in the form that `accept-losses` takes. Losses accepted for a finished export step also hold when the film is exported again. `edit` holds the expected shape, resolution, and length, and `sound`: whether the edit has sound tracks. The renderer keeps only the sound tracks, so sound inside a video file is a loss of kind `other` unless a sound track carries the same file at that time.
 - `editorHandoff` repeats `soundIncluded` and `relinkNeeded`, so that the director hears both before the export.
 - `media` lists the files to pass on.
 - `film` and `draft` reserve the edit and need `--session`. If the render outlasts the timeout, the answer is `in_progress`. `resume` then makes the same checks against the edit, preset, and accepted losses of the original request, and a draft stays a draft.

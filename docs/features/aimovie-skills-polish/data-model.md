@@ -210,7 +210,7 @@ The studio describes a new library image in the background. While `awaitsDescrip
 | `items[].object` | object reference | required | What the action works on |
 | `items[].loses` | array of `{type, id, sha256}` | required for `loss`, otherwise may be empty | `sha256` is `null` when there is no file or saved value to hash |
 | `items[].agreed` | whole number | at least 1; always 1 for `loss` | Generations agreed |
-| `items[].used` | whole number | 0 to `agreed` | Raised before the studio is called; never lowered, even after a failure |
+| `items[].used` | whole number | 0 to `agreed` | Raised before the studio is called; not lowered after a failure. The only exception is prepared work that was never sent: its reservation is cancelled and `used` goes back |
 | `words` | string | required, not empty | |
 | `at` | string | required | |
 

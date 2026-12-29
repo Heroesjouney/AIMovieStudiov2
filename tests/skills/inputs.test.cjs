@@ -275,3 +275,55 @@ test('a continuation resumed after a failed check knows its source and what coul
   const [{ links }] = (await film.read()).plan.steps;
   assert.deepEqual([links.shotId, links.sourceShotId], ['next', 'prior']);
 });
+
+function undated(film) {
+  let reads = 0;
+  Object.defineProperty(film.fake.projects.get('forest'), 'created_at', { enumerable: true,
+    get: () => new Date(Date.UTC(2027, 0, 1) + 1000 * reads++).toISOString() });
+}
+
+test('a film without a creation date and without a journal starts after the director names it', async (t) => {
+  const film = await localFilm(t);
+  undated(film);
+  const change = [['call', 'create_scene'], { body: { name: 'Lake' } }];
+  const question = await film.fails('project.identity_uncertain', ...change);
+  assert.deepEqual([question.candidates, question.project.createdAt], [[], null]);
+  const { projectId, createdAt, name } = question.project;
+  const identity = { projectId, createdAt, name, revision: 0 };
+  assert.throws(() => film.write('link-project', identity), /director/);
+  const linked = film.write('link-project', { ...identity, words: 'This is my new film' });
+  const made = await film.ok(...change);
+  assert.equal(made.key, linked.key);
+  assert.equal((await film.ok(['review'])).key, linked.key);
+});
+
+test('a film without a creation date can be told apart from a saved film', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'scene_saved')] });
+  undated(film);
+  const before = await film.read();
+  const change = [['call', 'create_scene'], { body: { name: 'Lake' } }];
+  const { project, candidates } = await film.fails('project.identity_uncertain', ...change);
+  assert.deepEqual(candidates.map(({ key }) => key), [film.key]);
+  const answer = film.write('other-film', { projectId: project.projectId, createdAt: null, name: project.name,
+    revision: 0, otherKey: film.key, words: 'That is an older film' });
+  assert.notEqual(answer.key, film.key);
+  assert.equal((await film.ok(...change)).key, answer.key);
+  assert.deepEqual(await film.read(), before);
+});
+
+test('consent can be the first record of a film without a creation date', async (t) => {
+  const film = await localFilm(t);
+  undated(film);
+  const items = [{ object: { type: 'shot', id: 'opening' }, loses: [], agreed: 1 }];
+  const given = film.write('consent', { projectId: 'forest', createdAt: null, name: 'Forest', revision: 0,
+    kind: 'paid', operation: 'generate_shot_video', modelId: 'fal_seedance_2_5', items, words: 'Yes' });
+  assert.equal((await film.ok(['review'])).key, given.key);
+});
+
+test('camera angles run only as a job, which knows their shot', async (t) => {
+  const film = await localFilm(t);
+  const refusal = await film.fails('operation.unclassified', ['call', 'generate_camera_angles'],
+    { body: { source_image_path: '/assets/f.png', angles: ['front'] } });
+  assert.deepEqual([refusal.useInstead, refusal.exitCode], ['job', 2]);
+  assert.equal(film.fake.count('generate_camera_angles_api_shots_angles_post'), 0);
+});

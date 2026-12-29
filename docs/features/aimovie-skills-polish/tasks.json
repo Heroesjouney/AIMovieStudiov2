@@ -890,7 +890,7 @@
         "tests/skills/export-film.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/40-locked-films.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

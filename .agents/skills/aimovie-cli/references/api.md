@@ -84,7 +84,7 @@ Use `job NAME --project P --input -` with one session name. Put the model in `mo
 
 - `generate_image`: body is an array of reference paths. A save.asset_type other than location adds a white background, as in the generation panel.
 - If `generation.references_exceed_model` lists too many references, offer one of the models in `details.models` or fewer references. Qwen Image Edit accepts up to three unique images including the establishing frame, linked assets, and explicit images.
-- `generate_camera_angles`: the source is the shot's frame or body.source_image_path. Do not use the 3d_camera method: it needs 3d_camera_multiview.json and driver state that persists between requests, which the current installation does not provide.
+- `generate_camera_angles`: run it with `job`; `call` refuses it. The source is the shot's frame or body.source_image_path. Do not use the 3d_camera method: it needs 3d_camera_multiview.json and driver state that persists between requests, which the current installation does not provide.
 
 ### Video
 

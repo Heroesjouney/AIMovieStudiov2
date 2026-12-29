@@ -344,10 +344,14 @@ function changeJournal(input, operation, change, { allowCreate = false, requireR
     let data;
     let previous;
     if (input.key === undefined && allowCreate) {
-      const { projectId, createdAt, name } = input;
-      check(text(projectId) && text(createdAt) && text(name), 'Expected the film identity');
+      const { projectId, createdAt, name, words } = input;
+      // Without a creation date, only the director's words tie the journal to the studio project.
+      const undated = createdAt === null;
+      check(text(projectId) && (undated || text(createdAt)) && text(name), 'Expected the film identity');
+      check(!undated || text(words), 'A film without a creation date needs the director’s words');
       const all = projects();
-      const conflict = all.find((item) => item.projectId === projectId && item.createdAt === createdAt);
+      const conflict = all.find((item) => item.projectId === projectId
+        && (undated ? item.identityLink : item.createdAt === createdAt));
       if (conflict && reuseExisting) {
         data = conflict;
         previous = journal(data.key);
@@ -355,9 +359,10 @@ function changeJournal(input, operation, change, { allowCreate = false, requireR
         check(!conflict, 'A journal already has this film identity',
           'project.identity_conflict', { key: conflict?.key, projectId, createdAt }, 2);
         data = {
-          projectId, createdAt, name, goal: '', next: '', blockers: [], scenes: [], shots: [],
+          projectId, ...(undated ? {} : { createdAt }), name, goal: '', next: '', blockers: [], scenes: [], shots: [],
           generations: [], stages: Object.fromEntries(stages.map((id) => [id, 'unknown'])),
           history: [], revision: 0, verifiedAt: null, stage: null,
+          ...(undated ? { identityLink: { projectId, at: new Date().toISOString(), words } } : {}),
         };
         data.key = newProjectKey(data, all);
       }
@@ -1026,6 +1031,10 @@ function linkProject(input) {
     refuseSetupTest({ projectId, createdAt });
     check(text(projectId) && (createdAt === null || text(createdAt)) && text(words),
       'Expected a film identity and the director’s words');
+    if (input.key === undefined) {
+      const known = findFilm({ projectId, createdAt, name: input.name });
+      check(!known, 'A journal already has this film identity', 'project.identity_conflict', { key: known?.key }, 2);
+    }
     const conflict = projects().find((entry) => entry.key !== data.key && entry.projectId === projectId
       && (createdAt ? entry.createdAt === createdAt : entry.identityLink));
     check(!conflict, 'A different journal already holds this film identity',
@@ -1045,7 +1054,7 @@ function linkProject(input) {
       recheck.push(step.id);
     }
     return { recheck, next: undefined };
-  });
+  }, { allowCreate: true });
 }
 
 function otherFilm(input) {
@@ -1176,9 +1185,9 @@ function newProjectKey(data, all) {
   const plain = projectKey(data.projectId);
   if (!all.some(({ key }) => key === plain) && !fs.existsSync(path.join(folder, plain))
     && !fs.existsSync(path.join(folder, plain + '.json'))) return plain;
-  check(data.createdAt, 'A creation date is needed to distinguish this film',
+  check(data.createdAt || data.identityLink, 'A creation date is needed to distinguish this film',
     'project.identity_conflict', { projectId: data.projectId }, 2);
-  return projectKey(data.projectId + '\n' + data.createdAt);
+  return projectKey(data.projectId + '\n' + (data.createdAt ?? randomUUID()));
 }
 
 function write(data, previous) {

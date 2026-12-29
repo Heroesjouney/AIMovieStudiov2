@@ -957,6 +957,10 @@ async function call(name, args = {}, internal = {}) {
     refuse('operation.unclassified', 'This speech could not be resumed or saved. Use the audio job',
       { operation: name, useInstead: 'start_audio_job' });
   }
+  if (name === 'generate_camera_angles' && !internal.record) {
+    refuse('operation.unclassified', 'Angles belong to a shot, which only the job command knows. Use job with body.shot_id',
+      { operation: name, useInstead: 'job' });
+  }
   const op = route(name);
   validateFields(args,['path','query','body','form','project_id']);
   const params = {...args.path};
@@ -1858,7 +1862,10 @@ async function inspectEdit(args) {
   const exportStep = workStep(data, 'render_timeline', [{ type: 'edit', id: projectId }], {});
   const rows = data?.history.flatMap((event) =>
     event.operation === 'accept-losses' && event.stepId === null ? event.losses ?? [] : []) ?? [];
-  const recorded = exportStep?.acceptedLosses ?? rows;
+  // A finished export is done again outside its step, but its accepted losses still hold.
+  const finished = journal.workingSteps(data).filter(({ criterion }) => criterion.check === 'export_matches')
+    .flatMap(({ acceptedLosses }) => acceptedLosses ?? []);
+  const recorded = exportStep?.acceptedLosses ?? [...(exportStep ? [] : finished), ...rows];
   const accepted = losses.filter((loss) => recorded.some((entry) => entry.kind === loss.kind && entry.detail === loss.detail));
   const report = {
     ready: video.length > 0 && !unavailable.length && !unapproved.length,
