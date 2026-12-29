@@ -5,6 +5,8 @@ const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
+const { startFakeEngine } = require('./helpers/fake-engine.cjs');
+const { startFakeStudio } = require('./helpers/fake-studio.cjs');
 const { startFileSource } = require('./helpers/file-source.cjs');
 const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
 
@@ -95,4 +97,31 @@ test('too little free space refuses the start and a recycled PID is never signal
   }, directory);
   await delay(1);
   assert.equal((await downloadStop({ ...options, processIdentity: async () => 'later' })).state, 'stopped');
+});
+
+test('old and new folder names side by side still give one exact destination per file', async (t) => {
+  const { downloadList } = load();
+  const engine = await startFakeEngine();
+  t.after(engine.stop);
+  const configured = join(await fs.realpath(engine.cwd), 'models');
+  const extra = join(await fs.realpath(engine.cwd), 'more-models');
+  const all = ['unet', 'diffusion_models', 'clip', 'text_encoders', 'vae'];
+  for (const root of [configured, extra]) {
+    for (const folder of all) await fs.mkdir(join(root, folder), { recursive: true });
+  }
+  const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false,
+    models_dir: configured, extra_model_dirs: [extra] } });
+  t.after(studio.stop);
+  const options = { directory: studio.progressDir, studio: { origin: studio.url },
+    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) },
+    storage: async () => ({ path: '/', free: 1e12 }) };
+  const destinations = async () => (await downloadList('image', options)).items
+    .map(({ destination }) => destination.replace(configured, '')).sort();
+  const names = Object.fromEntries(rules.readSources().models[0].files.map(({ folder, name }) => [folder, name]));
+  assert.deepEqual(await destinations(), ['/diffusion_models/' + names.unet, '/text_encoders/' + names.clip,
+    '/vae/' + names.vae].sort());
+  await fs.rm(join(configured, 'text_encoders'), { recursive: true });
+  assert.ok((await destinations()).includes('/clip/' + names.clip));
+  for (const root of [configured, extra]) await fs.rm(join(root, 'vae'), { recursive: true });
+  await assert.rejects(downloadList('image', options), { code: 'download.destination_unknown' });
 });

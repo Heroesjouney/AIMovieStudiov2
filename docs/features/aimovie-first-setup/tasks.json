@@ -411,7 +411,7 @@
         "tests/skills/setup-download.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/20-model-folder-choice.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T21",

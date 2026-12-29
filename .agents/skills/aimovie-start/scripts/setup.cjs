@@ -286,7 +286,8 @@ function downloadPlan(context, record, chosen) {
     .map(([model, facts]) => [model, facts.files.map(({ entry, report, directories }) => ({
       ...report,
       item: { model, name: entry.name, size: entry.size, source: entry.source?.url, purpose: entry.purpose,
-        destination: directories.length === 1 ? path.join(directories[0], entry.name) : null,
+        // Folders come in a fixed order: the configured root first, and the current folder name before the old one.
+        destination: directories.length ? path.join(directories[0], entry.name) : null,
         license: entry.license, checksumPublished: entry.sha256 !== null },
     }))]));
   return rules.downloadSelection(files, rules.videoDownloadsAllowed(record, context.modelFacts));
@@ -300,7 +301,7 @@ function partialFor(record, item) {
 async function plannedSpace(record, items, storage) {
   return rules.downloadSpace(await Promise.all(items.map(async (item) => {
     if (!item.destination) throw new rules.SetupError('download.destination_unknown',
-      'The model folder could not be located uniquely.', { file: item.name }, 2);
+      'The model folder could not be found.', { file: item.name }, 2);
     const volume = await storage(path.dirname(item.destination));
     const partial = partialFor(record, item);
     const received = partial && partial.state !== 'damaged' ? fileFacts(partial.partialPath)?.size : 0;
