@@ -2,7 +2,7 @@
 status: Draft
 owner: "neskor"
 reviewers: ["Tech Lead", "Security Lead"]
-updated_at: "2026-12-28"
+updated_at: "2026-12-29"
 feature_size: "S"
 ---
 
@@ -269,7 +269,7 @@ A consent is an accepted offer: `id` (`consent-<uuid>`), `kind`, `items`, `words
 | `kind` | Item fields | Allowed when | Used up |
 |---|---|---|---|
 | `download` | `name`, `size`, `source`, `destination`, `usedAt` | Every unfinished item still equals the source list and the current destination. One difference voids the whole consent | Per item, when the file is verified |
-| `test` | `model`, `studioModelId`, `usedAt` | The item is unused and the model ID is the same | Per item, before the submission, even if the test then fails |
+| `test` | `model`, `studioModelId`, `usedAt` | The item is unused, the model ID is the same, and the consent is newer than the latest attempt of the same model | Per item, before the submission, even if the test then fails |
 | `deletion` | `projectId`, `createdAt`, `name`, `contents`, `usedAt` | Identity and contents equal what the director was told | Before the deletion |
 
 - `source` is the full address with its fixed revision; `destination` is the absolute path of the final file.

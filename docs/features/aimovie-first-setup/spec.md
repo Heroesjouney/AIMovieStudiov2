@@ -2,7 +2,7 @@
 status: Draft
 owner: "neskor"
 reviewers: ["Tech Lead", "Security Lead"]
-updated_at: "2026-12-28"
+updated_at: "2026-12-29"
 feature_size: "S"
 ---
 

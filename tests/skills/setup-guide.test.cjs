@@ -25,6 +25,11 @@ test('the test project identity cannot acquire a journal, but the same name or r
   const linked = await run(['link-project'], { key: draft.key, revision: draft.revision,
     projectId: testProject.id, createdAt: testProject.createdAt, words: 'Link it' }).result;
   assert.equal(errorOf(linked).code, 'project.is_setup_test');
+  const undated = await run(['link-project'], { key: draft.key, revision: draft.revision,
+    projectId: testProject.id, createdAt: null, words: 'Link it' }).result;
+  assert.equal(undated.code, 2);
+  assert.equal(errorOf(undated).code, 'project.is_setup_test');
+  assert.equal(errorOf(undated).details.missing, 'createdAt');
   for (const [projectId, createdAt] of [['another', testProject.createdAt], ['setup', '2026-12-29']]) {
     const saved = await run(['save'], write({ name: testProject.name, projectId, createdAt })).result;
     assert.equal(saved.code, 0, saved.stderr);

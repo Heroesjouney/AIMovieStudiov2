@@ -50,7 +50,7 @@
 | [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | neskor | S | — | done | COMMIT |
 | [T41](./41-missing-guidance.md) | Tell the director about uncertainty, free space, and the risk of a repeat | docs | neskor | S | T31, T34, T35, T39 | done | COMMIT |
 | [T42](./42-close-open-questions.md) | Bring open questions and the waived live runs up to date | docs | neskor | S | — | done | COMMIT |
-| [T43](./43-corrected-path.md) | Test the corrected path as a whole and update the architecture | tests | neskor | M | T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42 | todo | — |
+| [T43](./43-corrected-path.md) | Test the corrected path as a whole and update the architecture | tests | neskor | M | T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42 | done | COMMIT |
 
 **Total:** 43 tasks: 17 of size S and 26 of size M. Sizes are relative; none is larger than one day. T19 to T29 fix the findings of the [first review](../_review/review-2026-12-29.md), and T30 to T43 those of the [second](../_review/review-2026-12-29-2.md).
 

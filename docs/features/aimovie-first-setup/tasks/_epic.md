@@ -126,7 +126,7 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T15](./15-guide-skips-test-project.md) | Keep the test project out of the films and journals | ports | T2 | no journal for the test project; same-named films still work |
 | [T16](./16-start-instructions.md) | Write the setup instructions and the first-launch question | docs | T14 | every command and code is documented and exists |
 | [T17](./17-whole-path-tests.md) | Test the whole path for safety and repetition | tests | T14 | 10 runs change nothing outside the test project |
-| [T18](./18-live-run.md) | Prove setup in three live runs | tests | T3, T15, T16, T17 | 3 of 3 live runs give an image and a video. **Waived by the owner, 0 live runs** |
+| [T18](./18-live-run.md) | Prove setup in three live runs | tests | T3, T15, T16, T17 | 3 of 3 live runs give an image and a video. **T18 was waived by the owner, 0 live runs** |
 | [T19](./19-reload-startup.md) | Recognize the studio server when it runs with reload | infra | T6 | a server and its reload worker sharing one port give a readable start time, and two unrelated listeners do not |
 | [T20](./20-model-folder-choice.md) | Choose one model folder when old and new folder names both exist | app | T10 | a layout with all four folders gives a download offer with one exact destination per file |
 | [T21](./21-compare-keeps-truth.md) | Remove a confirmation when a compared or downloaded file differs, and compare linked files | app | T11 | a replaced file loses its confirmation in the same write, and a linked model file is compared |

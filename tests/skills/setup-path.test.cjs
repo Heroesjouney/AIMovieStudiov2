@@ -20,7 +20,7 @@ const data = Buffer.alloc(4096, 7);
 const roots = { unet: 'diffusion_models', clip: 'text_encoders', vae: 'vae', checkpoints: 'checkpoints',
   text_encoders: 'text_encoders' };
 
-async function trial(t, source, index, { failImage = false, repeats = 1 } = {}) {
+async function trial(t, source, index, { failImage = false, repeats = 1, stale = false } = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'aimovie-whole-path-')));
   const disposers = [() => fs.rm(root, { recursive: true, force: true })];
   const verify = ['settings.json', 'custom-workflow.json', 'unrelated.safetensors'];
@@ -28,6 +28,9 @@ async function trial(t, source, index, { failImage = false, repeats = 1 } = {}) 
     const modelRoot = file(root, 'models');
     const modelDirs = Object.fromEntries(Object.values(roots).map((folder) => [folder, file(modelRoot, folder)]));
     for (const folder of Object.values(modelDirs)) await fs.mkdir(folder, { recursive: true });
+    // The studio's setting may still name the folder of an older install.
+    const configured = stale ? file(root, 'old/models') : modelRoot;
+    for (const folder of Object.values(roots)) await fs.mkdir(file(configured, folder), { recursive: true });
     const config = { settings: 'unchanged', accessToken: 'fixture-private-key' };
     for (const name of verify) await fs.writeFile(file(root, name), JSON.stringify(config));
     const nodes = {};
@@ -52,8 +55,10 @@ async function trial(t, source, index, { failImage = false, repeats = 1 } = {}) 
       'engine-video': { status: { status_str: 'success', completed: true } },
     } });
     disposers.push(fake.stop);
+    const install = stale ? root : fake.cwd;
+    if (stale) await fs.copyFile(fake.main, file(root, 'main.py'));
     const studio = await startFakeStudio({ comfyConfig: {
-      url: fake.url, is_remote: false, models_dir: modelRoot, auth_token: config.accessToken,
+      url: fake.url, is_remote: false, models_dir: configured, auth_token: config.accessToken,
     } });
     disposers.push(studio.stop);
     const directory = studio.progressDir;
@@ -75,7 +80,7 @@ async function trial(t, source, index, { failImage = false, repeats = 1 } = {}) 
     let background;
     const options = {
       directory, sources, studio: { origin: studio.url },
-      engine: { probe: async () => ({ folder: fake.cwd, startedAt: Date.now() - 2000 }) },
+      engine: { probe: async () => ({ folder: install, startedAt: Date.now() - 2000 }) },
       async inspect(chosen) {
         const answer = await app.collectCheck(chosen, options);
         answer.studio.fresh = true; // The fake server runs in-process.
@@ -94,6 +99,7 @@ async function trial(t, source, index, { failImage = false, repeats = 1 } = {}) 
     const download = async (model) => {
       const offer = await app.downloadList(model, options);
       assert.equal(offer.items.length, 1);
+      assert.ok(offer.items[0].destination.startsWith(modelRoot + path.sep), offer.items[0].destination);
       await agree(offer, 'Download the one listed model file');
       assert.equal((await app.check(model, options)).nextStep, 'download_resume');
       await app.downloadStart(options);
@@ -113,6 +119,20 @@ async function trial(t, source, index, { failImage = false, repeats = 1 } = {}) 
 
     assert.equal(rules.statusFromRecord(rules.readRecord(directory)).ask, 'first_launch');
     assert.equal((await app.check(undefined, options)).scope, 'local');
+    if (stale) {
+      const vae = existing.find((name) => name.endsWith('ae.safetensors'));
+      const left = file(configured, path.relative(modelRoot, vae));
+      await fs.rename(vae, left);
+      const report = await app.check(undefined, options);
+      assert.deepEqual(report.models.image.files.filter(({ state }) => state === 'not_seen').map((entry) => entry.path), [left]);
+      assert.deepEqual(report.settings.map(({ current, needed }) => [current, needed]), [[configured, modelRoot]]);
+      assert.equal(report.nextStep, 'setting');
+      const held = await app.downloadList('image', options);
+      assert.equal(held.offerId, null);
+      assert.equal(held.withheld[0].reason, 'not_seen');
+      await fs.rename(left, vae); // The director moves the file.
+      assert.deepEqual((await app.check(undefined, options)).settings, []);
+    }
     await app.compare(undefined, { ...options, report: () => {} });
     assert.equal((await app.check(undefined, options)).nextStep, 'download_list');
     const sourceOffset = source.requests.length;
@@ -199,4 +219,11 @@ test('ten full scripted setup sessions preserve unrelated project, settings, wor
   for (let index = 0; index < 10; index++) await trial(t, source, index);
   await trial(t, source, 10, { failImage: true });
   await trial(t, source, 11, { repeats: 10 });
+});
+
+test('setup with the models folder of an older install in the settings still confirms both models', async (t) => {
+  const source = await startFileSource(Object.fromEntries(models.flatMap(({ files }) => files)
+    .map(({ name }) => ['/' + name, { data }])));
+  t.after(source.stop);
+  await trial(t, source, 12, { stale: true });
 });

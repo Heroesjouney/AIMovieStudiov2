@@ -9,8 +9,8 @@ files_hint: ["tests/skills/setup-path.test.cjs", "tests/skills/setup-guide.test.
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T43 — Test the corrected path as a whole and update the architecture
@@ -90,10 +90,10 @@ No new fields. Add to `data-model.md` the consent condition from T38.
 
 ## Checklist
 
-- [ ] Run setup from a stale `models_dir` to two confirmed models — `tests/skills/setup-path.test.cjs`
-- [ ] Add the refusal of `link-project` with `createdAt: null` — `tests/skills/setup-guide.test.cjs`
-- [ ] Correct the folder order, the Docker address, files that are not seen, uncollected results, the stopped image, and the age of a test consent in §5 and §6 — `sad.md`
-- [ ] Add the consent condition — `data-model.md`
+- [x] Run setup from a stale `models_dir` to two confirmed models — `tests/skills/setup-path.test.cjs`
+- [x] Add the refusal of `link-project` with `createdAt: null` — `tests/skills/setup-guide.test.cjs`
+- [x] Correct the folder order, the Docker address, files that are not seen, uncollected results, the stopped image, and the age of a test consent in §5 and §6 — `sad.md`
+- [x] Add the consent condition — `data-model.md`
 
 ## Edge cases
 
@@ -104,7 +104,7 @@ No new fields. Add to `data-model.md` the consent condition from T38.
 
 ## Definition of Done
 
-- [ ] Setup-path.test.cjs completes setup from a stale models folder, setup-guide.test.cjs refuses a link without a date, and sad.md states the corrected rules
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Setup-path.test.cjs completes setup from a stale models folder, setup-guide.test.cjs refuses a link without a date, and sad.md states the corrected rules
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed
