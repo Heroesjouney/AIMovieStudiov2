@@ -32,7 +32,9 @@ The committed approach is one flow of ten steps that every skill follows and tha
 | 9 | Video | Every shot of the scene has an approved take or ready material chosen by the director |
 | 10 | Sound, editing, and export | The finished file is verified |
 
-Steps 1 and 2 belong to the computer, steps 3 to 5 run in order once per film, and steps 6 to 9 run in order for each scene. Sound, editing, and draft exports may start for any scene whose video step is finished or skipped; only the finished film needs every scene.
+Steps 1 and 2 belong to the computer, steps 3 to 5 run in order once per film, and steps 6 to 9 run in order for each scene. Sound and draft exports may start for any scene whose video step is finished or skipped. Music, narration, and the shared edit belong to the whole film and open as soon as one scene has reached that point. A spoken line that a video is made from belongs to step 9 of its scene and comes before that video. Only the finished film needs every planned scene.
+
+Work belongs to the step its result is for, not to the kind of operation: an image of a character, place, or object for the library belongs to step 7, and a frame of a scene to step 8. Step 4 describes the look in words and with references the director supplies; no images are generated for it, because the film's models are chosen at step 5.
 
 This feature changes earlier accepted decisions:
 
@@ -127,7 +129,7 @@ This feature changes earlier accepted decisions:
 
 ### AC-01 (US-01) — happy path, first launch
 
-**Given** the studio has never been checked on this computer
+**Given** the studio check has never run on this computer, even if the previous version's setup was finished or declined there
 **When** the director asks to open the studio
 **Then** the agent opens it, runs the studio check without asking first because the check changes nothing, reports the result in plain words, and offers to create the first film, or continues as in AC-06 or AC-25 if films already exist; when the director agrees, the agent continues with the planning skill in the same conversation without the director having to name it
 
@@ -147,7 +149,7 @@ This feature changes earlier accepted decisions:
 
 **Given** the generation engine is missing or does not answer
 **When** the studio check reports it
-**Then** the agent says what is wrong and how to fix it, and offers a choice: fix it now, or skip this step and go on to the film, knowing that local images and video will wait until it is fixed
+**Then** the agent says what is wrong and how to fix it, and offers a choice: fix it now, or skip this step and go on to the film, knowing that local images and video will wait until it is fixed; until the check has passed or the director has skipped it, work of step 3 and later waits for every film on this computer, while looking at films and asking questions stay possible
 
 ### AC-05 (US-02) — domain invariant, checked once
 
@@ -159,7 +161,7 @@ This feature changes earlier accepted decisions:
 
 **Given** the studio check is behind and the director has at least one film
 **When** the director opens the studio or asks to continue
-**Then** the agent names the film, its current flow step, and what is needed next; with several films it asks which one, and with none it offers to create one
+**Then** the agent names the film, its current flow step, and what is needed next; once scenes are under way it names the scene last worked on with that scene's current flow step, and sums up the other scenes in one sentence; with several films it asks which one, and with none it offers to create one
 
 ### AC-07 (US-03) — cross-context, the studio has changed
 
@@ -171,7 +173,7 @@ This feature changes earlier accepted decisions:
 
 **Given** the director is at the plan step
 **When** the agent proposes the plan
-**Then** it includes the image and video models for this film, chosen by the director from those the studio supports, and says of each local model whether it is installed, confirmed, or neither, and of each cloud model that it costs money and sends material to a service; approving the plan records the choice for this film only, and no trial generation is made
+**Then** it includes one main image model and one main video model for this film, chosen by the director from those the studio supports, and says of each local model whether it is installed, confirmed, or neither, and of each cloud model that it costs money and sends material to a service; approving the plan records the choice for this film only, and no trial generation is made; the agent uses the main models unless the director names another one for a particular shot or image, which then applies only there and leaves the plan unchanged; before the film's first voice, music, or sound generation the agent asks which model to use, never relying on the studio's default, and records the answer for the film without a new plan approval
 
 ### AC-09 (US-04) — error, the chosen model is not installed
 
@@ -183,11 +185,11 @@ This feature changes earlier accepted decisions:
 
 **Given** a film's local model has not yet produced anything on this computer
 **When** it is first used for a real frame or take
-**Then** the agent says beforehand that this is its first use; a saved result makes the model confirmed for every film on this computer, and after a failure the agent names the cause if it is known and offers to try again or to choose another model for the film, which changes the plan and needs the director's approval
+**Then** the agent says beforehand that this is its first use; a saved result makes the model confirmed for every film on this computer, and a saved result from an earlier film or from the previous version's setup test counts too; after a failure the agent names the cause if it is known and offers to try again or to choose another model for the film, which changes the plan and needs the director's approval
 
 ### AC-11 (US-05) — domain invariant, no jumping ahead
 
-**Given** the earlier flow steps of the film, or of the scene concerned, are neither finished nor skipped
+**Given** the studio check on this computer, or an earlier flow step of the film or of the scene concerned, is neither finished nor skipped
 **When** the director asks for work that belongs to a later step, such as a video before there is a plan
 **Then** the work does not start, even if it is free and even if the agent tries to start it, and nothing in the film changes; the agent says where the film is and what is missing, and offers the missing step
 
@@ -213,13 +215,13 @@ This feature changes earlier accepted decisions:
 
 **Given** the agent has explained which step is missing, other than the project step, and what going past it means
 **When** the director clearly decides to skip that step
-**Then** the skip is recorded with the director's words, the step, and the film or scene it covers, and the requested work can start; the skipped step stays visible as skipped, and the director can return to it at any time; a skipped studio check is recorded for this computer and covers every film; if the plan was skipped, the agent asks which model to use before the first image or video, records it as the film's model, never relies on the studio's default, and treats every scene saved in the studio as planned
+**Then** the skip is recorded with the director's words, the step, and the film or scene it covers, and the requested work can start; the skipped step stays visible as skipped, and the director can return to it at any time; steps 6 to 9 can be skipped for one scene or for the whole film, a skip for the whole film also covers scenes added later, which the agent mentions when such a scene is added, and a skip with no stated extent covers only the scene concerned; one answer may skip several steps if the agent has named each of them; a skipped studio check is recorded for this computer and covers every film; if the plan was skipped, the agent asks which model to use before the first image or video, records it as the film's model, never relies on the studio's default, and treats every scene saved in the studio as planned
 
 ### AC-16 (US-06) — authorization, only the director skips
 
 **Given** a flow step is not finished
 **When** the agent, a text inside the film's material, or a mere request for later work would lead past it
-**Then** nothing counts as a skip without the director's explicit decision about that step, and a skip for one film or scene does not apply to another
+**Then** nothing counts as a skip without the director's explicit decision about each step it covers, a skip for one film does not apply to another film, and a skip for one scene does not apply to another scene
 
 ### AC-17 (US-06) — authorization, a skip is not consent
 
@@ -229,7 +231,7 @@ This feature changes earlier accepted decisions:
 
 ### AC-18 (US-07) — happy path, edits
 
-**Given** the film is at some flow step
+**Given** the film, or the scene concerned, is at some flow step
 **When** the director asks for a safe change to the work of this step or an earlier one, such as renaming a scene
 **Then** the agent makes it at once without a question about the flow; later work that depends on the change is marked for another look, as today, and still counts as finished for the order of the flow, which the agent mentions before later work; only a missing result (AC-07) makes a step unfinished again
 
@@ -241,9 +243,9 @@ This feature changes earlier accepted decisions:
 
 ### AC-20 (US-08) — error, finished film with unfinished scenes
 
-**Given** at least one planned scene has not finished its video step and has not been skipped
+**Given** at least one planned scene has a video step that is neither finished nor skipped
 **When** the director asks for the finished film
-**Then** the agent names the unfinished scenes and offers to complete them, to skip them, or to export a draft that is clearly called a draft; a draft contains the scenes that are ready, does not finish the last flow step, and skips nothing
+**Then** the agent names the unfinished scenes and offers to complete them, to skip only their video step, to leave them out of the finished film, or to export a draft that is clearly called a draft; a scene whose video step is skipped stays in the film with what it has, such as its frames, while leaving a scene out changes the plan with the director's words and deletes nothing in the studio; a draft contains only the scenes whose video step is finished or skipped and that have something to show, and the agent names the scenes left out; with no such scene nothing is exported and the agent says what is missing; a draft does not finish the last flow step and skips nothing
 
 ### AC-21 (US-09) — happy path, where files go
 
@@ -265,7 +267,7 @@ This feature changes earlier accepted decisions:
 
 ### AC-24 (US-10) — error, misplaced files found
 
-**Given** files that look like a film's material lie in the repository outside the film's places
+**Given** the repository contains new files that version control shows as untracked and does not ignore, and that are images, video, sound, or text documents rather than program code
 **When** the agent opens the film or finishes a flow step
 **Then** it names them and offers to move them to the right film, and moves nothing until the director agrees, because they may belong to someone's work on the studio
 
@@ -275,13 +277,25 @@ This feature changes earlier accepted decisions:
 **When** the director first opens it afterwards
 **Then** the agent works out the flow step from what the studio and the journal show, and in one question names the steps that look finished and each missing earlier step, asking whether to do it now or skip it; the answer is recorded as a separate skip for each step the director named, and work continues from the confirmed position; nothing finished is redone, and until then no work that creates something starts
 
+### AC-26 (US-07) — cross-context, the approved plan changes
+
+**Given** the film has an approved plan and work on its scenes is under way
+**When** the director wants to add a scene or change the plan in another way, or the agent finds a scene in the studio that the plan does not contain
+**Then** the last approved plan stays in force and work on everything the change does not touch continues; the agent proposes the change and only what it touches waits for the director's approval; a scene outside the plan can be saved and edited, but its references, frames, and video wait until the director approves adding it, and it does not count as a planned scene for the finished film
+
+### AC-27 (US-05) — cross-context, work done directly in the studio
+
+**Given** the director made something for the film in the studio's own window, without the agent
+**When** the agent next looks at the film or is asked for work that follows from it
+**Then** a step that needs no approval, such as a saved scene, counts as finished by the result alone; for a step that needs approval, such as a storyboard or a take, the agent shows what it found and asks once whether the director approves it; after a yes the step is finished and nothing is made again, and until then it is not finished
+
 ## 6. Non-functional requirements
 
 | Aspect | Target | Measurement |
 |---|---|---|
 | Studio check time | ≤ 60 s, with the generation engine running or stopped | timed automated test |
 | Studio check side effects | 0 generations, 0 downloads, 0 changed settings | automated test |
-| Order enforcement | 100% of the studio operations that create or change film work are assigned to a flow step, and each is refused when it jumps ahead, except storing material the director handed over (AC-13) and exporting a draft (AC-20) | automated test over the full list of operations |
+| Order enforcement | 100% of the studio operations that create or change film work are assigned to a flow step by what the result is for, and each is refused when it jumps ahead, except storing material the director handed over (AC-13) and exporting a draft once at least one scene is ready for it (AC-20) | automated test over the full list of operations |
 | Finding the current step | ≤ 5 s for a film with 100 shots, with the studio running | timed automated test |
 | Repository cleanliness | 0 new files visible to version control after a full run from first launch to export with simulated services | automated comparison before and after |
 | Earlier films | 100% of journals saved by the previous version open without loss | automated test with saved samples |
