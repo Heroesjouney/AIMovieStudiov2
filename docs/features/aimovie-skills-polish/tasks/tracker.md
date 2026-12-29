@@ -27,6 +27,6 @@
 | [T17](./17-export-film.md) | Export the film or a draft and check the file | app | neskor | M | T14, T16 | done | COMMIT |
 | [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | neskor | M | T13, T15, T17 | done | COMMIT |
 | [T19](./19-guide-instructions.md) | Rewrite the guide skill around the saved plan | docs | neskor | M | T18 | done | COMMIT |
-| [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | neskor | M | T4, T19 | todo | — |
+| [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | neskor | M | T4, T19 | done | COMMIT |
 
 **Total:** 20 tasks: 1 of size S and 19 of size M. Sizes are relative; none is larger than one day.

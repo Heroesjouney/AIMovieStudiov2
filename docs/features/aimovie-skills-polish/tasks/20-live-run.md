@@ -9,8 +9,8 @@ files_hint: ["docs/features/aimovie-skills-polish/_audit/live-run.md"]
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T20 — Run one film from idea to export in the real studio
