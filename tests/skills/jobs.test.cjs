@@ -113,3 +113,41 @@ test('saving a generated image to the library never captions it on another compu
   assert.equal(asset.name, 'Lamp');
   assert.equal(asset.primary_image, stored);
 });
+
+const { step } = require('./helpers/film.cjs');
+
+test('a turnaround sheet is checked with the driver that makes it', async (t) => {
+  const film = await localFilm(t);
+  film.fake.assets.set('forest', new Map([['hero', { id: 'hero', name: 'Hero', type: 'character', primary_image: '/assets/hero.png' }]]));
+  film.fake.respond('save_generated_image_api_assets_save_generated_post', ({ body }) => ({ id: 'sheet', primary_image: body.image_url }));
+  film.fake.scriptJob([{ status: 'processing' }, { status: 'completed', image_urls: ['/assets/sheet.png'] }]);
+  const done = await film.ok(['job', 'generate_turnaround_sheet'], { body: { asset_id: 'hero' } });
+  assert.equal(done.outcome, 'done');
+  assert.equal(film.fake.assets.get('forest').get('hero').character_sheet_path, '/assets/sheet.png');
+  assert.equal(film.fake.count('generate_turnaround_sheet_api_generate_turnaround_sheet_post'), 1);
+  assert.deepEqual((await film.read()).reservations, []);
+});
+
+for (const saved of [true, false]) {
+  test('a sound that finishes at once ' + (saved ? 'is saved' : 'without a file is a known failure'), async (t) => {
+    const film = await localFilm(t, { steps: [step(1, 'sound_saved')] });
+    const file = '/assets/forest/audio/one/voice.wav';
+    film.fake.respond('start_audio_job_api_audio_job_post', () => {
+      if (saved) film.fake.media.set(file, Buffer.from('voice'));
+      return { job_id: 'sound-1', status: 'completed', message: 'Completed' };
+    });
+    film.fake.respond('get_audio_job_status_api_audio_status__job_id__get', () =>
+      ({ job_id: 'sound-1', status: 'completed', audio_url: saved ? file : null }));
+    const request = [['job', 'start_audio_job'], { body: { text: 'Hello' } }];
+    if (saved) {
+      const done = await film.ok(...request);
+      assert.equal(done.result.path, file);
+      assert.equal(done.step.status, 'done');
+    } else {
+      assert.equal((await film.fails('generation.no_file', ...request)).useReadySoundFile, true);
+      assert.equal((await film.read()).plan.steps[0].status, 'todo');
+    }
+    assert.equal(film.fake.count('start_audio_job_api_audio_job_post'), 1);
+    assert.equal(film.fake.count('get_audio_job_status_api_audio_status__job_id__get'), 1);
+  });
+}

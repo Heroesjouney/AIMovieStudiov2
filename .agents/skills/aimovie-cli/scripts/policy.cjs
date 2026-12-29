@@ -37,7 +37,7 @@ const defaultModels = Object.freeze({
   generate_image: 'qwen_image',
   generate_asset_sheet: 'qwen_image_edit',
   generate_character_sheet: 'qwen_image_edit',
-  generate_turnaround_sheet: 'qwen_multiangle',
+  generate_turnaround_sheet: 'qwen_image_edit',
   analyze_character: 'qwen_vl_caption',
   generate_shot_frame: 'qwen_image_edit',
   generate_shot_variation: 'qwen_image_edit',

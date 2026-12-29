@@ -1100,7 +1100,10 @@ async function resumeJob(input, immediate, finishOnly = false) {
   const deadline = Date.now() + timeout * 1000;
   let checked = false;
   for (const part of pending) {
-    while (!terminal.includes(part.status) || (name === 'generate_shot_video' && part.status === 'completed' && !part.persisted)) {
+    // The studio saves a video during a status check, and names a saved sound only there.
+    const unread = () => part.status === 'completed' && !part.persisted
+      && (name === 'generate_shot_video' || (name === 'start_audio_job' && !part.audio_url));
+    while (!terminal.includes(part.status) || unread()) {
       if (checked && (flags.once || finishOnly || Date.now() >= deadline)) break;
       if (checked) await sleep(Math.min(interval * 1000, Math.max(0, deadline - Date.now())));
       let data;
