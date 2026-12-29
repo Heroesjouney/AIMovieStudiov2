@@ -100,6 +100,38 @@ async def _stream_upload_to_file(file: UploadFile, dest: Path, chunk_size: int =
     return total
 
 
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".gif"}
+
+
+def _check_image_name(filename: Optional[str]) -> str:
+    """Return the image's extension, or refuse a format the studio can't use."""
+    ext = Path(filename).suffix.lower() if filename else ""
+    if ext not in IMAGE_EXTENSIONS:
+        hint = " Export iPhone photos as JPG or PNG." if ext in {".heic", ".heif"} else ""
+        raise HTTPException(
+            status_code=400,
+            detail=f"This image format isn't supported. Use PNG, JPG, WebP, GIF, BMP or TIFF.{hint}",
+        )
+    return ext
+
+
+def _is_image_file(path: Path) -> bool:
+    from PIL import Image
+    try:
+        with Image.open(path) as img:
+            img.verify()
+        return True
+    except Exception:
+        return False
+
+
+async def _refuse_broken_image(path: Path) -> None:
+    """Delete an upload that isn't a readable image and report it."""
+    if not await asyncio.to_thread(_is_image_file, path):
+        path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="The file is damaged or isn't an image. Save it again as PNG or JPG.")
+
+
 def _ffprobe_duration(path: Path) -> Optional[float]:
     """Return a media file's duration in seconds via ffprobe, or None."""
     import subprocess
@@ -215,14 +247,7 @@ async def upload_image(
     file: UploadFile = File(..., description="Image file to upload"),
     project_id: str = Form(default="default", description="Project ID"),
 ):
-    allowed_extensions = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".gif"}
-    ext = Path(file.filename).suffix.lower() if file.filename else ""
-
-    if ext not in allowed_extensions:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid file type. Allowed: {', '.join(allowed_extensions)}"
-        )
+    ext = _check_image_name(file.filename)
 
     images_dir = VAULT_DIR / project_id / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
@@ -236,6 +261,7 @@ async def upload_image(
         counter += 1
 
     size_bytes = await _stream_upload_to_file(file, file_path)
+    await _refuse_broken_image(file_path)
 
     return {
         "filename": file_path.name,
@@ -421,15 +447,20 @@ async def upload_asset(
     description: str = Form(None),
     file: UploadFile = File(...),
 ):
+    ext = _check_image_name(file.filename)
     asset_id = str(uuid.uuid4())
     asset_folder = _project_dir(project_id) / asset_id
     asset_folder.mkdir(parents=True, exist_ok=True)
 
-    ext = Path(file.filename).suffix or ".png"
     filename = f"primary{ext}"
     filepath = asset_folder / filename
     with open(filepath, "wb") as f:
         shutil.copyfileobj(file.file, f)
+    try:
+        await _refuse_broken_image(filepath)
+    except HTTPException:
+        asset_folder.rmdir()
+        raise
 
     image_url = f"/assets/{project_id}/{asset_id}/{filename}"
     now = datetime.utcnow().isoformat()

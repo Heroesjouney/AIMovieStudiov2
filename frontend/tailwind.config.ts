@@ -14,7 +14,7 @@ const config: Config = {
           border: "#1e1e2e",
           borderHover: "#2a2a3a",
           text: "#e4e4e7",
-          muted: "#71717a",
+          muted: "#a1a1aa",
           accent: "#6366f1",
           accentHover: "#818cf8",
           accentDim: "#4f46e5",

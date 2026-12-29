@@ -7,6 +7,7 @@ import {
   saveImageFromUrl,
   CAMERA_ANGLE_PRESETS,
 } from "@/lib/api";
+import { toast } from "@/lib/feedback";
 import {
   Camera, Loader2, ChevronDown, ChevronRight,
 } from "lucide-react";
@@ -93,7 +94,7 @@ export function MultiAnglePanel({ shot, projectId, prompt, onRefresh }: MultiAng
               const saved = await saveImageFromUrl(projectId, url);
               savedResults[angle] = saved.image_url;
             } catch (e) {
-              console.error(`Failed to save angle image ${angle}:`, e);
+              toast.error(`The “${angle}” angle was generated but not saved`, e);
               savedResults[angle] = url;
             }
           }
@@ -119,7 +120,7 @@ export function MultiAnglePanel({ shot, projectId, prompt, onRefresh }: MultiAng
           <Camera className="w-3.5 h-3.5 text-studio-accent" /> Multi-Angle Generation
         </h3>
         <div className="flex items-center gap-2">
-          {busy && <span className="text-[10px] text-studio-muted/70 tabular-nums">{poll.elapsedDisplay}</span>}
+          {busy && <span className="text-[11px] text-studio-muted tabular-nums">{poll.elapsedDisplay}</span>}
           <button onClick={() => setShow(!show)} className="p-1 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors">
             {show ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
@@ -128,11 +129,11 @@ export function MultiAnglePanel({ shot, projectId, prompt, onRefresh }: MultiAng
 
       {show && (
         <div className="animate-fade-in">
-          <p className="text-[10px] text-studio-muted mb-1.5">Select angles (Qwen Multiangle LoRA):</p>
+          <p className="text-[11px] text-studio-muted mb-1.5">Select angles (Qwen Multiangle LoRA):</p>
           <div className="flex flex-wrap gap-1 mb-2">
             {CAMERA_ANGLE_PRESETS.map((p) => (
               <button key={p.value} onClick={() => toggleAngle(p.value)}
-                className={`flex items-center gap-1 px-2 py-1 text-[10px] rounded-lg border transition-all ${
+                className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg border transition-all ${
                   selectedAngles.includes(p.value) ? "border-studio-accent bg-studio-accent/15 text-studio-accent" : "border-studio-border hover:border-studio-accent/40 text-studio-muted"
                 }`}>
                 <span>{p.icon}</span>{p.label}
@@ -140,21 +141,21 @@ export function MultiAnglePanel({ shot, projectId, prompt, onRefresh }: MultiAng
             ))}
           </div>
           <div className="flex gap-2 mb-2">
-            <button onClick={() => setSelectedAngles(CAMERA_ANGLE_PRESETS.map((p) => p.value))} className="text-[10px] text-studio-muted hover:text-studio-accent">Select All</button>
-            <button onClick={() => setSelectedAngles([])} className="text-[10px] text-studio-muted hover:text-studio-accent">Clear</button>
-            <button onClick={() => setSelectedAngles(["three_quarter_left", "three_quarter_right", "side_left", "side_right"])} className="text-[10px] text-studio-muted hover:text-studio-accent">Coverage Set</button>
-            <button onClick={() => setSelectedAngles(["front", "back", "side_left", "side_right"])} className="text-[10px] text-studio-muted hover:text-studio-accent">360° Set</button>
+            <button onClick={() => setSelectedAngles(CAMERA_ANGLE_PRESETS.map((p) => p.value))} className="text-[11px] text-studio-muted hover:text-studio-accent">Select All</button>
+            <button onClick={() => setSelectedAngles([])} className="text-[11px] text-studio-muted hover:text-studio-accent">Clear</button>
+            <button onClick={() => setSelectedAngles(["three_quarter_left", "three_quarter_right", "side_left", "side_right"])} className="text-[11px] text-studio-muted hover:text-studio-accent">Coverage Set</button>
+            <button onClick={() => setSelectedAngles(["front", "back", "side_left", "side_right"])} className="text-[11px] text-studio-muted hover:text-studio-accent">360° Set</button>
           </div>
           <button onClick={handleGenerate} disabled={busy || selectedAngles.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-40 disabled:cursor-not-allowed text-white text-[10px] font-medium rounded-lg transition-all">
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-medium rounded-lg transition-all">
             {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />}
-            {busy ? (poll.status || "Working...") : `Generate ${selectedAngles.length} Angle${selectedAngles.length !== 1 ? "s" : ""}`}
+            {busy ? (poll.status || "Working…") : `Generate ${selectedAngles.length} Angle${selectedAngles.length !== 1 ? "s" : ""}`}
           </button>
-          {poll.error && <p className="mt-2 text-[10px] text-studio-danger bg-studio-danger/10 p-1.5 rounded">{poll.error}</p>}
+          {poll.error && <p className="mt-2 text-[11px] text-studio-danger bg-studio-danger/10 p-1.5 rounded">{poll.error}</p>}
         </div>
       )}
 
-      {!show && <p className="text-[10px] text-studio-muted">Generate multiple camera angles from the current frame.</p>}
+      {!show && <p className="text-[11px] text-studio-muted">Generate multiple camera angles from the current frame.</p>}
     </div>
   );
 }

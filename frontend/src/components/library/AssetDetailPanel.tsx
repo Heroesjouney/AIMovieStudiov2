@@ -7,6 +7,9 @@ import {
   analyzeCharacter, checkAnalysisStatus, updateAsset,
   getDrivers, getAssetThumbnailUrl, type AssetResponse, type DriverInfo,
 } from "@/lib/api";
+import { Lightbox } from "@/components/shared/Lightbox";
+import { toast } from "@/lib/feedback";
+import { useDialog } from "@/lib/useDialog";
 import {
   Layers, Loader2, X, Save, Download, Check, Sparkles, Cloud, HardDrive, Lock, Wand2, ZoomIn,
 } from "lucide-react";
@@ -146,7 +149,9 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
     try {
       const fresh = await fetchAssets(projectId);
       setAssets(fresh);
-    } catch {}
+    } catch (err) {
+      toast.error("Couldn’t refresh the library", err);
+    }
   };
 
   const handleAutoDescribe = async (): Promise<string> => {
@@ -176,7 +181,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
                   await updateAsset(projectId, asset.id, { description: desc });
                   await refreshAssets();
                 } catch (e) {
-                  console.warn("[AssetDetailPanel] failed to persist description:", e);
+                  toast.error("The description wasn’t saved", e);
                 }
               }
               setAnalyzing(false);
@@ -216,7 +221,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
     setError(null);
     setResultImages([]);
     setSavedIndices(new Set());
-    setStatus("Submitting...");
+    setStatus("Submitting…");
 
     try {
       let response;
@@ -225,11 +230,11 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
         // Auto-describe in background if in template mode and no description yet
         let description = charDescription;
         if (promptMode === "template" && !description) {
-          setStatus("Auto-describing character...");
+          setStatus("Auto-describing character…");
           description = await handleAutoDescribe();
         }
 
-        setStatus("Submitting...");
+        setStatus("Submitting…");
         response = await generateTurnaroundSheet(
           projectId,
           asset.id,
@@ -281,12 +286,12 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
                 try {
                   await updateAsset(projectId, asset.id, { character_sheet_path: images[0] });
                 } catch (e) {
-                  console.warn('[AssetDetailPanel] failed to store sheet path:', e);
+                  toast.error("The sheet wasn’t linked to this asset", e);
                 }
                 setSavedIndices(new Set([0]));
                 await refreshAssets();
               } catch (err) {
-                console.error("Auto-save failed:", err);
+                toast.error("The generated sheet wasn’t saved", err);
               } finally {
                 setSavingIndex(null);
               }
@@ -301,10 +306,10 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
           } else {
             const meta = statusResp.metadata;
             if (meta?.completed_views !== undefined && meta?.total_views !== undefined) {
-              setStatus(`Generating ${meta.completed_views}/${meta.total_views} views...`);
+              setStatus(`Generating ${meta.completed_views}/${meta.total_views} views…`);
               setProgressViews({ completed: meta.completed_views, total: meta.total_views });
             } else {
-              setStatus(statusResp.status === "in_queue" ? "In queue..." : "Generating...");
+              setStatus(statusResp.status === "in_queue" ? "In queue…" : "Generating…");
             }
           }
         } catch (pollErr) {
@@ -343,7 +348,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
         try {
           await updateAsset(projectId, asset.id, { character_sheet_path: imageUrl });
         } catch (e) {
-          console.warn('[AssetDetailPanel] failed to store sheet path:', e);
+          toast.error("The sheet wasn’t linked to this asset", e);
         }
       }
       setSavedIndices((prev) => new Set(prev).add(index));
@@ -355,13 +360,20 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
     }
   };
 
+  const dialogRef = useDialog<HTMLDivElement>(handleClose);
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in p-4"
       onClick={handleClose}
     >
       <div
-        className="bg-studio-panel border border-studio-border rounded-xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col"
+        ref={dialogRef}
+        aria-label={asset.name}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        className="outline-none bg-studio-panel border border-studio-border rounded-xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -370,10 +382,10 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
             <span className="text-base">{typeIcons[asset.type] || "🖼️"}</span>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-studio-text truncate">{asset.name}</p>
-              <p className="text-[10px] text-studio-muted uppercase tracking-wider">{asset.type}</p>
+              <p className="text-[11px] text-studio-muted uppercase tracking-wider">{asset.type}</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={handleClose}
             className="p-1.5 rounded-lg hover:bg-studio-border text-studio-muted hover:text-studio-text transition-colors shrink-0"
           >
@@ -387,7 +399,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
           {thumbUrl && (
             <div className="relative rounded-xl overflow-hidden border border-studio-border group">
               <img src={thumbUrl} alt={asset.name} className="w-full max-h-36 object-contain bg-studio-bg cursor-zoom-in" onClick={() => setLightboxUrl(thumbUrl)} />
-              <div className="absolute top-2 right-2 p-1.5 bg-black/60 backdrop-blur-sm text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-[10px]">
+              <div className="absolute top-2 right-2 p-1.5 bg-black/60 backdrop-blur-sm text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-[11px]">
                 <ZoomIn className="w-3 h-3" />
                 Click to enlarge
               </div>
@@ -399,7 +411,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
             <div className="p-3 bg-studio-bg rounded-xl border border-studio-border/50 space-y-1.5">
               <div className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-studio-accent/60" />
-                <p className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">Generation Prompt</p>
+                <p className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider">Generation Prompt</p>
               </div>
               <p className="text-xs text-studio-text/80 leading-relaxed">{asset.generation_prompt}</p>
             </div>
@@ -417,7 +429,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
 
             {/* Driver / API selector */}
             <div>
-              <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                 Generation Backend
               </label>
               {drivers.length === 0 ? (
@@ -451,7 +463,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
               {isTurnaroundPro && (
                 <div className="flex items-center gap-1.5 mt-1.5">
                   <Lock className="w-3 h-3 text-studio-muted" />
-                  <p className="text-[10px] text-studio-muted">
+                  <p className="text-[11px] text-studio-muted">
                     Turnaround Pro requires local ComfyUI (Multiangle LoRA + multi-step pipeline)
                   </p>
                 </div>
@@ -504,7 +516,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
                   <p className="text-[11px] text-studio-text/70 leading-relaxed">{activeTemplate?.prompt}</p>
                 </div>
                 {isTurnaroundPro && (
-                  <p className="text-[10px] text-studio-muted mt-1 leading-relaxed">
+                  <p className="text-[11px] text-studio-muted mt-1 leading-relaxed">
                     Generates 5 separate views (front, side, back, three-quarter, face closeup) with auto-described character context, composited into a single sheet.
                   </p>
                 )}
@@ -512,30 +524,30 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
             ) : (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+                  <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                     Custom Prompt
                   </label>
-                  <textarea
+                  <textarea aria-label="Custom Prompt"
                     value={customPrompt}
                     onChange={(e) => setCustomPrompt(e.target.value)}
                     rows={2}
                     className="w-full bg-studio-bg border border-studio-border rounded-lg p-2 text-xs text-studio-text focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none resize-none"
-                    placeholder="Write your own design sheet prompt..."
+                    placeholder="Write your own design sheet prompt…"
                   />
                 </div>
                 {isTurnaroundPro && (
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider">
+                      <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider">
                         Character Description <span className="normal-case opacity-50">(optional)</span>
                       </label>
                       <button
                         onClick={handleAutoDescribe}
                         disabled={analyzing}
-                        className="flex items-center gap-1 px-2 py-1 text-[10px] font-medium text-studio-accent hover:bg-studio-accent/10 rounded-lg transition-colors disabled:opacity-40"
+                        className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-studio-accent hover:bg-studio-accent/10 rounded-lg transition-colors disabled:opacity-40"
                       >
                         {analyzing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
-                        {analyzing ? "Analyzing..." : "Auto-Describe"}
+                        {analyzing ? "Analyzing…" : "Auto-Describe"}
                       </button>
                     </div>
                     <textarea
@@ -552,10 +564,10 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
 
             {/* Seed */}
             <div>
-              <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                 Seed <span className="normal-case opacity-50">(optional)</span>
               </label>
-              <input
+              <input aria-label="Seed (optional)"
                 value={seed}
                 onChange={(e) => setSeed(e.target.value)}
                 className="w-full bg-studio-bg border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none"
@@ -570,7 +582,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
               className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs rounded-lg font-medium transition-all hover:scale-[1.01] shadow-md shadow-studio-accent/20"
             >
               {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              {generating ? (status || "Generating...") : `Generate ${sheetLabel}`}
+              {generating ? (status || "Generating…") : `Generate ${sheetLabel}`}
             </button>
 
             {/* Progress bar for multi-view generation */}
@@ -588,7 +600,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
                     />
                   ))}
                 </div>
-                <p className="text-[10px] text-studio-muted text-center">
+                <p className="text-[11px] text-studio-muted text-center">
                   {progressViews.completed} of {progressViews.total} views complete
                 </p>
               </div>
@@ -614,7 +626,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
                   return (
                     <div key={i} className="relative group rounded-xl overflow-hidden border border-studio-border">
                       <img src={url} alt={label} className="w-full cursor-zoom-in" onClick={() => setLightboxUrl(url)} />
-                      <div className="absolute top-2 left-2 px-2 py-1 bg-black/70 backdrop-blur-sm text-white text-[10px] font-medium rounded-lg">
+                      <div className="absolute top-2 left-2 px-2 py-1 bg-black/70 backdrop-blur-sm text-white text-[11px] font-medium rounded-lg">
                         {label}
                       </div>
                       <div className="absolute bottom-2 right-2 flex gap-2">
@@ -651,34 +663,7 @@ export function AssetDetailPanel({ projectId, asset }: Props) {
       </div>
 
       {/* Lightbox */}
-      {lightboxUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
-          onClick={() => setLightboxUrl(null)}
-        >
-          <button
-            onClick={() => setLightboxUrl(null)}
-            className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors"
-          >
-            <X className="w-6 h-6" />
-          </button>
-          <img
-            src={lightboxUrl}
-            alt="Full size"
-            className="max-w-full max-h-full object-contain rounded-lg"
-            onClick={(e) => e.stopPropagation()}
-          />
-          <a
-            href={lightboxUrl}
-            download
-            onClick={(e) => e.stopPropagation()}
-            className="absolute bottom-4 right-4 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors flex items-center gap-2 text-sm"
-          >
-            <Download className="w-4 h-4" />
-            Download
-          </a>
-        </div>
-      )}
+      {lightboxUrl && <Lightbox src={lightboxUrl} onClose={() => setLightboxUrl(null)} />}
     </div>
   );
 }

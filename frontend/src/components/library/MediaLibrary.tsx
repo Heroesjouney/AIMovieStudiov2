@@ -11,10 +11,14 @@ import {
 } from "@/lib/api";
 import {
   User, MapPin, Package, Car, Upload, Trash2, ImageIcon, Loader2,
-  Film, Music, Video, Plus, ChevronDown, ChevronRight,
+  Film, Music, Video, Plus, X, ChevronDown, ChevronRight,
   Search, Send, Check, Clapperboard, Camera, Palette, Wand2, Play,
 } from "lucide-react";
 import { AssetDetailPanel } from "./AssetDetailPanel";
+import { confirmDialog, errorText, toast } from "@/lib/feedback";
+import { acceptFor, checkMediaFile, isReadableImage } from "@/lib/uploads";
+import { useDialog } from "@/lib/useDialog";
+import { editTimeline } from "@/lib/timelineSync";
 
 const typeIcons: Record<string, any> = {
   character: User,
@@ -40,6 +44,31 @@ interface AssetLibraryProps {
   mode?: "default" | "timeline" | "camera";
 }
 
+/** What a section shows while it loads, when loading failed, and when it is empty. */
+function SectionStatus({ loading, error, empty, onRetry }: {
+  loading: boolean;
+  error?: string | null;
+  empty: string | null;
+  onRetry: () => void;
+}) {
+  if (error) {
+    return (
+      <div role="alert" className="mx-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2 text-[11px] text-red-300">
+        <p className="break-words">{error}</p>
+        <button onClick={onRetry} className="mt-1 font-medium underline hover:text-white">Try Again</button>
+      </div>
+    );
+  }
+  if (loading) {
+    return (
+      <p role="status" className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-studio-muted">
+        <Loader2 aria-hidden className="h-3 w-3 animate-spin" /> Loading…
+      </p>
+    );
+  }
+  return empty ? <p className="px-2 py-1 text-[11px] text-studio-muted">{empty}</p> : null;
+}
+
 function AudioRow({
   item,
   onAdd,
@@ -61,7 +90,10 @@ function AudioRow({
     if (playing) {
       audio.pause();
     } else {
-      audio.play();
+      audio.play().catch((err) => {
+        setPlaying(false);
+        toast.error(`Can’t play “${item.filename}”`, err);
+      });
     }
     setPlaying(!playing);
   };
@@ -93,6 +125,7 @@ function AudioRow({
       />
       <button
         onClick={togglePlay}
+        aria-label={`${playing ? "Pause" : "Play"} ${displayName}`}
         className="w-8 h-8 rounded bg-studio-bg flex items-center justify-center shrink-0 hover:bg-studio-accent/20 transition-colors"
       >
         {playing ? (
@@ -103,35 +136,60 @@ function AudioRow({
       </button>
       <div className="flex-1 min-w-0">
         <p className="text-xs text-studio-text truncate">{displayName}</p>
-        <p className="text-[10px] text-studio-muted">{item.filename}{duration !== null && ` · ${formatDuration(duration)}`}</p>
+        <p className="text-[11px] text-studio-muted">{item.filename}{duration !== null && ` · ${formatDuration(duration)}`}</p>
       </div>
       <button
         onClick={(e) => { e.stopPropagation(); onDelete(); }}
-        className="p-0.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
+        aria-label={`Delete ${item.filename}`}
+        className="p-1.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
       >
         <Trash2 className="w-3 h-3" />
       </button>
-      <Plus className="w-3.5 h-3.5 text-studio-muted group-hover:text-studio-accent shrink-0" />
+      <AddButton label={`Add ${displayName} to timeline`} onClick={onAdd} />
     </div>
+  );
+}
+
+/** Keyboard-reachable counterpart of clicking the whole row. */
+function AddButton({ label, onClick, icon: Icon = Plus }: { label: string; onClick: () => void; icon?: typeof Plus }) {
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      aria-label={label}
+      title={label}
+      className="p-1.5 rounded text-studio-muted hover:bg-studio-accent/20 group-hover:text-studio-accent shrink-0"
+    >
+      <Icon aria-hidden className="w-3.5 h-3.5" />
+    </button>
   );
 }
 
 export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps) {
   const {
     assets, setAssets, selectedAssetId, setSelectedAssetId,
-    addTimelineClip, addAudioTrack, timeline, removeTimelineClipsBySourceId,
-    setTimelineProjectId, audioLibraryRefreshToken, videoLibraryRefreshToken,
+    addTimelineClip, addAudioTrack, removeTimelineClipsBySourceId,
+    audioLibraryRefreshToken, videoLibraryRefreshToken,
     scenes, selectedShotId, setSelectedShotId,
     shots: storeShots, setShots: setStoreShots,
   } = useStudioStore();
   const [filter, setFilter] = useState("all");
   const [universalUploading, setUniversalUploading] = useState(false);
+  const [fileDragOver, setFileDragOver] = useState(false);
   const universalFileRef = useRef<HTMLInputElement>(null);
 
   // Pending image upload (shows Create Asset dialog)
   const [pendingImage, setPendingImage] = useState<File | null>(null);
   const [pendingImageName, setPendingImageName] = useState("");
   const [pendingImageType, setPendingImageType] = useState("character");
+  const [pendingImageError, setPendingImageError] = useState<string | null>(null);
+
+  // Why a section failed to load, keyed by section
+  const [loadErrors, setLoadErrors] = useState<Record<string, string | null>>({});
+  const setLoadError = useCallback(
+    (section: string, err: unknown | null) =>
+      setLoadErrors((prev) => ({ ...prev, [section]: err === null ? null : errorText(err) })),
+    []
+  );
 
   // Object URL for the pending image preview — created once per file and
   // revoked on change/unmount. Creating it inline in JSX would leak a new
@@ -178,8 +236,12 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
   };
 
   const refresh = async () => {
-    const data = await fetchAssets(projectId);
-    setAssets(data);
+    try {
+      setAssets(await fetchAssets(projectId));
+      setLoadError("assets", null);
+    } catch (err) {
+      setLoadError("assets", err);
+    }
   };
 
   const loadVideoAssets = useCallback(async () => {
@@ -187,40 +249,43 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
     try {
       const res = await listVideoAssets(projectId);
       setVideoAssets(res.videos || []);
+      setLoadError("videos", null);
     } catch (err) {
-      console.error("Failed to load video assets:", err);
+      setLoadError("videos", err);
     }
     setVideoAssetsLoading(false);
-  }, [projectId]);
+  }, [projectId, setLoadError]);
 
   const loadImageAssets = useCallback(async () => {
     setImageAssetsLoading(true);
     try {
       const res = await listImageAssets(projectId);
       setImageAssets(res.images || []);
+      setLoadError("images", null);
     } catch (err) {
-      console.error("Failed to load image assets:", err);
+      setLoadError("images", err);
     }
     setImageAssetsLoading(false);
-  }, [projectId]);
+  }, [projectId, setLoadError]);
 
   const loadAudioFiles = useCallback(async () => {
     setAudioLoading(true);
     try {
       const res = await listAudioFiles(projectId);
       setAudioFiles(res.files || []);
+      setLoadError("audio", null);
     } catch (err) {
-      console.error("Failed to load audio files:", err);
+      setLoadError("audio", err);
     }
     setAudioLoading(false);
-  }, [projectId]);
+  }, [projectId, setLoadError]);
 
   const loadShots = useCallback(async () => {
     try {
       const res = await fetchShots(projectId);
       setStoreShots(res);
     } catch (err) {
-      console.error("Failed to load shots:", err);
+      toast.error("Couldn’t load shots", err, { label: "Try Again", onClick: () => void loadShots() });
     }
   }, [projectId, setStoreShots]);
 
@@ -269,77 +334,100 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
   const typeFiltered = filter === "all" ? assets : assets.filter((a) => a.type === filter);
   const selectedAsset = assets.find((a) => a.id === selectedAssetId);
 
-  const handleUniversalUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleUploadFile = async (file: File) => {
+    const check = checkMediaFile(file, "image", "video", "audio");
+    if (!check.ok) {
+      toast.error(`Can’t add “${file.name}”`, check.reason);
+      return;
+    }
     setUniversalUploading(true);
     try {
-      const mimeType = file.type;
-      if (mimeType.startsWith("video/")) {
+      if (check.kind === "image") {
+        if (!(await isReadableImage(file))) {
+          toast.error(`Can’t add “${file.name}”`, "The file is damaged or isn’t really an image. Open it on your computer, save it as PNG or JPG, and try again.");
+          return;
+        }
+        setPendingImageError(null);
+        setPendingImage(file);
+        setPendingImageName(file.name.replace(/\.[^.]+$/, ""));
+        setPendingImageType(filter === "all" ? "character" : filter);
+        return;
+      }
+      if (check.kind === "video") {
         await uploadVideoAsset(file, projectId);
         await loadVideoAssets();
-      } else if (mimeType.startsWith("audio/")) {
+      } else {
         await uploadAudioFile(file, projectId);
         await loadAudioFiles();
-      } else if (mimeType.startsWith("image/")) {
-        const name = file.name.replace(/\.[^.]+$/, "");
-        setPendingImage(file);
-        setPendingImageName(name);
-        setPendingImageType(filter === "all" ? "character" : filter);
-      } else {
-        console.error("Unsupported file type:", mimeType);
       }
+      toast.success(`Uploaded “${file.name}”`);
     } catch (err) {
-      console.error("Upload failed:", err);
-      alert(err instanceof Error ? err.message : "Upload failed");
+      toast.error(`Couldn’t upload “${file.name}”`, err, { label: "Try Again", onClick: () => void handleUploadFile(file) });
+    } finally {
+      setUniversalUploading(false);
     }
-    setUniversalUploading(false);
-    if (universalFileRef.current) universalFileRef.current.value = "";
   };
 
-  const handleConfirmCreateAsset = async () => {
-    if (!pendingImage || !pendingImageName.trim()) return;
-    setUniversalUploading(true);
-    try {
-      await uploadAsset(projectId, pendingImageName.trim(), pendingImageType, pendingImage);
-      await refresh();
-      await loadImageAssets();
-    } catch (err) {
-      console.error("Asset creation failed:", err);
-      alert(err instanceof Error ? err.message : "Upload failed");
-    }
-    setUniversalUploading(false);
+  const handleUniversalUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // lets the same file be picked again
+    if (file) void handleUploadFile(file);
+  };
+
+  const closePendingImage = () => {
     setPendingImage(null);
     setPendingImageName("");
+    setPendingImageError(null);
+  };
+
+  // The dialog stays open on failure, so the name and type aren't lost.
+  const savePendingImage = async (save: () => Promise<unknown>, done: string) => {
+    setUniversalUploading(true);
+    setPendingImageError(null);
+    try {
+      await save();
+      closePendingImage();
+      toast.success(done);
+    } catch (err) {
+      setPendingImageError(errorText(err));
+    } finally {
+      setUniversalUploading(false);
+    }
+  };
+
+  const handleConfirmCreateAsset = () => {
+    const name = pendingImageName.trim();
+    if (!pendingImage || !name) return;
+    void savePendingImage(async () => {
+      await uploadAsset(projectId, name, pendingImageType, pendingImage);
+      await refresh();
+    }, `Created asset “${name}”`);
   };
 
   const handleCancelCreateAsset = () => {
-    setPendingImage(null);
-    setPendingImageName("");
+    if (!universalUploading) closePendingImage();
   };
 
-  const handleQuickImageUpload = async () => {
+  const handleQuickImageUpload = () => {
     if (!pendingImage) return;
-    setUniversalUploading(true);
-    try {
+    void savePendingImage(async () => {
       await uploadImageAsset(pendingImage, projectId);
       await loadImageAssets();
-    } catch (err) {
-      console.error("Image upload failed:", err);
-      alert(err instanceof Error ? err.message : "Upload failed");
-    }
-    setUniversalUploading(false);
-    setPendingImage(null);
-    setPendingImageName("");
+    }, `Uploaded “${pendingImage.name}”`);
   };
 
+  const createDialogRef = useDialog<HTMLDivElement>(handleCancelCreateAsset, !!pendingImage);
+  const previewDialogRef = useDialog<HTMLDivElement>(() => setPreviewTake(null), !!previewTake);
+
   const handleDelete = async (assetId: string) => {
-    if (!confirm("Delete this asset?")) return;
+    const name = assets.find((a) => a.id === assetId)?.name ?? "asset";
+    if (!(await confirmDialog({ title: `Delete “${name}”?`, body: "The asset and its images are removed from the project. This can’t be undone.", confirmLabel: "Delete Asset", danger: true }))) return;
     try {
       await deleteAsset(projectId, assetId);
+      if (selectedAssetId === assetId) setSelectedAssetId(null);
       await refresh();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete asset");
+      toast.error(`Couldn’t delete “${name}”`, err);
     }
   };
 
@@ -386,8 +474,11 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
     duration: number | null,
     options?: { placeAudioTrack?: boolean; isImage?: boolean }
   ) => {
-    setTimelineProjectId(projectId);
     const groupId = `grp_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    const dur = typeof duration === "number" && duration > 0 ? duration : options?.isImage ? 5 : null;
+    try {
+      await editTimeline(projectId, () => {
+    const { timeline } = useStudioStore.getState();
     const existingClips = timeline.videoTracks?.[0]?.clips ?? [];
     const startTime = existingClips.reduce((max, c) => {
       const d = typeof c.trimOutSeconds === "number" && c.trimOutSeconds > (c.trimInSeconds ?? 0)
@@ -397,8 +488,6 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
           : 5;
       return Math.max(max, c.startTime + d);
     }, 0);
-
-    const dur = typeof duration === "number" && duration > 0 ? duration : options?.isImage ? 5 : null;
 
     addTimelineClip("video", {
       sourceType,
@@ -437,7 +526,17 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
         groupId,
       }, targetAudioTrackId);
     }
+      });
+      toast.success(`Added “${name}” to the timeline`);
+    } catch (err) {
+      toast.error(`Couldn’t add “${name}” to the timeline`, err);
+    }
   };
+
+  /** A deleted file must not leave dead clips behind, even with the timeline closed. */
+  const removeClipsOf = (sourceId: string) =>
+    editTimeline(projectId, () => removeTimelineClipsBySourceId(sourceId))
+      .catch((err) => toast.error(`“${sourceId}” is deleted, but its clips are still on the timeline`, err));
 
   const handleAddAssetToTimeline = async (asset: any) => {
     const url = getAssetThumbnailUrl(asset);
@@ -469,16 +568,20 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
   const handleAddAudioToTimeline = async (item: AudioFileItem) => {
     const url = getAudioUrl(item.audio_url);
     const duration = await getMediaDurationSeconds(url, "audio");
-    setTimelineProjectId(projectId);
-    addTimelineClip("audio", {
-      sourceType: "audio",
-      sourceId: item.filename,
-      name: item.filename,
-      sourceUrl: url,
-      trimInSeconds: 0,
-      trimOutSeconds: typeof duration === "number" ? duration : null,
-      mediaDurationSeconds: typeof duration === "number" ? duration : null,
-    });
+    try {
+      await editTimeline(projectId, () => addTimelineClip("audio", {
+        sourceType: "audio",
+        sourceId: item.filename,
+        name: item.filename,
+        sourceUrl: url,
+        trimInSeconds: 0,
+        trimOutSeconds: typeof duration === "number" ? duration : null,
+        mediaDurationSeconds: typeof duration === "number" ? duration : null,
+      }));
+      toast.success(`Added “${item.filename}” to the timeline`);
+    } catch (err) {
+      toast.error(`Couldn’t add “${item.filename}” to the timeline`, err);
+    }
   };
 
   // Send a specific take to the timeline
@@ -494,7 +597,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
       const fresh = await fetchShots(projectId);
       setStoreShots(fresh);
     } catch (err) {
-      console.error("Failed to select take:", err);
+      toast.error("Couldn’t switch takes", err);
     }
   };
 
@@ -505,7 +608,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
       const fresh = await fetchShots(projectId);
       setStoreShots(fresh);
     } catch (err) {
-      console.error("Failed to delete take:", err);
+      toast.error("Couldn’t delete the take", err);
     }
   };
 
@@ -515,31 +618,32 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
       const result = await cleanupStaleVideoRefs(projectId);
       const fresh = await fetchShots(projectId);
       setStoreShots(fresh);
-      console.log(`[MediaLibrary] cleaned ${result.cleaned} stale video references`);
+      if (result.cleaned > 0) toast.success(`Removed ${result.cleaned} broken video link${result.cleaned === 1 ? "" : "s"}`);
+      else toast.info("No broken video links found");
     } catch (err) {
-      console.error("Failed to cleanup stale videos:", err);
+      toast.error("Couldn’t check for broken video links", err);
     }
   };
 
   const handleDeleteVideoAsset = async (video: VideoAsset) => {
-    if (!window.confirm(`Delete video '${video.filename}'?`)) return;
+    if (!(await confirmDialog({ title: `Delete “${video.filename}”?`, body: "The file is deleted and its clips are removed from the timeline. This can’t be undone.", confirmLabel: "Delete File", danger: true }))) return;
     try {
       await deleteVideoAsset(projectId, video.filename);
-      removeTimelineClipsBySourceId(video.filename);
+      await removeClipsOf(video.filename);
       await loadVideoAssets();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete video");
+      toast.error(`Couldn’t delete “${video.filename}”`, err);
     }
   };
 
   const handleDeleteImageAsset = async (image: ImageAssetItem) => {
-    if (!window.confirm(`Delete image '${image.filename}'?`)) return;
+    if (!(await confirmDialog({ title: `Delete “${image.filename}”?`, body: "The file is deleted and its clips are removed from the timeline. This can’t be undone.", confirmLabel: "Delete File", danger: true }))) return;
     try {
       await deleteImageAsset(projectId, image.filename);
-      removeTimelineClipsBySourceId(image.filename);
+      await removeClipsOf(image.filename);
       await loadImageAssets();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete image");
+      toast.error(`Couldn’t delete “${image.filename}”`, err);
     }
   };
 
@@ -548,13 +652,13 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
   };
 
   const handleDeleteAudioFile = async (item: AudioFileItem) => {
-    if (!window.confirm(`Delete audio '${item.filename}'?`)) return;
+    if (!(await confirmDialog({ title: `Delete “${item.filename}”?`, body: "The file is deleted and its clips are removed from the timeline. This can’t be undone.", confirmLabel: "Delete File", danger: true }))) return;
     try {
       await deleteAudioFile(projectId, item.filename);
-      removeTimelineClipsBySourceId(item.filename);
+      await removeClipsOf(item.filename);
       await loadAudioFiles();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to delete audio");
+      toast.error(`Couldn’t delete “${item.filename}”`, err);
     }
   };
 
@@ -633,27 +737,55 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
 
   return (
     <>
-    <div className="p-3 overflow-y-auto h-full">
-      {/* Header + Search */}
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-xs font-semibold text-studio-muted uppercase tracking-wider">Library</h2>
+    <div
+      className={`px-3 pb-3 pt-1 overflow-y-auto h-full ${fileDragOver ? "ring-2 ring-inset ring-studio-accent bg-studio-accent/5" : ""}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setFileDragOver(true);
+      }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileDragOver(false); }}
+      onDrop={async (e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setFileDragOver(false);
+        const files = Array.from(e.dataTransfer.files);
+        // Images open a dialog each, so only one can be handled at a time.
+        let imageTaken = false;
+        for (const file of files) {
+          const check = checkMediaFile(file, "image", "video", "audio");
+          if (check.ok && check.kind === "image") {
+            if (imageTaken) { toast.info(`Skipped “${file.name}”`, "Add images one at a time."); continue; }
+            imageTaken = true;
+          }
+          await handleUploadFile(file);
+        }
+      }}
+    >
+      {/* Search + upload */}
+      <div className="mb-4 flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-studio-muted" />
+          <input
+            type="search"
+            aria-label="Search library"
+            value={timelineSearch}
+            onChange={(e) => setTimelineSearch(e.target.value)}
+            placeholder="Search…"
+            className="w-full bg-studio-panel border border-studio-border rounded-lg pl-8 pr-2 py-1.5 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
+          />
+        </div>
         <button
           onClick={() => universalFileRef.current?.click()}
-          className="p-1.5 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors"
-          title="Upload file (auto-categorizes by type)"
+          disabled={universalUploading}
+          title="Upload an image, video or audio file. You can also drop it here."
+          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-studio-border bg-studio-panel px-2.5 text-xs font-medium text-studio-text hover:border-studio-accent/50 hover:text-studio-accentHover disabled:opacity-60"
         >
-          {universalUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+          {universalUploading ? <Loader2 aria-hidden className="w-3.5 h-3.5 animate-spin" /> : <Upload aria-hidden className="w-3.5 h-3.5" />}
+          {universalUploading ? "Uploading…" : "Upload"}
         </button>
-        <input ref={universalFileRef} type="file" accept="image/*,video/*,audio/*" onChange={handleUniversalUpload} className="hidden" />
-      </div>
-      <div className="relative mb-4">
-        <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-studio-muted/50" />
-        <input
-          value={timelineSearch}
-          onChange={(e) => setTimelineSearch(e.target.value)}
-          placeholder="Search assets, clips, audio..."
-          className="w-full bg-studio-panel border border-studio-border rounded-lg pl-8 pr-3 py-1.5 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
-        />
+        <input ref={universalFileRef} type="file" aria-label="Upload file" accept={acceptFor("image", "video", "audio")} onChange={handleUniversalUpload} className="hidden" />
       </div>
 
       {/* ===== ASSETS (characters, locations, props, etc.) ===== */}
@@ -673,7 +805,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                 <button
                   key={f.id}
                   onClick={() => setFilter(f.id)}
-                  className={`px-2 py-0.5 text-[10px] font-medium rounded-full transition-all ${
+                  className={`px-2 py-0.5 text-[11px] font-medium rounded-full transition-all ${
                     filter === f.id
                       ? "bg-studio-accent text-white"
                       : "bg-studio-border/50 text-studio-muted hover:text-studio-text hover:bg-studio-border"
@@ -717,13 +849,20 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                     )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
                     <div className="absolute bottom-0 left-0 right-0 p-1">
-                      <p className="text-[10px] text-white font-medium truncate">{asset.name}</p>
+                      <p className="text-[11px] text-white font-medium truncate">{asset.name}</p>
                     </div>
                     <div className="absolute top-1 left-1 p-0.5 rounded-md bg-black/60 backdrop-blur-sm">
                       <Icon className="w-3 h-3 text-studio-accent" />
                     </div>
                     <button
+                      onClick={(e) => { e.stopPropagation(); setSelectedAssetId(isSelected ? null : asset.id); }}
+                      aria-label={`Open ${asset.name}`}
+                      aria-pressed={isSelected}
+                      className="absolute inset-0 rounded-xl"
+                    />
+                    <button
                       onClick={(e) => { e.stopPropagation(); handleDelete(asset.id); }}
+                      aria-label={`Delete ${asset.name}`}
                       className="absolute top-1 right-1 p-1 rounded-full bg-black/60 backdrop-blur-sm hover:bg-studio-danger text-white transition-all"
                       title="Delete asset"
                     >
@@ -733,9 +872,12 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                 );
               })}
             </div>
-            {filtered.length === 0 && (
-              <p className="text-[11px] text-studio-muted/50 px-2 py-2">No assets yet</p>
-            )}
+            <SectionStatus
+              loading={false}
+              error={loadErrors.assets}
+              empty={filtered.length > 0 ? null : timelineSearch || filter !== "all" ? "No matching assets" : "No assets yet. Upload an image or generate one."}
+              onRetry={() => void refresh()}
+            />
           </>
         )}
       </div>
@@ -765,12 +907,10 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
           </div>
           {expandedSections.videos && (
             <div className="space-y-2">
-              {storeShots.length === 0 && <p className="text-[11px] text-studio-muted">Loading...</p>}
-
               {/* Uploaded videos pseudo-scene group (top) */}
               {filteredVideoAssets.length > 0 && (
                 <div>
-                  <p className="text-[10px] text-studio-muted uppercase tracking-wider px-2 mb-1">Uploaded ({filteredVideoAssets.length})</p>
+                  <p className="text-[11px] text-studio-muted uppercase tracking-wider px-2 mb-1">Uploaded ({filteredVideoAssets.length})</p>
                   <div className="space-y-1">
                     {filteredVideoAssets.map((video) => (
                       <div
@@ -783,22 +923,23 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs text-studio-text truncate">{video.filename}</p>
-                          <p className="text-[10px] text-studio-muted">{(video.size_bytes / 1024 / 1024).toFixed(1)} MB{video.duration_seconds ? ` · ${video.duration_seconds.toFixed(1)}s` : ""}</p>
+                          <p className="text-[11px] text-studio-muted">{(video.size_bytes / 1024 / 1024).toFixed(1)} MB{video.duration_seconds ? ` · ${video.duration_seconds.toFixed(1)}s` : ""}</p>
                         </div>
                         <button
                           onClick={(e) => { e.stopPropagation(); setPreviewTake({ path: getVideoAssetUrl(video.video_url), id: video.filename, model_id: "uploaded", shotName: video.filename }); }}
-                          className="p-0.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
+                          className="p-1.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
                           title="Preview video"
                         >
                           <Play className="w-3 h-3" />
                         </button>
                         <button
                           onClick={(e) => { e.stopPropagation(); handleDeleteVideoAsset(video); }}
-                          className="p-0.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
+                          aria-label={`Delete ${video.filename}`}
+                          className="p-1.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
-                        <Plus className="w-3.5 h-3.5 text-studio-muted group-hover:text-studio-accent shrink-0" />
+                        <AddButton label={`Add ${video.filename} to timeline`} onClick={() => void handleAddVideoAssetToTimeline(video)} />
                       </div>
                     ))}
                   </div>
@@ -814,7 +955,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                   <div key={sceneId}>
                     <button
                       onClick={() => toggleScene("videos", sceneId)}
-                      className="flex items-center gap-1 w-full px-2 mb-1 text-[10px] text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
+                      className="flex items-center gap-1 w-full px-2 mb-1 text-[11px] text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
                     >
                       {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                       {getSceneName(sceneId)} ({filtered.length})
@@ -845,7 +986,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                               </div>
                               <div className="flex-1 min-w-0">
                                 <p className="text-xs text-studio-text truncate">{shot.name}</p>
-                                <p className="text-[10px] text-studio-muted">
+                                <p className="text-[11px] text-studio-muted">
                                   {hasMultipleTakes ? `${takes.length} takes` : "Video"}
                                 </p>
                               </div>
@@ -859,16 +1000,14 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                               )}
                               <button
                                 onClick={(e) => { e.stopPropagation(); const activeTake = takes.find((t: any) => t.selected) || takes[0]; if (activeTake) setPreviewTake({ path: activeTake.path, id: activeTake.id, model_id: activeTake.model_id, shotName: shot.name }); }}
-                                className="p-0.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
+                                className="p-1.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
                                 title="Preview video"
                               >
                                 <Play className="w-3 h-3" />
                               </button>
-                              {isCameraMode ? (
-                                <Camera className="w-3.5 h-3.5 text-studio-muted group-hover:text-studio-accent shrink-0" />
-                              ) : (
-                                <Plus className="w-3.5 h-3.5 text-studio-muted group-hover:text-studio-accent shrink-0" />
-                              )}
+                              {isCameraMode
+                                ? <AddButton icon={Camera} label={`Use ${shot.name} in Camera`} onClick={() => setSelectedShotId(shot.id)} />
+                                : <AddButton label={`Add ${shot.name} to timeline`} onClick={() => void handleAddShotToTimeline(shot)} />}
                             </div>
                             {/* Expanded takes */}
                             {hasMultipleTakes && isExpanded && (
@@ -887,12 +1026,12 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                                     </div>
                                     <div className="flex-1 min-w-0">
                                       <p className="text-[11px] text-studio-text truncate">Take {take.id}</p>
-                                      <p className="text-[9px] text-studio-muted">{take.model_id}</p>
+                                      <p className="text-[10px] text-studio-muted">{take.model_id}</p>
                                     </div>
                                     {!take.selected && (
                                       <button
                                         onClick={(e) => { e.stopPropagation(); handleSelectTakeInLibrary(shot.id, take.id); }}
-                                        className="p-0.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
+                                        className="p-1.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
                                         title="Select as active"
                                       >
                                         <Check className="w-3 h-3" />
@@ -900,7 +1039,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                                     )}
                                     <button
                                       onClick={(e) => { e.stopPropagation(); setPreviewTake({ path: take.path, id: take.id, model_id: take.model_id, shotName: shot.name }); }}
-                                      className="p-0.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
+                                      className="p-1.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
                                       title="Preview"
                                     >
                                       <Video className="w-3 h-3" />
@@ -908,15 +1047,20 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                                     {!isCameraMode && (
                                       <button
                                         onClick={(e) => { e.stopPropagation(); handleAddTakeToTimeline(shot, take); }}
-                                        className="p-0.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
+                                        className="p-1.5 rounded hover:bg-studio-accent/20 text-studio-muted hover:text-studio-accent opacity-100 transition-all shrink-0"
                                         title="Send to timeline"
                                       >
                                         <Send className="w-3 h-3" />
                                       </button>
                                     )}
                                     <button
-                                      onClick={(e) => { e.stopPropagation(); if (confirm(`Delete take ${take.id}?`)) handleDeleteTakeInLibrary(shot.id, take.id); }}
-                                      className="p-0.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
+                                      onClick={async (e) => {
+                                        e.stopPropagation();
+                                        if (await confirmDialog({ title: `Delete take ${take.id}?`, body: `It is removed from “${shot.name}”. This can’t be undone.`, confirmLabel: "Delete Take", danger: true })) {
+                                          void handleDeleteTakeInLibrary(shot.id, take.id);
+                                        }
+                                      }}
+                                      className="p-1.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
                                       title="Delete take"
                                     >
                                       <Trash2 className="w-3 h-3" />
@@ -933,9 +1077,12 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                   </div>
                 );
               })}
-              {shotsWithVideo.length === 0 && filteredVideoAssets.length === 0 && (
-                <p className="text-[11px] text-studio-muted/50 px-2">No video clips yet</p>
-              )}
+              <SectionStatus
+                loading={videoAssetsLoading && videoAssets.length === 0}
+                error={loadErrors.videos}
+                empty={filterShots(shotsWithVideo).length + filteredVideoAssets.length > 0 ? null : timelineSearch ? "No matching clips" : "No video clips yet"}
+                onRetry={() => void loadVideoAssets()}
+              />
             </div>
           )}
         </div>
@@ -960,7 +1107,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                   <div key={sceneId}>
                     <button
                       onClick={() => toggleScene("frames", sceneId)}
-                      className="flex items-center gap-1 w-full px-2 mb-1 text-[10px] text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
+                      className="flex items-center gap-1 w-full px-2 mb-1 text-[11px] text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
                     >
                       {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                       {getSceneName(sceneId)} ({filtered.length})
@@ -982,13 +1129,11 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-xs text-studio-text truncate">{shot.name}</p>
-                            <p className="text-[10px] text-studio-muted">{isCameraMode ? "Frame" : "Frame (5s hold)"}</p>
+                            <p className="text-[11px] text-studio-muted">{isCameraMode ? "Frame" : "Frame (5s hold)"}</p>
                           </div>
-                          {isCameraMode ? (
-                            <Camera className="w-3.5 h-3.5 text-studio-muted group-hover:text-studio-accent shrink-0" />
-                          ) : (
-                            <Plus className="w-3.5 h-3.5 text-studio-muted group-hover:text-studio-accent shrink-0" />
-                          )}
+                          {isCameraMode
+                            ? <AddButton icon={Camera} label={`Use ${shot.name} in Camera`} onClick={() => setSelectedShotId(shot.id)} />
+                            : <AddButton label={`Add frame ${shot.name} to timeline`} onClick={() => void handleAddShotToTimeline(shot)} />}
                         </div>
                       ))}
                     </div>
@@ -996,9 +1141,11 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                   </div>
                 );
               })}
-              {shotsWithFramesOnly.length === 0 && (
-                <p className="text-[11px] text-studio-muted/50 px-2">No storyboard frames</p>
-              )}
+              <SectionStatus
+                loading={false}
+                empty={filterShots(shotsWithFramesOnly).length > 0 ? null : timelineSearch ? "No matching frames" : "No storyboard frames yet"}
+                onRetry={() => void loadShots()}
+              />
             </div>
           )}
         </div>
@@ -1017,7 +1164,6 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
           </div>
           {expandedSections.images && (
             <div className="space-y-1">
-              {imageAssetsLoading && <p className="text-[11px] text-studio-muted">Loading...</p>}
               {filteredImageAssets.map((image) => (
                 <div
                   key={image.filename}
@@ -1029,20 +1175,24 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-studio-text truncate">{image.filename}</p>
-                    <p className="text-[10px] text-studio-muted">{(image.size_bytes / 1024).toFixed(0)} KB · 5s hold</p>
+                    <p className="text-[11px] text-studio-muted">{(image.size_bytes / 1024).toFixed(0)} KB · 5s hold</p>
                   </div>
                   <button
                     onClick={(e) => { e.stopPropagation(); handleDeleteImageAsset(image); }}
-                    className="p-0.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
+                    aria-label={`Delete ${image.filename}`}
+                    className="p-1.5 rounded hover:bg-red-500/20 text-studio-muted hover:text-red-400 opacity-100 transition-all shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
-                  <Plus className="w-3.5 h-3.5 text-studio-muted group-hover:text-studio-accent shrink-0" />
+                  <AddButton label={`Add ${image.filename} to timeline`} onClick={() => void handleAddImageToTimeline(image)} />
                 </div>
               ))}
-              {filteredImageAssets.length === 0 && !imageAssetsLoading && (
-                <p className="text-[11px] text-studio-muted/50 px-2">No uploaded images</p>
-              )}
+              <SectionStatus
+                loading={imageAssetsLoading && imageAssets.length === 0}
+                error={loadErrors.images}
+                empty={filteredImageAssets.length > 0 ? null : timelineSearch ? "No matching images" : "No uploaded images yet"}
+                onRetry={() => void loadImageAssets()}
+              />
             </div>
           )}
         </div>
@@ -1061,11 +1211,9 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
           </div>
           {expandedSections.audio && (
             <div className="space-y-1">
-              {audioLoading && <p className="text-[11px] text-studio-muted">Loading...</p>}
-
               {filteredVoiceFiles.length > 0 && (
                 <div className="mb-1">
-                  <p className="text-[10px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Voice ({filteredVoiceFiles.length})</p>
+                  <p className="text-[11px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Voice ({filteredVoiceFiles.length})</p>
                   {filteredVoiceFiles.map((item) => (
                     <AudioRow key={item.filename} item={item} onAdd={() => handleAddAudioToTimeline(item)} onDelete={() => handleDeleteAudioFile(item)} />
                   ))}
@@ -1074,7 +1222,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
 
               {filteredMusicFiles.length > 0 && (
                 <div className="mb-1">
-                  <p className="text-[10px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Music ({filteredMusicFiles.length})</p>
+                  <p className="text-[11px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Music ({filteredMusicFiles.length})</p>
                   {filteredMusicFiles.map((item) => (
                     <AudioRow key={item.filename} item={item} onAdd={() => handleAddAudioToTimeline(item)} onDelete={() => handleDeleteAudioFile(item)} />
                   ))}
@@ -1083,7 +1231,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
 
               {filteredFoleyFiles.length > 0 && (
                 <div className="mb-1">
-                  <p className="text-[10px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Foley ({filteredFoleyFiles.length})</p>
+                  <p className="text-[11px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Foley ({filteredFoleyFiles.length})</p>
                   {filteredFoleyFiles.map((item) => (
                     <AudioRow key={item.filename} item={item} onAdd={() => handleAddAudioToTimeline(item)} onDelete={() => handleDeleteAudioFile(item)} />
                   ))}
@@ -1092,7 +1240,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
 
               {filteredSfxFiles.length > 0 && (
                 <div className="mb-1">
-                  <p className="text-[10px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">SFX ({filteredSfxFiles.length})</p>
+                  <p className="text-[11px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">SFX ({filteredSfxFiles.length})</p>
                   {filteredSfxFiles.map((item) => (
                     <AudioRow key={item.filename} item={item} onAdd={() => handleAddAudioToTimeline(item)} onDelete={() => handleDeleteAudioFile(item)} />
                   ))}
@@ -1101,16 +1249,19 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
 
               {filteredOtherAudioFiles.length > 0 && (
                 <div className="mb-1">
-                  <p className="text-[10px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Other ({filteredOtherAudioFiles.length})</p>
+                  <p className="text-[11px] text-studio-muted uppercase tracking-wider px-2 mb-0.5">Other ({filteredOtherAudioFiles.length})</p>
                   {filteredOtherAudioFiles.map((item) => (
                     <AudioRow key={item.filename} item={item} onAdd={() => handleAddAudioToTimeline(item)} onDelete={() => handleDeleteAudioFile(item)} />
                   ))}
                 </div>
               )}
 
-              {audioFiles.length === 0 && !audioLoading && (
-                <p className="text-[11px] text-studio-muted/50 px-2">No audio files</p>
-              )}
+              <SectionStatus
+                loading={audioLoading && audioFiles.length === 0}
+                error={loadErrors.audio}
+                empty={filterAudio(audioFiles).length > 0 ? null : timelineSearch ? "No matching audio" : "No audio files yet"}
+                onRetry={() => void loadAudioFiles()}
+              />
             </div>
           )}
         </div>
@@ -1123,16 +1274,24 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
           onClick={() => setPreviewTake(null)}
         >
           <div
-            className="relative max-w-3xl w-full bg-studio-panel rounded-2xl overflow-hidden border border-studio-border"
+            ref={previewDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview of ${previewTake.shotName}`}
+            tabIndex={-1}
+            className="relative max-w-3xl w-full bg-studio-panel rounded-2xl overflow-hidden border border-studio-border outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between p-3 border-b border-studio-border">
-              <span className="text-sm font-medium text-studio-text">{previewTake.shotName} · Take {previewTake.id} · {previewTake.model_id}</span>
+              <span className="min-w-0 truncate text-sm font-medium text-studio-text">
+                {previewTake.model_id === "uploaded" ? previewTake.shotName : `${previewTake.shotName} · Take ${previewTake.id} · ${previewTake.model_id}`}
+              </span>
               <button
                 onClick={() => setPreviewTake(null)}
-                className="text-studio-muted hover:text-studio-text"
+                aria-label="Close preview"
+                className="shrink-0 rounded-lg p-1.5 text-studio-muted hover:bg-studio-panelHover hover:text-studio-text"
               >
-                <ChevronDown className="w-5 h-5" />
+                <X aria-hidden className="w-4 h-4" />
               </button>
             </div>
             <video
@@ -1153,36 +1312,43 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
           onClick={handleCancelCreateAsset}
         >
           <div
-            className="bg-studio-panel border border-studio-border rounded-xl shadow-2xl w-full max-w-sm p-4 space-y-3"
+            ref={createDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-asset-title"
+            tabIndex={-1}
+            className="bg-studio-panel border border-studio-border rounded-xl shadow-2xl w-full max-w-md p-5 space-y-4 outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2">
               <ImageIcon className="w-4 h-4 text-studio-accent" />
-              <p className="text-sm font-semibold text-studio-text">Create Asset</p>
+              <h2 id="create-asset-title" className="text-sm font-semibold text-studio-text">Create Asset</h2>
             </div>
             {/* Preview */}
-            <div className="rounded-lg overflow-hidden border border-studio-border max-h-32">
+            <div className="rounded-lg overflow-hidden border border-studio-border">
               <img
                 src={pendingImagePreviewUrl ?? undefined}
-                alt="preview"
-                className="w-full max-h-32 object-contain bg-studio-bg"
+                alt="Preview of the selected image"
+                className="w-full h-40 object-contain bg-studio-bg"
               />
             </div>
             {/* Name */}
             <div>
-              <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">
+              <label htmlFor="new-asset-name" className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">
                 Asset Name
               </label>
               <input
+                id="new-asset-name"
+                data-autofocus
+                onKeyDown={(e) => { if (e.key === "Enter" && !universalUploading) handleConfirmCreateAsset(); }}
                 value={pendingImageName}
                 onChange={(e) => setPendingImageName(e.target.value)}
-                autoFocus
                 className="w-full bg-studio-bg border border-studio-border rounded-lg px-2.5 py-1.5 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
               />
             </div>
             {/* Type */}
             <div>
-              <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">
+              <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">
                 Type
               </label>
               <div className="flex flex-wrap gap-1">
@@ -1192,7 +1358,7 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                     <button
                       key={f.id}
                       onClick={() => setPendingImageType(f.id)}
-                      className={`flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded-md transition-all border ${
+                      className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-md transition-all border ${
                         pendingImageType === f.id
                           ? "bg-studio-accent/20 text-studio-accent border-studio-accent/40"
                           : "bg-studio-bg text-studio-muted border-studio-border hover:text-studio-text"
@@ -1205,6 +1371,11 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                 })}
               </div>
             </div>
+            {pendingImageError && (
+              <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300 break-words">
+                {pendingImageError}
+              </p>
+            )}
             {/* Actions */}
             <div className="flex gap-2 pt-1">
               <button
@@ -1213,19 +1384,20 @@ export function AssetLibrary({ projectId, mode = "default" }: AssetLibraryProps)
                 className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-40 text-white text-xs rounded-lg font-medium transition-all"
               >
                 {universalUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                Create Asset
+                {universalUploading ? "Saving…" : "Create Asset"}
               </button>
               <button
                 onClick={handleQuickImageUpload}
                 disabled={universalUploading}
                 className="flex items-center justify-center gap-1.5 px-3 py-2 bg-studio-panel hover:bg-studio-border disabled:opacity-40 text-studio-text text-xs rounded-lg font-medium transition-all border border-studio-border"
-                title="Upload as simple image (no asset metadata)"
+                title="Save to Images only, without a name or type"
               >
                 <Upload className="w-3.5 h-3.5" />
                 Quick Upload
               </button>
               <button
                 onClick={handleCancelCreateAsset}
+                disabled={universalUploading}
                 className="px-3 py-2 bg-studio-panel hover:bg-studio-border text-studio-muted hover:text-studio-text text-xs rounded-lg font-medium transition-all border border-studio-border"
               >
                 Cancel

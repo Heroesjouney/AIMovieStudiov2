@@ -53,7 +53,7 @@ export function ShotTypeLibrary({ onSelect, selectedPresetId }: ShotTypeLibraryP
         if (presets.length === 0) return null;
         return (
           <div key={cat.key}>
-            <div className="text-[8px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
+            <div className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
               {cat.label}
             </div>
             <div className="grid grid-cols-4 gap-1">
@@ -71,7 +71,7 @@ export function ShotTypeLibrary({ onSelect, selectedPresetId }: ShotTypeLibraryP
                   <div className="w-8 h-8">
                     <ShotIllustration preset={p} />
                   </div>
-                  <span className="text-[7px] text-studio-text leading-tight text-center">
+                  <span className="text-[10px] text-studio-text leading-tight text-center">
                     {p.label}
                   </span>
                 </button>

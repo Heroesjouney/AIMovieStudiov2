@@ -6,6 +6,7 @@ import {
   type ShotResponse, updateShot, generateShotFrame, checkShotFrameStatus,
   saveImageFromUrl,
 } from "@/lib/api";
+import { toast } from "@/lib/feedback";
 import {
   Plus, Loader2, ImageIcon, Camera,
   Link2, X, Layers, Sparkles,
@@ -148,7 +149,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
               const saved = await saveImageFromUrl(projectId, remoteFramePath);
               framePath = saved.image_url;
             } catch (e) {
-              console.error("Failed to save generated image to vault:", e);
+              toast.error("The frame was generated but not saved to the library", e);
             }
           }
           await updateShot(projectId, shot.id, {
@@ -198,7 +199,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
           )}
           <div className="min-w-0">
             <h2 className="text-xs font-semibold truncate">{shot.name}</h2>
-            <p className="text-[10px] text-studio-muted truncate">{shot.description || "No description"}</p>
+            <p className="text-[11px] text-studio-muted truncate">{shot.description || "No description"}</p>
           </div>
           {nextShot && (
             <button onClick={() => navigateToShot(nextShot.id)} className="p-1 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors" title="Next shot">
@@ -206,7 +207,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
             </button>
           )}
         </div>
-        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-text transition-colors">
+        <button aria-label="Close" onClick={onClose} className="p-1.5 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-text transition-colors">
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -243,7 +244,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
                 {Object.entries(shot.angle_images).map(([angle, url]) => (
                   <div key={angle} className="cursor-zoom-in" onClick={() => setLightboxUrl(url as string)}>
                     <img src={url as string} alt={angle} className="w-full aspect-video object-cover rounded-lg border border-studio-border hover:border-studio-accent/40 transition-colors" />
-                    <p className="text-[10px] text-studio-muted mt-0.5 text-center capitalize">{angle.replace(/_/g, " ")}</p>
+                    <p className="text-[11px] text-studio-muted mt-0.5 text-center capitalize">{angle.replace(/_/g, " ")}</p>
                   </div>
                 ))}
               </div>
@@ -257,7 +258,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
                 <Layers className="w-3.5 h-3.5 text-studio-accent" />
                 Reference Assets
               </h3>
-              <button onClick={() => setShowAssetPicker(!showAssetPicker)} className="flex items-center gap-1 px-2 py-0.5 text-[10px] rounded-lg bg-studio-panel hover:bg-studio-panelHover border border-studio-border transition-colors">
+              <button onClick={() => setShowAssetPicker(!showAssetPicker)} className="flex items-center gap-1 px-2 py-0.5 text-[11px] rounded-lg bg-studio-panel hover:bg-studio-panelHover border border-studio-border transition-colors">
                 <Plus className="w-2.5 h-2.5" /> Add Asset
               </button>
             </div>
@@ -276,19 +277,19 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
 
             <div className="flex gap-1.5 flex-wrap">
               {(shot.assets || []).map((a: any, i: number) => (
-                <div key={i} className="group flex flex-col gap-1 px-2 py-1 bg-studio-panel rounded-lg border border-studio-border text-[10px]">
+                <div key={i} className="group flex flex-col gap-1 px-2 py-1 bg-studio-panel rounded-lg border border-studio-border text-[11px]">
                   <div className="flex items-center gap-1.5">
                     {a.image_path && <img src={a.image_path} alt="" className="w-5 h-5 rounded object-cover" />}
                     <span>{a.asset_name}</span>
-                    <span className="text-[9px] text-studio-muted capitalize">{a.role}</span>
-                    <button onClick={() => handleUnbindAsset(a.asset_id)} className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-studio-danger/20 text-studio-danger transition-all">
+                    <span className="text-[10px] text-studio-muted capitalize">{a.role}</span>
+                    <button aria-label="Close" onClick={() => handleUnbindAsset(a.asset_id)} className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-studio-danger/20 text-studio-danger transition-all">
                       <X className="w-2.5 h-2.5" />
                     </button>
                   </div>
                   <select
                     value={a.retention || "fully_preserved"}
                     onChange={(e) => handleAssetRetentionChange(a.asset_id, e.target.value)}
-                    className="text-[9px] bg-studio-bg border border-studio-border rounded px-1 py-0.5 focus:outline-none focus:border-studio-accent"
+                    className="text-[10px] bg-studio-bg border border-studio-border rounded px-1 py-0.5 focus:outline-none focus:border-studio-accent"
                   >
                     <option value="fully_preserved">Preserve Exactly</option>
                     <option value="partially_preserved">Partial Match</option>
@@ -297,26 +298,26 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
                   </select>
                 </div>
               ))}
-              {(shot.assets || []).length === 0 && <p className="text-[10px] text-studio-muted">No assets bound. Add assets for consistency.</p>}
+              {(shot.assets || []).length === 0 && <p className="text-[11px] text-studio-muted">No assets bound. Add assets for consistency.</p>}
             </div>
           </div>
 
           {/* Generate frame */}
           <div className="p-3 bg-studio-panel rounded-lg border border-studio-border">
             <h3 className="text-xs font-semibold mb-2">Generate Storyboard Frame</h3>
-            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="Describe the shot composition..."
+            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="Describe the shot composition…"
               className="w-full bg-studio-bg border border-studio-border rounded-lg p-2 text-xs mb-1 focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none resize-none"
               />
             <div className="flex justify-end mb-1.5">
-              <span className={`text-[9px] ${prompt.trim().split(/\s+/).filter(Boolean).length >= 350 ? "text-green-400" : prompt.trim().split(/\s+/).filter(Boolean).length > 0 ? "text-yellow-400" : "text-studio-muted"}`}>
+              <span className={`text-[10px] ${prompt.trim().split(/\s+/).filter(Boolean).length >= 350 ? "text-green-400" : prompt.trim().split(/\s+/).filter(Boolean).length > 0 ? "text-yellow-400" : "text-studio-muted"}`}>
                 Words: {prompt.trim().split(/\s+/).filter(Boolean).length} / 350-500
               </span>
             </div>
-            <input value={negativePrompt} onChange={(e) => setNegativePrompt(e.target.value)} placeholder="Negative prompt (optional)..."
-              className="w-full bg-studio-bg border border-studio-border rounded-lg p-1.5 text-[10px] mb-2 focus:border-studio-accent focus:outline-none" />
+            <input value={negativePrompt} onChange={(e) => setNegativePrompt(e.target.value)} placeholder="Negative prompt (optional)…"
+              className="w-full bg-studio-bg border border-studio-border rounded-lg p-1.5 text-[11px] mb-2 focus:border-studio-accent focus:outline-none" />
 
             <div className="flex items-center gap-2 mb-2">
-              <label className="text-[10px] text-studio-muted whitespace-nowrap">Model:</label>
+              <label className="text-[11px] text-studio-muted whitespace-nowrap">Model:</label>
               <div className="flex-1">
                 <ModelSelector
                   drivers={imageDrivers}
@@ -344,7 +345,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
             <div className="mb-2">
               <button
                 onClick={() => setShowAdvanced(!showAdvanced)}
-                className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors mb-1"
+                className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors mb-1"
               >
                 <Settings className="w-3 h-3" />
                 Advanced
@@ -367,7 +368,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
                   />
                   {imageDrivers.find((d) => d.driver_id === selectedStoryboardDriver)?.supports_loras && (
                     <div>
-                      <label className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                         <Layers className="w-3 h-3" />
                         LoRAs
                       </label>
@@ -392,16 +393,16 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
               {busy ? (
                 <span className="flex items-center gap-1.5">
                   {poll.status}
-                  <span className="text-[9px] opacity-70">({poll.elapsedDisplay})</span>
+                  <span className="text-[10px] opacity-70">({poll.elapsedDisplay})</span>
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5">
                   Generate Frame
-                  <kbd className="hidden sm:inline text-[9px] px-1 py-0.5 rounded bg-white/10 border border-white/20">Ctrl+↵</kbd>
+                  <kbd className="hidden sm:inline text-[10px] px-1 py-0.5 rounded bg-white/10 border border-white/20">Ctrl+↵</kbd>
                 </span>
               )}
             </button>
-            {poll.error && <p className="mt-2 text-[10px] text-studio-danger bg-studio-danger/10 p-1.5 rounded">{poll.error}</p>}
+            {poll.error && <p className="mt-2 text-[11px] text-studio-danger bg-studio-danger/10 p-1.5 rounded">{poll.error}</p>}
           </div>
 
           {/* Multi-angle generation */}
@@ -422,7 +423,7 @@ export function ShotDetail({ shot, projectId, allShots, onRefresh, onClose }: Pr
               </h3>
               <div className="flex items-center gap-2">
                 <img src={shot.last_frame_path} alt="Last frame" className="w-24 aspect-video object-cover rounded-lg border border-studio-border cursor-zoom-in" onClick={() => setLightboxUrl(shot.last_frame_path!)} />
-                <p className="text-[10px] text-studio-muted">Auto-passes to the next shot's video generation as the first frame anchor for visual continuity.</p>
+                <p className="text-[11px] text-studio-muted">Auto-passes to the next shot's video generation as the first frame anchor for visual continuity.</p>
               </div>
             </div>
           )}

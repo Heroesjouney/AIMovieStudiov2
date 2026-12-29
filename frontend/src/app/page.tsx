@@ -133,7 +133,7 @@ export default function HomePage() {
           })}
         </div>
 
-        <div className="text-center mt-16 text-xs text-studio-muted/50">
+        <div className="text-center mt-16 text-xs text-studio-muted">
           Model-agnostic Driver System • Local ComfyUI + Cloud APIs
         </div>
       </div>

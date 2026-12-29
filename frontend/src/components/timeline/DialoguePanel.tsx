@@ -23,6 +23,8 @@ import {
   FoleyVideo,
   listVideoAssets,
 } from "@/lib/api";
+import { confirmDialog, toast } from "@/lib/feedback";
+import { acceptFor, checkMediaFile } from "@/lib/uploads";
 import {
   Mic,
   Play,
@@ -164,7 +166,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
         if (cancelled) return;
         setReferenceLibrary((refs.files || []).map((f) => ({ filename: f.filename })));
       } catch (e) {
-        console.error(e);
+        if (!cancelled) toast.error("Couldn’t load reference voices", e);
       }
     };
     void run();
@@ -205,7 +207,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
         });
         setAvailableVideos(all);
       } catch (e) {
-        console.error("Failed to load videos for foley:", e);
+        if (!cancelled) toast.error("Couldn’t load videos", e);
       }
     };
     void loadVideos();
@@ -223,7 +225,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
         if (cancelled) return;
         setUploadedFoleyVideos(res.videos || []);
       } catch (e) {
-        console.error("Failed to load uploaded foley videos:", e);
+        if (!cancelled) toast.error("Couldn’t load uploaded videos", e);
       }
     };
     void loadUploadedVideos();
@@ -429,7 +431,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
     if (playPromise && typeof (playPromise as Promise<void>).catch === "function") {
       (playPromise as Promise<void>).catch((e: any) => {
         if (e?.name === "AbortError") return;
-        console.error(e);
+        toast.error("Can’t play this audio", e);
       });
     }
   }, [activeAudioUrl]);
@@ -577,7 +579,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
     if (playPromise && typeof (playPromise as Promise<void>).catch === "function") {
       (playPromise as Promise<void>).catch((e: any) => {
         if (e?.name === "AbortError") return;
-        console.error(e);
+        toast.error("Can’t play this audio", e);
       });
     }
   };
@@ -595,18 +597,18 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
   const textarea = "w-full px-3 py-2.5 bg-studio-panel border border-studio-border rounded-lg text-sm text-studio-text focus:outline-none focus:border-studio-accent resize-none transition-colors";
 
   const renderStatusBadge = (job: AudioJob | null) => {
-    if (!job) return <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-studio-border/50 text-studio-muted">Idle</span>;
-    if (job.status === "pending") return <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-yellow-500/10 text-yellow-400 border border-yellow-500/20">Queued</span>;
+    if (!job) return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-studio-border/50 text-studio-muted">Idle</span>;
+    if (job.status === "pending") return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-yellow-500/10 text-yellow-400 border border-yellow-500/20">Queued</span>;
     if (job.status === "processing") {
       return (
-        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 inline-flex items-center gap-1">
+        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 inline-flex items-center gap-1">
           <Loader2 className="w-2.5 h-2.5 animate-spin" />
           Generating
         </span>
       );
     }
-    if (job.status === "completed") return <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 border border-green-500/20">Ready</span>;
-    return <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">Failed</span>;
+    if (job.status === "completed") return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 border border-green-500/20">Ready</span>;
+    return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">Failed</span>;
   };
 
   const renderAudioControls = (job: AudioJob | null) => {
@@ -664,7 +666,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               >
                 <Icon className="w-4 h-4" />
                 {tab.label}
-                {!tab.enabled && <span className="text-[9px] opacity-60">soon</span>}
+                {!tab.enabled && <span className="text-[10px] opacity-60">soon</span>}
                 {tab.enabled && hasResult && (
                   <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-white/70" : "bg-green-400"}`} />
                 )}
@@ -699,7 +701,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={label}>Engine</label>
-                <select value={speechGenerator} onChange={(e) => setSpeechGenerator(e.target.value as any)} className={input}>
+                <select aria-label="Engine" value={speechGenerator} onChange={(e) => setSpeechGenerator(e.target.value as any)} className={input}>
                   <optgroup label="Local">
                     <option value="fish_speech">Fish Speech (Replicate)</option>
                     <option value="chatterbox_tts">Chatterbox TTS (ComfyUI)</option>
@@ -713,7 +715,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               </div>
               <div>
                 <label className={label}>Clip Name <span className="opacity-50 normal-case">(optional)</span></label>
-                <input
+                <input aria-label="Clip Name (optional)"
                   value={speechClipName}
                   onChange={(e) => setSpeechClipName(e.target.value)}
                   placeholder="e.g. Narrator Line 1"
@@ -726,7 +728,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             {speechGenerator === "fal_elevenlabs" && (
               <div>
                 <label className={label}>Voice</label>
-                <select value={elevenLabsVoice} onChange={(e) => setElevenLabsVoice(e.target.value)} className={input}>
+                <select aria-label="Voice" value={elevenLabsVoice} onChange={(e) => setElevenLabsVoice(e.target.value)} className={input}>
                   <option value="Rachel">Rachel</option>
                   <option value="Aria">Aria</option>
                   <option value="Roger">Roger</option>
@@ -749,7 +751,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                   <option value="Lily">Lily</option>
                   <option value="Bill">Bill</option>
                 </select>
-                <p className="mt-1.5 text-[10px] text-studio-muted/60">
+                <p className="mt-1.5 text-[11px] text-studio-muted">
                   Pre-built ElevenLabs voices. Use inline tags like [excited], [whispers], [laughs] in your text for emotion control.
                 </p>
               </div>
@@ -760,15 +762,15 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               <div className="p-4 bg-studio-bg rounded-xl border border-studio-border space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-studio-muted uppercase tracking-wider">Reference Voice</label>
-                  <span className={"text-[10px] font-medium px-2 py-0.5 rounded-full " + (referenceFilename ? "bg-green-500/10 text-green-400" : "bg-studio-border/50 text-studio-muted")}>
-                    {isUploadingReference ? "Uploading..." : referenceFilename ? "Selected" : "None"}
+                  <span className={"text-[11px] font-medium px-2 py-0.5 rounded-full " + (referenceFilename ? "bg-green-500/10 text-green-400" : "bg-studio-border/50 text-studio-muted")}>
+                    {isUploadingReference ? "Uploading…" : referenceFilename ? "Selected" : "None"}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[11px] text-studio-muted mb-1 block">Voice Library</label>
-                    <select
+                    <select aria-label="Voice Library"
                       value={referenceFilename || ""}
                       onChange={(e) => setReferenceFilename(e.target.value || null)}
                       className={input}
@@ -783,7 +785,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                       <button
                         onClick={async () => {
                           if (!referenceFilename) return;
-                          const ok = window.confirm(`Delete reference voice "${referenceFilename}"?`);
+                          const ok = await confirmDialog({ title: `Delete the voice “${referenceFilename}”?`, body: "This can’t be undone.", confirmLabel: "Delete Voice", danger: true });
                           if (!ok) return;
                           setIsUploadingReference(true);
                           setError(null);
@@ -809,12 +811,15 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                   <div>
                     <label className="text-[11px] text-studio-muted mb-1 block">Upload New</label>
                     <div className="relative">
-                      <input
+                      <input aria-label="Upload New"
                         type="file"
-                        accept="audio/*"
+                        accept={acceptFor("audio")}
                         onChange={async (e) => {
                           const f = e.target.files?.[0];
+                          e.target.value = "";
                           if (!f) return;
+                          const check = checkMediaFile(f, "audio");
+                          if (!check.ok) { setError(`Can’t add “${f.name}”. ${check.reason}`); return; }
                           setIsUploadingReference(true);
                           setError(null);
                           try {
@@ -837,10 +842,10 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                         className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border border-dashed border-studio-border hover:border-studio-accent/50 text-xs text-studio-muted hover:text-studio-accent cursor-pointer transition-colors"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        {isUploadingReference ? "Uploading..." : "Choose file"}
+                        {isUploadingReference ? "Uploading…" : "Choose file"}
                       </label>
                     </div>
-                    <p className="mt-1.5 text-[10px] text-studio-muted/60">
+                    <p className="mt-1.5 text-[11px] text-studio-muted">
                       {speechGenerator === "chatterbox_tts"
                         ? "Uploaded to ComfyUI for voice cloning"
                         : speechGenerator === "fish_speech"
@@ -855,10 +860,10 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             {/* Dialogue Text */}
             <div>
               <label className={label}>Dialogue Text</label>
-              <textarea
+              <textarea aria-label="Dialogue Text"
                 value={speechText}
                 onChange={(e) => setSpeechText(e.target.value)}
-                placeholder="Enter the dialogue you want to generate..."
+                placeholder="Enter the dialogue you want to generate…"
                 rows={4}
                 className={textarea}
                 disabled={isSubmittingSpeech || speechJob?.status === "processing"}
@@ -872,7 +877,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               className="w-full flex items-center justify-center gap-2 px-6 py-3.5 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-medium transition-all"
             >
               {isSubmittingSpeech || speechJob?.status === "processing" ? (
-                <><Loader2 className="w-5 h-5 animate-spin" /> Generating...</>
+                <><Loader2 className="w-5 h-5 animate-spin" /> Generating…</>
               ) : (
                 <><Volume2 className="w-5 h-5" /> Generate Speech</>
               )}
@@ -896,7 +901,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={label}>Engine</label>
-                <select
+                <select aria-label="Engine"
                   value={musicBackend}
                   onChange={(e) => setMusicBackend(e.target.value as "comfy_audio" | "fal_music")}
                   className={input}
@@ -908,7 +913,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               </div>
               <div>
                 <label className={label}>Clip Name <span className="opacity-50 normal-case">(optional)</span></label>
-                <input
+                <input aria-label="Clip Name (optional)"
                   value={musicClipName}
                   onChange={(e) => setMusicClipName(e.target.value)}
                   placeholder="e.g. Opening Theme"
@@ -921,7 +926,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             <div>
               <label className={label}>Duration</label>
               <div className="flex items-center gap-3">
-                <input
+                <input aria-label="Duration"
                   type="range"
                   min={1}
                   max={60}
@@ -976,10 +981,10 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             {/* Prompt textarea */}
             <div>
               <label className={label}>Prompt</label>
-              <textarea
+              <textarea aria-label="Prompt"
                 value={musicPrompt}
                 onChange={(e) => setMusicPrompt(e.target.value)}
-                placeholder="Describe the music you want... (use the prompt builder above or type directly)"
+                placeholder="Describe the music you want… (use the prompt builder above or type directly)"
                 rows={3}
                 className={textarea}
                 disabled={isSubmittingMusic || musicJob?.status === "processing"}
@@ -989,10 +994,10 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             {/* Lyrics textarea */}
             <div>
               <label className={label}>Lyrics <span className="opacity-50 normal-case">(optional)</span></label>
-              <textarea
+              <textarea aria-label="Lyrics (optional)"
                 value={musicLyrics}
                 onChange={(e) => setMusicLyrics(e.target.value)}
-                placeholder="[Verse]&#10;Lyrics for your song...&#10;&#10;[Chorus]&#10;Leave empty for instrumental"
+                placeholder="[Verse]&#10;Lyrics for your song…&#10;&#10;[Chorus]&#10;Leave empty for instrumental"
                 rows={4}
                 className={textarea}
                 disabled={isSubmittingMusic || musicJob?.status === "processing"}
@@ -1005,7 +1010,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               className="w-full flex items-center justify-center gap-2 px-6 py-3.5 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-medium transition-all"
             >
               {isSubmittingMusic || musicJob?.status === "processing" ? (
-                <><Loader2 className="w-5 h-5 animate-spin" /> Generating...</>
+                <><Loader2 className="w-5 h-5 animate-spin" /> Generating…</>
               ) : (
                 <><Music className="w-5 h-5" /> Generate Music</>
               )}
@@ -1050,7 +1055,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className={label}>Engine</label>
-                <select
+                <select aria-label="Engine"
                   value={foleyBackend}
                   onChange={(e) => setFoleyBackend(e.target.value as "hunyuan_foley" | "fal_foley" | "replicate_foley")}
                   className={input}
@@ -1063,7 +1068,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               </div>
               <div>
                 <label className={label}>Clip Name <span className="opacity-50 normal-case">(optional)</span></label>
-                <input
+                <input aria-label="Clip Name (optional)"
                   value={foleyClipName}
                   onChange={(e) => setFoleyClipName(e.target.value)}
                   placeholder="e.g. Scene 1 Ambience"
@@ -1076,7 +1081,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             <div>
               <label className={label}>Duration</label>
               <div className="flex items-center gap-3">
-                <input
+                <input aria-label="Duration"
                   type="range"
                   min={1}
                   max={30}
@@ -1136,7 +1141,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                     className={input}
                     disabled={isSubmittingFoley || foleyJob?.status === "processing"}
                   />
-                  <p className="text-[10px] text-studio-muted/60">
+                  <p className="text-[11px] text-studio-muted">
                     Cloud foley engines (Fal/Replicate) require a publicly accessible video URL
                   </p>
                 </div>
@@ -1150,7 +1155,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                     className="w-full h-10 pl-3 pr-8 text-sm rounded-lg border border-studio-border bg-studio-panel text-studio-text appearance-none cursor-pointer hover:border-studio-accent/50 transition-colors"
                     disabled={isSubmittingFoley || foleyJob?.status === "processing"}
                   >
-                    <option value="">Select a video...</option>
+                    <option value="">Select a video…</option>
                     {availableVideos.filter((v) => v.id.startsWith("vault_")).length > 0 && (
                       <optgroup label="Vault Videos">
                         {availableVideos.filter((v) => v.id.startsWith("vault_")).map((v) => (
@@ -1186,10 +1191,13 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                   <div className="relative">
                     <input
                       type="file"
-                      accept="video/mp4,video/mov,video/avi,video/mkv,video/webm"
+                      accept={acceptFor("video")}
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
+                        e.target.value = "";
                         if (!file) return;
+                        const check = checkMediaFile(file, "video");
+                        if (!check.ok) { setError(`Can’t add “${file.name}”. ${check.reason}`); return; }
                         setIsUploadingFoleyVideo(true);
                         setError(null);
                         try {
@@ -1212,7 +1220,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                       className="flex items-center justify-center gap-2 h-10 px-3 rounded-lg border border-dashed border-studio-border hover:border-studio-accent/50 text-sm text-studio-muted hover:text-studio-accent cursor-pointer transition-colors"
                     >
                       <Upload className="w-4 h-4" />
-                      {isUploadingFoleyVideo ? "Uploading..." : "Choose video file"}
+                      {isUploadingFoleyVideo ? "Uploading…" : "Choose video file"}
                     </label>
                   </div>
                   {foleyVideoFilename && !isUploadingFoleyVideo && (
@@ -1254,7 +1262,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
                     className="h-8 pl-3 pr-8 text-xs rounded-lg border border-studio-border bg-studio-panel text-studio-text appearance-none cursor-pointer hover:border-studio-accent/50 transition-colors"
                     disabled={isSubmittingFoley || foleyJob?.status === "processing"}
                   >
-                    <option value="">Add Sound...</option>
+                    <option value="">Add Sound…</option>
                     {FOLEY_PROMPT_PRESETS.map((p) => (
                       <option key={p.value} value={p.value}>{p.label}</option>
                     ))}
@@ -1276,10 +1284,10 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             {/* Prompt */}
             <div>
               <label className={label}>Foley Prompt</label>
-              <textarea
+              <textarea aria-label="Foley Prompt"
                 value={foleyPrompt}
                 onChange={(e) => setFoleyPrompt(e.target.value)}
-                placeholder="Describe the sound effects for the video... (e.g., footsteps on gravel, wind blowing, door creaking)"
+                placeholder="Describe the sound effects for the video… (e.g., footsteps on gravel, wind blowing, door creaking)"
                 rows={3}
                 className={textarea}
                 disabled={isSubmittingFoley || foleyJob?.status === "processing"}
@@ -1289,7 +1297,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
             {/* Negative Prompt */}
             <div>
               <label className={label}>Negative Prompt <span className="opacity-50 normal-case">(optional)</span></label>
-              <input
+              <input aria-label="Negative Prompt (optional)"
                 value={foleyNegativePrompt}
                 onChange={(e) => setFoleyNegativePrompt(e.target.value)}
                 placeholder="e.g., noisy, harsh, crash, bang"
@@ -1304,7 +1312,7 @@ export function DialoguePanel({ projectId = "default" }: DialoguePanelProps) {
               className="w-full flex items-center justify-center gap-2 px-6 py-3.5 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-medium transition-all"
             >
               {isSubmittingFoley || foleyJob?.status === "processing" ? (
-                <><Loader2 className="w-5 h-5 animate-spin" /> Generating...</>
+                <><Loader2 className="w-5 h-5 animate-spin" /> Generating…</>
               ) : (
                 <><Waves className="w-5 h-5" /> Generate Foley</>
               )}

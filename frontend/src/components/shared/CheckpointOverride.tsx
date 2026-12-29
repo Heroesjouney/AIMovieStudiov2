@@ -37,7 +37,7 @@ export function CheckpointOverride({ value, onChange, compact }: CheckpointOverr
 
   if (loading && models.length === 0) {
     return (
-      <div className={`text-[10px] text-studio-muted/50 ${compact ? "" : "py-1"}`}>
+      <div className={`text-[11px] text-studio-muted/50 ${compact ? "" : "py-1"}`}>
         Loading models...
       </div>
     );
@@ -46,11 +46,11 @@ export function CheckpointOverride({ value, onChange, compact }: CheckpointOverr
   if (models.length === 0) {
     return (
       <div>
-        <label className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
+        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
           <Box className="w-3 h-3" />
           Model Override
         </label>
-        <p className="text-[10px] text-studio-muted/50">
+        <p className="text-[11px] text-studio-muted">
           No models found. Set your ComfyUI <span className="text-studio-accent">Models Directory</span> in Settings (gear icon).
         </p>
       </div>
@@ -59,16 +59,16 @@ export function CheckpointOverride({ value, onChange, compact }: CheckpointOverr
 
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
+      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
         <Box className="w-3 h-3" />
         Model Override
       </label>
       <div className="relative">
-        <select
+        <select aria-label="Model Override"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={`w-full bg-studio-panel border border-studio-border rounded-lg appearance-none cursor-pointer focus:border-studio-accent focus:outline-none ${
-            compact ? "px-2 py-1 text-[10px]" : "px-2.5 py-1.5 text-xs"
+            compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-1.5 text-xs"
           }`}
         >
           <option value="">Default (workflow built-in)</option>
@@ -82,7 +82,7 @@ export function CheckpointOverride({ value, onChange, compact }: CheckpointOverr
           <ChevronDown className={compact ? "w-2.5 h-2.5" : "w-3 h-3"} />
         </div>
       </div>
-      <p className="text-[9px] text-studio-muted/40 mt-0.5">
+      <p className="text-[10px] text-studio-muted mt-0.5">
         Swap the model file (e.g. use a smaller/faster version)
       </p>
     </div>

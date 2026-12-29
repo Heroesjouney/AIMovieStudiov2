@@ -22,13 +22,13 @@ export function ShotFrameLinker({
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider flex items-center gap-1.5">
+        <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider flex items-center gap-1.5">
           <Link2 className="w-3 h-3" />
           Linked References {linkedPaths.length > 0 && `(${linkedPaths.length})`}
         </label>
         <button
           onClick={onToggle}
-          className="text-[10px] text-studio-accent hover:text-studio-accentHover transition-colors"
+          className="text-[11px] text-studio-accent hover:text-studio-accentHover transition-colors"
         >
           {show ? "Done" : "Add"}
         </button>
@@ -39,7 +39,7 @@ export function ShotFrameLinker({
           {linkedPaths.map((p, i) => (
             <div key={i} className="relative group">
               <img src={p} alt="ref" className="w-12 h-12 rounded-lg object-cover border border-studio-border" />
-              <button
+              <button aria-label="Close"
                 onClick={() => onUnlink(i)}
                 className="absolute -top-1 -right-1 p-0.5 rounded-full bg-studio-danger text-white opacity-0 group-hover:opacity-100 transition-opacity"
               >
@@ -69,7 +69,7 @@ export function ShotFrameLinker({
             ))}
           </div>
           {availableShots.length === 0 && (
-            <p className="text-[10px] text-studio-muted text-center py-2">No frames available to link</p>
+            <p className="text-[11px] text-studio-muted text-center py-2">No frames available to link</p>
           )}
         </div>
       )}

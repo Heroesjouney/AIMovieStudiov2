@@ -57,7 +57,7 @@ export function PrevisOutliner() {
       <div className="px-2.5 py-1.5 border-b border-studio-border shrink-0">
         <div className="flex items-center justify-between mb-1.5">
           <span
-            className="text-[9px] text-studio-muted/60 uppercase tracking-wider font-semibold cursor-help"
+            className="text-[10px] text-studio-muted uppercase tracking-wider font-semibold cursor-help"
             title="Double-click an item to rename · Drag in 3D to move"
           >
             Scene
@@ -65,7 +65,7 @@ export function PrevisOutliner() {
           <div className="relative">
             <button
               onClick={() => setShowAddMenu(!showAddMenu)}
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] bg-studio-accent/15 hover:bg-studio-accent/25 text-studio-accent transition-colors"
+              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] bg-studio-accent/15 hover:bg-studio-accent/25 text-studio-accent transition-colors"
               title="Add object"
             >
               <Plus className="w-2.5 h-2.5" />
@@ -82,7 +82,7 @@ export function PrevisOutliner() {
                       <button
                         key={opt.kind}
                         onClick={() => handleAdd(opt.kind)}
-                        className="w-full flex items-center gap-2 px-2 py-1 text-[10px] text-studio-muted hover:text-studio-text hover:bg-studio-panelHover transition-colors"
+                        className="w-full flex items-center gap-2 px-2 py-1 text-[11px] text-studio-muted hover:text-studio-text hover:bg-studio-panelHover transition-colors"
                       >
                         <Icon className="w-3 h-3 shrink-0" />
                         {opt.label}
@@ -101,8 +101,8 @@ export function PrevisOutliner() {
         {proxies.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full gap-1.5 px-2">
             <Box className="w-5 h-5 text-studio-muted/20" />
-            <p className="text-[10px] text-studio-muted/40 text-center">No objects in scene</p>
-            <p className="text-[9px] text-studio-muted/30 text-center">Click <span className="text-studio-accent">Add</span> to insert</p>
+            <p className="text-[11px] text-studio-muted text-center">No objects in scene</p>
+            <p className="text-[10px] text-studio-muted text-center">Click <span className="text-studio-accent">Add</span> to insert</p>
           </div>
         )}
         {proxies.map((p) => {
@@ -139,7 +139,7 @@ export function PrevisOutliner() {
                       if (e.key === "Escape") setEditingId(null);
                     }}
                     onBlur={commitEdit}
-                    className="flex-1 min-w-0 px-1 py-0.5 bg-studio-bg border border-studio-accent/40 rounded text-[10px] text-studio-text focus:outline-none"
+                    className="flex-1 min-w-0 px-1 py-0.5 bg-studio-bg border border-studio-accent/40 rounded text-[11px] text-studio-text focus:outline-none"
                   />
                   <button
                     onClick={(e) => { e.stopPropagation(); commitEdit(); }}

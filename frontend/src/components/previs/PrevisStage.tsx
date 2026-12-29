@@ -11,6 +11,7 @@ import { PrevisInspector } from "./PrevisInspector";
 import { PrevisTransport } from "./PrevisTransport";
 import { useStudioStore } from "@/lib/store";
 import { fetchPrevisScene, savePrevisScene } from "@/lib/api";
+import { errorText, toast } from "@/lib/feedback";
 
 class PrevisErrorBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -45,6 +46,8 @@ export function PrevisStage() {
 
   const projectId = useStudioStore((s) => s.timeline.projectId);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const hydratedRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
 
@@ -55,27 +58,28 @@ export function PrevisStage() {
       await savePrevisScene(projectId, usePrevisStore.getState().serialize());
       setSaveStatus("saved");
     } catch (err) {
-      console.error("[PrevisStage] auto-save failed:", err);
       setSaveStatus("error");
+      toast.error("Previs changes weren’t saved", err, { label: "Try Again", onClick: () => void doSave() });
     }
   }, [projectId]);
 
   // --- Hydrate once on mount (before auto-save starts listening) ---
   useEffect(() => {
     let cancelled = false;
+    hydratedRef.current = false;
+    setLoadError(null);
     fetchPrevisScene(projectId)
       .then((res) => {
-        if (cancelled || !res.scene) return;
-        usePrevisStore.getState().hydrate(res.scene);
+        if (cancelled) return;
+        if (res.scene) usePrevisStore.getState().hydrate(res.scene);
+        hydratedRef.current = true;
       })
-      .catch((err) => console.error("[PrevisStage] failed to load previs scene:", err))
-      .finally(() => {
-        if (!cancelled) hydratedRef.current = true;
-      });
+      // Not marked as hydrated on failure: autosaving would overwrite the saved scene.
+      .catch((err) => { if (!cancelled) setLoadError(errorText(err)); });
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, loadAttempt]);
 
   // --- Debounced auto-save on authoring changes (skips playback-only state) ---
   useEffect(() => {
@@ -217,6 +221,21 @@ export function PrevisStage() {
 
   const aspect = aspectRatioValue(aspectRatio);
 
+  if (loadError) {
+    return (
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 bg-studio-bg p-6 text-center">
+        <p className="text-sm font-medium">Couldn’t load the previs scene</p>
+        <p className="max-w-md text-xs text-studio-muted break-words">{loadError} Your saved scene hasn’t been changed.</p>
+        <button
+          onClick={() => setLoadAttempt((n) => n + 1)}
+          className="mt-2 rounded-lg bg-studio-accent px-4 py-2 text-xs font-medium text-white hover:bg-studio-accentDim"
+        >
+          Try Again
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full bg-studio-bg overflow-hidden">
       {/* Main 3-pane area */}
@@ -229,7 +248,7 @@ export function PrevisStage() {
         {/* Center: Editor 3D Stage */}
         <div className="flex-1 relative min-w-0 bg-gradient-to-b from-studio-bg to-[#0d0d14]">
           {/* Floating gizmo toolbar */}
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5 px-1 py-1 bg-studio-panel/90 backdrop-blur-md border border-studio-border rounded-xl shadow-lg">
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex w-max max-w-[calc(100%-1rem)] flex-wrap items-center justify-center gap-0.5 px-1 py-1 bg-studio-panel/90 backdrop-blur-md border border-studio-border rounded-xl shadow-lg">
             {/* Viewport mode toggle — Perspective / Camera / Plan (Unreal-style) */}
             <GizmoButton
               active={viewMode === "perspective"}
@@ -311,7 +330,7 @@ export function PrevisStage() {
 
           {/* Bottom-left hint — single clean line per mode */}
           <div className="absolute bottom-3 left-3 z-20 px-2.5 py-1 bg-studio-panel/80 backdrop-blur-sm border border-studio-border rounded-md">
-            <p className="text-[9px] text-studio-muted/60 leading-tight tabular-nums">
+            <p className="text-[10px] text-studio-muted leading-tight tabular-nums">
               {viewMode === "perspective"
                 ? "LMB orbit · MMB pan · RMB look+WASD fly · F frame · W/E/R gizmo · Del delete"
                 : viewMode === "camera"
@@ -324,7 +343,7 @@ export function PrevisStage() {
           {snapEnabled && (
             <div className="absolute top-2 left-3 z-20 flex items-center gap-1 px-2 py-0.5 bg-studio-warning/15 border border-studio-warning/30 rounded-md">
               <Magnet className="w-2.5 h-2.5 text-studio-warning" />
-              <span className="text-[9px] text-studio-warning font-semibold tabular-nums">Snap: 0.5m</span>
+              <span className="text-[10px] text-studio-warning font-semibold tabular-nums">Snap: 0.5m</span>
             </div>
           )}
 
@@ -338,7 +357,7 @@ export function PrevisStage() {
               {/* Indicator chip */}
               <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 px-2 py-1 bg-studio-accent/20 border border-studio-accent/40 rounded-lg">
                 <Video className="w-3 h-3 text-studio-accent" />
-                <span className="text-[9px] font-bold text-studio-accent uppercase tracking-wider">Through the Lens</span>
+                <span className="text-[10px] font-bold text-studio-accent uppercase tracking-wider">Through the Lens</span>
               </div>
             </>
           )}
@@ -350,10 +369,10 @@ export function PrevisStage() {
           <div className="shrink-0 bg-black flex flex-col items-center pt-2 pb-1 border-b border-studio-border">
             <div className="flex items-center gap-1.5 mb-1 px-2 w-full">
               <Camera className="w-3 h-3 text-studio-accent shrink-0" />
-              <span className="text-[9px] text-studio-muted/60 uppercase tracking-wider font-bold">Shot View</span>
-              <span className="text-[8px] text-studio-muted/50 ml-auto tabular-nums">{focalLength}mm · {aspectRatio}</span>
+              <span className="text-[10px] text-studio-muted uppercase tracking-wider font-bold">Shot View</span>
+              <span className="text-[10px] text-studio-muted ml-auto tabular-nums">{focalLength}mm · {aspectRatio}</span>
               {isRecording && (
-                <span className="flex items-center gap-0.5 text-[8px] font-bold text-red-400 animate-pulse">
+                <span className="flex items-center gap-0.5 text-[10px] font-bold text-red-400 animate-pulse">
                   <Circle className="w-1.5 h-1.5 fill-red-500 text-red-500" /> REC
                 </span>
               )}
@@ -417,7 +436,7 @@ function GizmoButton({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${
+      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
         active
           ? "bg-studio-accent text-white"
           : "text-studio-muted hover:text-studio-text hover:bg-studio-panelHover"

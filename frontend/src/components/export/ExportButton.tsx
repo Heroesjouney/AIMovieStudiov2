@@ -28,7 +28,7 @@ export function ExportButton({ projectId }: { projectId: string }) {
               <FileText className="w-4 h-4 text-studio-accent" />
               <div>
                 <p className="font-medium">EDL (CMX 3600)</p>
-                <p className="text-studio-muted text-[10px] mt-0.5">For DaVinci, Avid, Premiere</p>
+                <p className="text-studio-muted text-[11px] mt-0.5">For DaVinci, Avid, Premiere</p>
               </div>
             </a>
             <a
@@ -38,7 +38,7 @@ export function ExportButton({ projectId }: { projectId: string }) {
               <FileCode className="w-4 h-4 text-studio-accent" />
               <div>
                 <p className="font-medium">Premiere XML</p>
-                <p className="text-studio-muted text-[10px] mt-0.5">For Adobe Premiere Pro</p>
+                <p className="text-studio-muted text-[11px] mt-0.5">For Adobe Premiere Pro</p>
               </div>
             </a>
           </div>

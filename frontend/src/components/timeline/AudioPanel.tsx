@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useStudioStore } from "@/lib/store";
 import { generateTTS, fetchAudioFiles } from "@/lib/api";
+import { errorText } from "@/lib/feedback";
 import { Loader2, Play, Music, Plus } from "lucide-react";
 
 export function AudioPanel({ projectId }: { projectId: string }) {
@@ -19,7 +20,7 @@ export function AudioPanel({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     let active = true;
-    fetchAudioFiles(projectId).then((files) => { if (active) setAudioFiles(files); }).catch(() => {});
+    fetchAudioFiles(projectId).then((files) => { if (active) setAudioFiles(files); }).catch((err) => { if (active) setError(errorText(err)); });
     return () => {
       active = false;
       pollGenerationRef.current++;
@@ -36,7 +37,7 @@ export function AudioPanel({ projectId }: { projectId: string }) {
     pollRef.current = null;
     setGenerating(true);
     setError(null);
-    setStatus("Generating speech...");
+    setStatus("Generating speech…");
 
     try {
       const resp = await generateTTS(text, language, selectedAudioDriver);
@@ -73,7 +74,7 @@ export function AudioPanel({ projectId }: { projectId: string }) {
             setGenerating(false);
             return;
           } else {
-            setStatus(st.status === "in_queue" ? "In queue..." : "Processing...");
+            setStatus(st.status === "in_queue" ? "In queue…" : "Processing…");
           }
         } catch (pollErr) {
           if (!isCurrent()) return;
@@ -105,7 +106,7 @@ export function AudioPanel({ projectId }: { projectId: string }) {
       {/* Model selector */}
       <div className="mb-5">
         <label className="block text-xs font-semibold text-studio-muted uppercase tracking-wider mb-2">TTS Model</label>
-        <select
+        <select aria-label="TTS Model"
           value={selectedAudioDriver}
           onChange={(e) => setSelectedAudioDriver(e.target.value)}
           className="bg-studio-panel border border-studio-border rounded-xl px-3 py-2.5 text-sm focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none"
@@ -119,18 +120,18 @@ export function AudioPanel({ projectId }: { projectId: string }) {
       {/* TTS Input */}
       <div className="mb-5">
         <label className="block text-xs font-semibold text-studio-muted uppercase tracking-wider mb-2">Dialogue Text</label>
-        <textarea
+        <textarea aria-label="Dialogue Text"
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={4}
-          placeholder="Enter dialogue for text-to-speech..."
+          placeholder="Enter dialogue for text-to-speech…"
           className="w-full bg-studio-panel border border-studio-border rounded-xl p-3 text-sm focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none resize-none"
         />
       </div>
 
       <div className="mb-5">
         <label className="block text-xs font-semibold text-studio-muted uppercase tracking-wider mb-2">Language</label>
-        <select
+        <select aria-label="Language"
           value={language}
           onChange={(e) => setLanguage(e.target.value)}
           className="bg-studio-panel border border-studio-border rounded-xl px-3 py-2.5 text-sm focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none"
@@ -179,7 +180,7 @@ export function AudioPanel({ projectId }: { projectId: string }) {
                 <Music className="w-6 h-6 text-studio-muted/50" />
               </div>
               <p className="text-xs text-studio-muted">No audio files yet</p>
-              <p className="text-xs text-studio-muted/50 mt-1">Generate speech to get started</p>
+              <p className="text-xs text-studio-muted mt-1">Generate speech to get started</p>
             </div>
           )}
         </div>
