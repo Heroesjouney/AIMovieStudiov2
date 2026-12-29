@@ -13,7 +13,7 @@
 | [T3](./03-flow-positions.md) | Work out finished, current, and missing steps from given facts | domain | neskor | M | — | done | COMMIT |
 | [T4](./04-step-of-operations.md) | Assign every studio operation to a step and decide whether it may start | domain | neskor | M | T3 | done | COMMIT |
 | [T5](./05-windows-engine.md) | Identify the generation engine on Windows | infra | neskor | M | — | done | COMMIT |
-| [T6](./06-model-catalogue.md) | List supported models with their abilities and whether they are installed | infra | neskor | M | T2 | todo | — |
+| [T6](./06-model-catalogue.md) | List supported models with their abilities and whether they are installed | infra | neskor | M | T2 | done | COMMIT |
 | [T7](./07-studio-check.md) | Run the studio check once and record that it passed or was skipped | app | neskor | M | T2, T5, T6 | todo | — |
 | [T8](./08-single-downloads.md) | Offer each starter model alone and remove the test generations | app | neskor | M | T7 | todo | — |
 | [T9](./09-idea-plan-models.md) | Approve the idea, a plan with scenes and models, and extra models | app | neskor | M | T1, T2, T4 | todo | — |

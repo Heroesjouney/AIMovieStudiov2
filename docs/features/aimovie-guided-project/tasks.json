@@ -112,7 +112,7 @@
         "tests/skills/helpers/fake-engine.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/06-model-catalogue.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

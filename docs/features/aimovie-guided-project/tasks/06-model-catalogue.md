@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/models.cjs", "tests/skills/mo
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — List supported models with their abilities and whether they are installed
@@ -125,11 +125,11 @@ The kind follows from the operation. Image work with at least one reference imag
 
 ## Checklist
 
-- [ ] `models.cjs`: build model objects from the driver list, the engine's file lists, the setup record, and rows of the journals, all given or read through injected readers
-- [ ] `models.cjs`: find the needed files from the studio's own workflows in `backend/core/workflows` with the existing `workflowFacts`; read only
-- [ ] `models.cjs`: kinds of work from the driver's features and reference limits
-- [ ] `models.cjs`: `starter` from `references/sources.json`; `needsConsent` from the existing list of free models
-- [ ] `models.test.cjs`: running, silent, and partly answering engine
+- [x] `models.cjs`: build model objects from the driver list, the engine's file lists, the setup record, and rows of the journals, all given or read through injected readers
+- [x] `models.cjs`: find the needed files from the studio's own workflows in `backend/core/workflows` with the existing `workflowFacts`; read only
+- [x] `models.cjs`: kinds of work from the driver's features and reference limits
+- [x] `models.cjs`: `starter` from `references/sources.json`; `needsConsent` from the existing list of free models
+- [x] `models.test.cjs`: running, silent, and partly answering engine
 
 ## Edge cases
 
@@ -143,9 +143,9 @@ The kind follows from the operation. Image work with at least one reference imag
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/models.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] the fake engine and studio receive only reads
-- [ ] every driver in the studio's current list gets at least one kind or is named in the test as having none
-- [ ] no file under `backend/` changes
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/models.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] the fake engine and studio receive only reads
+- [x] every driver in the studio's current list gets at least one kind or is named in the test as having none
+- [x] no file under `backend/` changes
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

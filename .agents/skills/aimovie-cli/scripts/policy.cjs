@@ -128,8 +128,9 @@ const localModels = new Set([
 const captionModel = 'qwen_vl_caption';
 const captionedOperations = new Set(['upload_asset', 'save_generated_image']);
 
-function isFree(modelId, drivers, comfyConfig) {
-  if (!localModels.has(modelId) || !comfyConfig?.url || comfyConfig.is_remote) return false;
+// Whether the generation engine that the studio uses is on this computer.
+function runsHere(comfyConfig) {
+  if (!comfyConfig?.url || comfyConfig.is_remote) return false;
   let url;
   try {
     url = new URL(comfyConfig.url);
@@ -139,7 +140,11 @@ function isFree(modelId, drivers, comfyConfig) {
   const { hostname } = url;
   const loopback = ['localhost', '[::1]'].includes(hostname)
     || (isIP(hostname) === 4 && hostname.startsWith('127.'));
-  if (!loopback || !['http:', 'https:'].includes(url.protocol)) return false;
+  return loopback && ['http:', 'https:'].includes(url.protocol);
+}
+
+function isFree(modelId, drivers, comfyConfig) {
+  if (!localModels.has(modelId) || !runsHere(comfyConfig)) return false;
   const entries = Array.isArray(drivers) ? drivers : Object.values(drivers ?? {}).flat();
   return !entries.some((driver) => driver?.driver_id === modelId && driver.category === 'cloud');
 }
@@ -224,4 +229,4 @@ function classify(operation, before, after) {
   return { kind, losses };
 }
 
-module.exports = { captionModel, captionedOperations, classify, defaultModels, isFree, isTrue, operationClasses, stepOf };
+module.exports = { captionModel, captionedOperations, classify, defaultModels, isFree, isTrue, operationClasses, runsHere, stepOf };
