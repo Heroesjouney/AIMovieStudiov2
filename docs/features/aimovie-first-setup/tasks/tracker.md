@@ -37,7 +37,21 @@
 | [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | neskor | M | T16 | done | COMMIT |
 | [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | neskor | M | T19, T20, T21, T22, T23, T24, T25, T26, T27 | done | COMMIT |
 | [T29](./29-architecture-sync.md) | Describe compare and the corrected rules in the architecture | docs | neskor | S | T28 | done | COMMIT |
+| [T30](./30-engine-model-folder.md) | Download into the models folder of the running ComfyUI | app | neskor | M | — | todo | — |
+| [T31](./31-unseen-files.md) | Name files that ComfyUI does not see, and the setting behind them | app | neskor | M | T30 | todo | — |
+| [T32](./32-text-encoder-folder.md) | Find the video text encoder in the older clip folder | app | neskor | S | — | todo | — |
+| [T33](./33-submission-time-limit.md) | Give the test submission its own time limit | app | neskor | S | — | todo | — |
+| [T34](./34-uncollected-result.md) | End a finished test whose result the studio cannot collect | app | neskor | M | — | todo | — |
+| [T35](./35-docker-engine-address.md) | Refuse a loopback engine address when the studio runs in Docker | infra | neskor | M | — | todo | — |
+| [T36](./36-compare-wrong-size.md) | End the confirmation when compare finds a file of another size | app | neskor | S | — | todo | — |
+| [T37](./37-stopped-image-test.md) | Treat a stopped image test like a failed one | domain | neskor | S | — | todo | — |
+| [T38](./38-older-test-consent.md) | Ignore test agreements older than the latest attempt | domain | neskor | S | — | todo | — |
+| [T39](./39-finish-reasons.md) | Give finish its real reason and document setup.failed | app | neskor | S | — | todo | — |
+| [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | neskor | S | — | todo | — |
+| [T41](./41-missing-guidance.md) | Tell the director about uncertainty, free space, and the risk of a repeat | docs | neskor | S | T31, T34, T35, T39 | todo | — |
+| [T42](./42-close-open-questions.md) | Bring open questions and the waived live runs up to date | docs | neskor | S | — | todo | — |
+| [T43](./43-corrected-path.md) | Test the corrected path as a whole and update the architecture | tests | neskor | M | T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42 | todo | — |
 
-**Total:** 29 tasks: 8 of size S and 21 of size M. Sizes are relative; none is larger than one day. T19 to T29 fix the findings of the [review](../_review/review-2026-12-29.md).
+**Total:** 43 tasks: 17 of size S and 26 of size M. Sizes are relative; none is larger than one day. T19 to T29 fix the findings of the [first review](../_review/review-2026-12-29.md), and T30 to T43 those of the [second](../_review/review-2026-12-29-2.md).
 
 T18 was closed by owner decision. The [verification record](../_audit/live-run.md) documents the waived live runs.

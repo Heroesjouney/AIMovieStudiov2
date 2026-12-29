@@ -61,6 +61,48 @@ flowchart LR
 
 T1, T2, and T3 have no dependencies. T2 and T3 share `setup-rules.cjs`, so one of them runs beside T1 and the other follows. T15 can run beside the main path as soon as T2 is done. Most other work runs in order, because it changes `setup.cjs` or `setup-rules.cjs`. An arrow shows what a task needs; tasks that share a file run one at a time even without an arrow.
 
+### Fixes from the second review
+
+T30 to T43 fix findings S1 to S12 of the [second review](../_review/review-2026-12-29-2.md). Everything they build on is finished.
+
+```mermaid
+flowchart LR
+    T30["T30 engine model folder"]
+    T31["T31 unseen files"]
+    T32["T32 text encoder folder"]
+    T33["T33 submission limit"]
+    T34["T34 uncollected result"]
+    T35["T35 Docker address"]
+    T36["T36 compare wrong size"]
+    T37["T37 stopped image test"]
+    T38["T38 older test consent"]
+    T39["T39 finish reasons"]
+    T40["T40 clean engine errors"]
+    T41["T41 missing guidance"]
+    T42["T42 open questions"]
+    T43["T43 corrected path"]
+    T30 --> T31
+    T31 --> T41
+    T34 --> T41
+    T35 --> T41
+    T39 --> T41
+    T30 --> T43
+    T31 --> T43
+    T32 --> T43
+    T33 --> T43
+    T34 --> T43
+    T35 --> T43
+    T36 --> T43
+    T37 --> T43
+    T38 --> T43
+    T39 --> T43
+    T40 --> T43
+    T41 --> T43
+    T42 --> T43
+```
+
+T42 changes only documents, so it can run beside any other task before T43 except T37, which also edits `data-model.md`. Most of the others change `setup.cjs`, so they run one at a time even without an arrow. A good order is T30, T31, T35, T34, T33, T36, T37, T38, T32, T39, T40, T41, T43.
+
 ## Tasks
 
 See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tasks.json).
@@ -96,6 +138,20 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | T16 | the instructions name each missing next action, the settings advice can appear, and the test shots are visible |
 | [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | T19, T20, T21, T22, T23, T24, T25, T26, T27 | the real process, media, and launch code runs in tests, and setup repeats ten times on one studio |
 | [T29](./29-architecture-sync.md) | Describe compare and the corrected rules in the architecture | docs | T28 | sad.md lists compare, and its flows match the contract |
+| [T30](./30-engine-model-folder.md) | Download into the models folder of the running ComfyUI | app | — | a test in setup-download.test.cjs shows that a stale models_dir gives destinations inside the running engine, and an earlier consent to the old folder no longer applies |
+| [T31](./31-unseen-files.md) | Name files that ComfyUI does not see, and the setting behind them | app | T30 | tests in setup-check.test.cjs and setup-check-rules.test.cjs show that model.not_ready and attention always name a file, a node, or a setting |
+| [T32](./32-text-encoder-folder.md) | Find the video text encoder in the older clip folder | app | — | tests in setup-check.test.cjs and setup-download.test.cjs find Gemma in clip and offer clip as the destination when it is the only folder |
+| [T33](./33-submission-time-limit.md) | Give the test submission its own time limit | app | — | a test in setup-test-start.test.cjs shows that a reply slower than the read limit still gives a running test, and that the whole start ends within its limit |
+| [T34](./34-uncollected-result.md) | End a finished test whose result the studio cannot collect | app | — | tests in setup-test-status.test.cjs show that both cases reach a final state, and that finish and test offer then work |
+| [T35](./35-docker-engine-address.md) | Refuse a loopback engine address when the studio runs in Docker | infra | — | tests in setup-engine.test.cjs and setup-check.test.cjs cover all four pairs, and the refused pair names the needed address without using a consent |
+| [T36](./36-compare-wrong-size.md) | End the confirmation when compare finds a file of another size | app | — | a test in setup-compare.test.cjs shows that finish no longer reports complete after compare finds another size |
+| [T37](./37-stopped-image-test.md) | Treat a stopped image test like a failed one | domain | — | a test in setup-test-status.test.cjs shows that a stopped image test leaves neither model confirmed and an unknown one changes nothing |
+| [T38](./38-older-test-consent.md) | Ignore test agreements older than the latest attempt | domain | — | tests in setup-consent-rules.test.cjs and setup-test-start.test.cjs show that a second start after a failure sends no generation |
+| [T39](./39-finish-reasons.md) | Give finish its real reason and document setup.failed | app | — | tests in setup-finish.test.cjs and setup-instructions.test.cjs tell the two reasons apart and find setup.failed in both documents |
+| [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | — | a table test in setup-test-status.test.cjs finds no name, address, or token in the output or the record, and keeps ordinary messages |
+| [T41](./41-missing-guidance.md) | Tell the director about uncertainty, free space, and the risk of a repeat | docs | T31, T34, T35, T39 | setup-instructions.test.cjs fails if any of the three statements is missing from its section |
+| [T42](./42-close-open-questions.md) | Bring open questions and the waived live runs up to date | docs | — | no question in spec.md §8 or sad.md §11 is due before a finished stage, node --test "tests/skills/setup-sources.test.cjs" passes, and every T18 row says waived |
+| [T43](./43-corrected-path.md) | Test the corrected path as a whole and update the architecture | tests | T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42 | setup-path.test.cjs completes setup from a stale models folder, setup-guide.test.cjs refuses a link without a date, and sad.md states the corrected rules |
 
 ## Risks / Hard rules
 
@@ -112,6 +168,8 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 |---|---|
 | Reading the engine and processes | A new module, `engine.cjs`, which `sad.md` §5 does not list (T6) |
 | Findings OQ-1 to OQ-4 of `api-sync-report.md` | `cli.md` applies until `sad.md` is corrected |
+| A finished test that the studio cannot collect | Three `processing` answers in one command mean `failed`; after studio errors the director can stop the test (T34) |
+| A file that ComfyUI does not see | New state `not_seen`; the file is not downloaded again (T31) |
 | Order of building | `consent` is built with the download commands and reused for tests and deletion (T10) |
 
 ## Open questions

@@ -608,6 +608,290 @@
       ],
       "file": "docs/features/aimovie-first-setup/tasks/29-architecture-sync.md",
       "status": "done"
+    },
+    {
+      "id": "T30",
+      "title": "Download into the models folder of the running ComfyUI",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-15",
+        "AC-16"
+      ],
+      "dod": "a test in setup-download.test.cjs shows that a stale models_dir gives destinations inside the running engine, and an earlier consent to the old folder no longer applies",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-download.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/30-engine-model-folder.md",
+      "status": "todo"
+    },
+    {
+      "id": "T31",
+      "title": "Name files that ComfyUI does not see, and the setting behind them",
+      "layer": "app",
+      "deps": [
+        "T30"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-11",
+        "AC-16"
+      ],
+      "dod": "tests in setup-check.test.cjs and setup-check-rules.test.cjs show that model.not_ready and attention always name a file, a node, or a setting",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        ".agents/skills/aimovie-start/references/setup.md",
+        "docs/features/aimovie-first-setup/contracts/cli.md",
+        "tests/skills/setup-check.test.cjs",
+        "tests/skills/setup-check-rules.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/31-unseen-files.md",
+      "status": "todo"
+    },
+    {
+      "id": "T32",
+      "title": "Find the video text encoder in the older clip folder",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-03",
+        "AC-15"
+      ],
+      "dod": "tests in setup-check.test.cjs and setup-download.test.cjs find Gemma in clip and offer clip as the destination when it is the only folder",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-check.test.cjs",
+        "tests/skills/setup-download.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/32-text-encoder-folder.md",
+      "status": "todo"
+    },
+    {
+      "id": "T33",
+      "title": "Give the test submission its own time limit",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-11",
+        "AC-13"
+      ],
+      "dod": "a test in setup-test-start.test.cjs shows that a reply slower than the read limit still gives a running test, and that the whole start ends within its limit",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-test-start.test.cjs",
+        "tests/skills/helpers/fake-studio.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/33-submission-time-limit.md",
+      "status": "todo"
+    },
+    {
+      "id": "T34",
+      "title": "End a finished test whose result the studio cannot collect",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-13",
+        "AC-14"
+      ],
+      "dod": "tests in setup-test-status.test.cjs show that both cases reach a final state, and that finish and test offer then work",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/references/setup.md",
+        "docs/features/aimovie-first-setup/contracts/cli.md",
+        "tests/skills/setup-test-status.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/34-uncollected-result.md",
+      "status": "todo"
+    },
+    {
+      "id": "T35",
+      "title": "Refuse a loopback engine address when the studio runs in Docker",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-12",
+        "AC-16"
+      ],
+      "dod": "tests in setup-engine.test.cjs and setup-check.test.cjs cover all four pairs, and the refused pair names the needed address without using a consent",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/engine.cjs",
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        ".agents/skills/aimovie-start/references/setup.md",
+        "docs/features/aimovie-first-setup/contracts/cli.md",
+        "tests/skills/setup-engine.test.cjs",
+        "tests/skills/setup-check.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/35-docker-engine-address.md",
+      "status": "todo"
+    },
+    {
+      "id": "T36",
+      "title": "End the confirmation when compare finds a file of another size",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-10b",
+        "AC-17"
+      ],
+      "dod": "a test in setup-compare.test.cjs shows that finish no longer reports complete after compare finds another size",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-compare.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/36-compare-wrong-size.md",
+      "status": "todo"
+    },
+    {
+      "id": "T37",
+      "title": "Treat a stopped image test like a failed one",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-13",
+        "AC-14b"
+      ],
+      "dod": "a test in setup-test-status.test.cjs shows that a stopped image test leaves neither model confirmed and an unknown one changes nothing",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "docs/features/aimovie-first-setup/data-model.md",
+        "tests/skills/setup-test-status.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/37-stopped-image-test.md",
+      "status": "todo"
+    },
+    {
+      "id": "T38",
+      "title": "Ignore test agreements older than the latest attempt",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-13"
+      ],
+      "dod": "tests in setup-consent-rules.test.cjs and setup-test-start.test.cjs show that a second start after a failure sends no generation",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-consent-rules.test.cjs",
+        "tests/skills/setup-test-start.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/38-older-test-consent.md",
+      "status": "todo"
+    },
+    {
+      "id": "T39",
+      "title": "Give finish its real reason and document setup.failed",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-20"
+      ],
+      "dod": "tests in setup-finish.test.cjs and setup-instructions.test.cjs tell the two reasons apart and find setup.failed in both documents",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/references/setup.md",
+        "docs/features/aimovie-first-setup/contracts/cli.md",
+        "tests/skills/setup-finish.test.cjs",
+        "tests/skills/setup-instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/39-finish-reasons.md",
+      "status": "todo"
+    },
+    {
+      "id": "T40",
+      "title": "Remove names, addresses, and tokens from engine errors",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-13"
+      ],
+      "dod": "a table test in setup-test-status.test.cjs finds no name, address, or token in the output or the record, and keeps ordinary messages",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-test-status.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/40-clean-engine-errors.md",
+      "status": "todo"
+    },
+    {
+      "id": "T41",
+      "title": "Tell the director about uncertainty, free space, and the risk of a repeat",
+      "layer": "docs",
+      "deps": [
+        "T31",
+        "T34",
+        "T35",
+        "T39"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04"
+      ],
+      "dod": "setup-instructions.test.cjs fails if any of the three statements is missing from its section",
+      "files_hint": [
+        ".agents/skills/aimovie-start/references/setup.md",
+        "tests/skills/setup-instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/41-missing-guidance.md",
+      "status": "todo"
+    },
+    {
+      "id": "T42",
+      "title": "Bring open questions and the waived live runs up to date",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-08",
+        "AC-11"
+      ],
+      "dod": "no question in spec.md §8 or sad.md §11 is due before a finished stage, node --test \"tests/skills/setup-sources.test.cjs\" passes, and every T18 row says waived",
+      "files_hint": [
+        "docs/features/aimovie-first-setup/spec.md",
+        "docs/features/aimovie-first-setup/sad.md",
+        "docs/features/aimovie-first-setup/data-model.md",
+        "docs/features/aimovie-first-setup/tasks/18-live-run.md",
+        "docs/features/aimovie-first-setup/tasks/tracker.md",
+        "docs/features/aimovie-first-setup/tasks/_epic.md"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/42-close-open-questions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T43",
+      "title": "Test the corrected path as a whole and update the architecture",
+      "layer": "tests",
+      "deps": [
+        "T30",
+        "T31",
+        "T32",
+        "T33",
+        "T34",
+        "T35",
+        "T36",
+        "T37",
+        "T38",
+        "T39",
+        "T40",
+        "T41",
+        "T42"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-15",
+        "AC-19"
+      ],
+      "dod": "setup-path.test.cjs completes setup from a stale models folder, setup-guide.test.cjs refuses a link without a date, and sad.md states the corrected rules",
+      "files_hint": [
+        "tests/skills/setup-path.test.cjs",
+        "tests/skills/setup-guide.test.cjs",
+        "docs/features/aimovie-first-setup/sad.md",
+        "docs/features/aimovie-first-setup/data-model.md"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/43-corrected-path.md",
+      "status": "todo"
     }
   ]
 }
