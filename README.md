@@ -696,7 +696,7 @@ Local video models require specific custom nodes installed in ComfyUI. Here's wh
 | **Wan Video** | [WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper) |
 | **MiniMax H3** | [MiniMax H3 nodes](https://github.com/kijai/ComfyUI-MiniMax) |
 | **MiniMax Music 3** | [MiniMax Music 3 nodes](https://github.com/kijai/ComfyUI-MiniMax) |
-| **Chatterbox TTS** | [Chatterbox ComfyUI custom node](https://github.com/chatterbox-ai/chatterbox-comfyui) |
+| **Chatterbox TTS** | [ComfyUI-Chatterbox](https://github.com/wildminder/ComfyUI-Chatterbox) |
 | **HunyuanVideo Foley** | [HunyuanVideo-Foley nodes](https://github.com/Tencent-Hunyuan/HunyuanVideo-Foley) + [VHS VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite) |
 
 **Image models** (Z-Image, Qwen Image, Flux 2, Krea 2) require their respective custom nodes - check the ComfyUI Manager for the latest installations.
@@ -738,8 +738,8 @@ Local models require specific `.safetensors` files downloaded into your ComfyUI 
 
 | Model | Model Files | ComfyUI Folder |
 | ----- | ----------- | -------------- |
-| **LTX Video 2.3** (basic T2V/I2V) | `ltx-video-2b-v0.9.5.safetensors` | `models/checkpoints/` |
-| | `ltx-video-vae.safetensors` | `models/vae/` |
+| **LTX Video 2.3** (image-to-video) | `ltx-2.3-22b-distilled-fp8.safetensors` | `models/checkpoints/` |
+| | `gemma_3_12B_it_fp4_mixed.safetensors` | `models/text_encoders/` |
 | **LTX Video 2.3** (first-last frame) | `ltx-2.3-22b-distilled-fp8.safetensors` | `models/checkpoints/` |
 | | `gemma_3_12B_it_fp4_mixed.safetensors` | `models/text_encoders/` |
 | **LTX Video 2.3** (image+audio-to-video) | `ltx-2.3-22b-dev-fp8.safetensors` | `models/checkpoints/` |
