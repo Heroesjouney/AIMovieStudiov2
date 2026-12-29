@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup-rules.cjs", "tests/skil
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Store the studio check, confirmed models, and left files in the setup record
@@ -117,10 +117,10 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] `setup-rules.cjs`: validate the three optional parts
-- [ ] `setup-rules.cjs`: functions that set `passedAt` once, set the skip once, add a confirmed model, and add left files
-- [ ] `setup-rules.cjs`: `confirmedHere(record, generations)` that also reads the old confirmations, old successful tests, and rows of the journals given to it as data
-- [ ] `helpers/setup-records.cjs`: records of the previous version (finished, declined, confirmation removed) and new ones (passed, skipped)
+- [x] `setup-rules.cjs`: validate the three optional parts
+- [x] `setup-rules.cjs`: functions that set `passedAt` once, set the skip once, add a confirmed model, and add left files
+- [x] `setup-rules.cjs`: `confirmedHere(record, generations)` that also reads the old confirmations, old successful tests, and rows of the journals given to it as data
+- [x] `helpers/setup-records.cjs`: records of the previous version (finished, declined, confirmation removed) and new ones (passed, skipped)
 
 ## Edge cases
 
@@ -133,9 +133,9 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/setup-record.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] old records still validate and keep every field after a save
-- [ ] each of the four sources of a confirmed model has its own case
-- [ ] no function here reads a journal or opens a network connection by itself
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/setup-record.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] old records still validate and keep every field after a save
+- [x] each of the four sources of a confirmed model has its own case
+- [x] no function here reads a journal or opens a network connection by itself
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

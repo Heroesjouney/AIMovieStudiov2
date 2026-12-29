@@ -14,6 +14,9 @@ const object = (value) => value !== null && typeof value === 'object' && !Array.
 const utc = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value)
   && Number.isFinite(Date.parse(value));
 const absolute = (value) => text(value) && path.isAbsolute(value);
+// A path inside the repository, always written with '/'.
+const repositoryPath = (value) => text(value) && !value.includes('\\') && !path.posix.isAbsolute(value)
+  && !path.win32.isAbsolute(value) && path.posix.normalize(value) === value && !value.split('/').includes('..');
 const integer = (value) => Number.isSafeInteger(value) && value >= 0;
 const digest = (value) => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value);
 const namedId = (prefix) => (value) => text(value) && new RegExp(
@@ -143,7 +146,7 @@ function validateRecord(record) {
   fields(record, { createdAt: utc, updatedAt: utc, models: object }, {
     startedAt: utc, completedAt: utc, launchChoice: object, refusals: Array.isArray,
     engine: object, files: Array.isArray, offers: Array.isArray, consents: Array.isArray,
-    download: object, testProject: object,
+    download: object, testProject: object, studioCheck: object, confirmedModels: Array.isArray, leftFiles: Array.isArray,
   });
   if (record.launchChoice) fields(record.launchChoice, { at: utc, words: text });
   if (record.engine) {
@@ -179,6 +182,17 @@ function validateRecord(record) {
     fields(record.testProject, { name: text, requestedAt: utc }, { id: text, createdAt: text });
     assert(Boolean(record.testProject.id) === Boolean(record.testProject.createdAt), 'test project identity');
   }
+  if (record.studioCheck) {
+    fields(record.studioCheck, {}, { passedAt: utc, skip: object });
+    assert(record.studioCheck.passedAt || record.studioCheck.skip, 'studio check result');
+    if (record.studioCheck.skip) fields(record.studioCheck.skip, { at: utc, words: text });
+  }
+  rows(record.confirmedModels ?? [], 'confirmedModels', 'modelId', (entry) => {
+    fields(entry, { modelId: text, at: utc, operation: text });
+  });
+  rows(record.leftFiles ?? [], 'leftFiles', 'path', (entry) => {
+    fields(entry, { path: repositoryPath, at: utc, words: text });
+  });
   return record;
 }
 
@@ -789,3 +803,47 @@ function finalReport(record) {
 }
 
 Object.assign(module.exports, { projectRow, finalReport });
+
+// The first pass and the first skip stay for good. A later problem is reported, never stored here.
+function passCheck(record, at) {
+  if (record.studioCheck?.passedAt) return false;
+  record.studioCheck = { ...record.studioCheck, passedAt: at };
+  return true;
+}
+
+function skipCheck(record, words, at) {
+  if (record.studioCheck) return false;
+  record.studioCheck = { skip: { at, words } };
+  return true;
+}
+
+// Only a result made by an engine on this computer may be passed here.
+function confirmModel(record, id, operation, at) {
+  if (record.confirmedModels?.some((entry) => entry.modelId === id)) return false;
+  (record.confirmedModels ??= []).push({ modelId: id, at, operation });
+  return true;
+}
+
+function leaveFiles(record, paths, words, at) {
+  record.leftFiles ??= [];
+  for (const file of paths) {
+    if (!record.leftFiles.some((entry) => entry.path === file)) record.leftFiles.push({ path: file, at, words });
+  }
+}
+
+// Models that have already produced a result here. The caller reads the generation rows from the journals.
+function confirmedHere(record, generations = []) {
+  const confirmed = new Set((record?.confirmedModels ?? []).map((entry) => entry.modelId));
+  for (const model of modelIds) {
+    const { confirmation, test } = record?.models[model] ?? {};
+    if (confirmation) confirmed.add(confirmation.studioModelId);
+    if (test?.state === 'succeeded') {
+      const consent = record.consents.find(({ id }) => id === test.consentId);
+      confirmed.add(consent.items.find((item) => item.model === model).studioModelId);
+    }
+  }
+  for (const row of generations) if (row.status === 'completed' && text(row.modelId)) confirmed.add(row.modelId);
+  return confirmed;
+}
+
+Object.assign(module.exports, { passCheck, skipCheck, confirmModel, leaveFiles, confirmedHere });

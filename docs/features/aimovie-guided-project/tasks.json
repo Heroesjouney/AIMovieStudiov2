@@ -34,7 +34,7 @@
         "tests/skills/setup-record.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/02-setup-record-parts.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
