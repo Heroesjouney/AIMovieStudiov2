@@ -47,11 +47,25 @@ async function run(program, args, options) {
   }
 }
 
-async function listeningPid(port) {
-  if (!['darwin', 'linux'].includes(process.platform) || !Number.isInteger(port)) return null;
+async function listeningPids(port) {
+  if (!['darwin', 'linux'].includes(process.platform) || !Number.isInteger(port)) return [];
   const output = await run('lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-Fp']);
   const ids = new Set((output ?? '').split('\n').filter((line) => /^p\d+$/.test(line)).map((line) => Number(line.slice(1))));
-  return ids.size === 1 ? [...ids][0] : null;
+  return [...ids];
+}
+
+async function listeningPid(port) {
+  const ids = await listeningPids(port);
+  return ids.length === 1 ? ids[0] : null;
+}
+
+// With --reload the server and the worker it started hold the same socket. The worker has read the settings.
+async function studioPid(port) {
+  const ids = await listeningPids(port);
+  if (ids.length !== 2) return ids.length === 1 ? ids[0] : null;
+  const parents = await Promise.all(ids.map((pid) => run('ps', ['-p', String(pid), '-o', 'ppid='])));
+  const worker = ids.findIndex((_, index) => Number(parents[index]) === ids[1 - index]);
+  return worker < 0 ? null : ids[worker];
 }
 
 async function processStart(pid) {
@@ -136,7 +150,7 @@ async function backendFacts(root, origin) {
       return { docker: true, startedAt: Number.isFinite(startedAt) ? startedAt : null };
     }
   }
-  const pid = await listeningPid(portOf(new URL(origin)));
+  const pid = await studioPid(portOf(new URL(origin)));
   const directory = pid ? await processDirectory(pid) : null;
   const backend = await fs.realpath(path.join(root, 'backend')).catch(() => null);
   return { docker: false, startedAt: directory && directory === backend ? await processStart(pid) : null };

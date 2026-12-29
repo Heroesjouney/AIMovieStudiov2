@@ -593,7 +593,7 @@ function requireTestEngine(context) {
   }
   if (!context.studio.fresh) {
     throw new rules.SetupError('engine.not_local', 'The studio server start time could not be confirmed.',
-      { facts: ['program'] }, 2);
+      { facts: ['studio_start'] }, 2);
   }
 }
 

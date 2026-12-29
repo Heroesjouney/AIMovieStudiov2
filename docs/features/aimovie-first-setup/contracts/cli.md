@@ -463,7 +463,7 @@ Used by `download list`, `download start`, `test offer`, and `test start`:
 
 | Code | `details` and next action |
 |---|---|
-| `engine.not_local` | `facts`: `address`, `marked_remote`, or `program`. Explain, leave the setting as it is (AC-12) |
+| `engine.not_local` | `facts`: `address`, `marked_remote`, `program`, or, for tests only, `studio_start`: the start time of the studio's server part could not be read. Explain, leave the setting as it is (AC-12) |
 | `engine.restart_needed` | Tests only. The studio may still use an older address. Warn, restart its server part, repeat |
 | `engine.not_responding` | Not missing. Ask the director to start it, or start it with the start skill |
 | `engine.missing` | `purpose`, `instructions`. Nothing is installed |

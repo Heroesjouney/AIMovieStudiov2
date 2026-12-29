@@ -1,7 +1,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 const { startFakeEngine } = require('./helpers/fake-engine.cjs');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
+const { startSharedPort } = require('./helpers/shared-port.cjs');
 
 const load = () => require('../../.agents/skills/aimovie-start/scripts/engine.cjs');
 
@@ -60,4 +64,23 @@ test('settings changed after the studio started require a restart', () => {
   assert.deepEqual(settingsFreshness(1000, 2000), { fresh: false, restartNeeded: true });
   assert.deepEqual(settingsFreshness(3000, 2000), { fresh: true, restartNeeded: false });
   assert.deepEqual(settingsFreshness(null, 2000), { fresh: false, restartNeeded: false });
+});
+
+test('a reloading studio server has a readable start time, unlike two unrelated listeners', {
+  skip: !['darwin', 'linux'].includes(process.platform),
+}, async (t) => {
+  const { readStudio } = load();
+  const root = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'aimovie-reload-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(join(root, 'backend/assets'), { recursive: true });
+  const settings = join(root, 'backend/assets/settings.json');
+  await fs.writeFile(settings, '{}');
+  await fs.utimes(settings, new Date(0), new Date(0));
+  for (const [relation, fresh] of [['worker', true], ['stranger', false]]) {
+    const server = await startSharedPort(join(root, 'backend'), relation);
+    t.after(server.stop);
+    const studio = await readStudio({ origin: 'http://127.0.0.1:' + server.port, root });
+    assert.equal(studio.fresh, fresh, relation);
+    assert.equal(studio.restartNeeded, false, relation);
+  }
 });

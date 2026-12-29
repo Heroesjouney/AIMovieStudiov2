@@ -74,3 +74,14 @@ test('a lost engine job identity consumes the consent and remote scope refuses b
   await assert.rejects(app.testStart(options), { code: 'consent.required' });
   assert.equal(studio.count('generate_image_api_generate_image_post'), 1);
 });
+
+test('an unreadable studio start time blames the studio server, not the engine', async (t) => {
+  const { app, context, options } = await fixture(t);
+  context.studio.fresh = false;
+  context.studio.restartNeeded = false;
+  await assert.rejects(app.testOffer('image', options), (error) => {
+    assert.equal(error.code, 'engine.not_local');
+    assert.deepEqual(error.details, { facts: ['studio_start'] });
+    return true;
+  });
+});

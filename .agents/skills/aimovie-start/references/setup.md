@@ -70,7 +70,7 @@ Here `M` is `image` or `video`. Send one object on stdin to `answer` with `answe
 | `studio.unavailable` | The local studio server did not answer. |
 | `studio.unexpected_service` | Another service answered at the studio address. |
 | `studio.request_failed` | A request to the studio failed. |
-| `engine.not_local` | A local ComfyUI run could not be confirmed. Explain the failed facts. |
+| `engine.not_local` | A local ComfyUI run could not be confirmed. Explain the failed facts. `studio_start` concerns the studio server: its start time could not be read, so offer to restart it. |
 | `engine.restart_needed` | The studio server needs a restart to use the current settings. |
 | `engine.not_responding` | ComfyUI did not answer or could not confirm the specific request. |
 | `engine.missing` | ComfyUI is absent. Share its purpose and official installation instructions. |
