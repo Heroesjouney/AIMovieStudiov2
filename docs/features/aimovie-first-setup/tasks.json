@@ -814,7 +814,7 @@
         "tests/skills/setup-test-status.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/40-clean-engine-errors.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T41",

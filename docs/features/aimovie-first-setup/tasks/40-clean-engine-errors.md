@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", "tests/skills/set
 owner: "neskor"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T40 — Remove names, addresses, and tokens from engine errors
@@ -76,8 +76,8 @@ No new fields.
 
 ## Checklist
 
-- [ ] Write failing cases from the review: a Windows path with a space in the user name, an address without a scheme, a query token, a `Bearer` value, and an `hf_` token — `tests/skills/setup-test-status.test.cjs`
-- [ ] Extend `shortCause`; clean before shortening — `scripts/setup.cjs`
+- [x] Write failing cases from the review: a Windows path with a space in the user name, an address without a scheme, a query token, a `Bearer` value, and an `hf_` token — `tests/skills/setup-test-status.test.cjs`
+- [x] Extend `shortCause`; clean before shortening — `scripts/setup.cjs`
 
 ## Edge cases
 
@@ -89,8 +89,8 @@ No new fields.
 
 ## Definition of Done
 
-- [ ] A table test in setup-test-status.test.cjs finds no name, address, or token in the output or the record, and keeps ordinary messages
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] A table test in setup-test-status.test.cjs finds no name, address, or token in the output or the record, and keeps ordinary messages
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

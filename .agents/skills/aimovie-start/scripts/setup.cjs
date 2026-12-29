@@ -791,11 +791,41 @@ function knownCause(reply) {
   return 'The studio or engine refused the test request.';
 }
 
+// Folder names may contain spaces and apostrophes, so a path runs up to its last separator.
+const pathPart = String.raw`(?:[^\\/:*?"<>|\n']|(?<=\w)'(?=\w))+`;
+const privateText = [
+  [/\bfile:\/\//gi, ''],
+  [/\b[a-z][a-z\d+.-]*:\/\/\S+/gi, '[address]'],
+  // Tokens
+  [/\bbearer\s+\S+/gi, '[token]'],
+  [/\bhf_[a-z\d]{10,}/gi, '[token]'],
+  [/\b(?:sk|ghp|gho|github_pat)[-_][\w-]{10,}/gi, '[token]'],
+  [/\beyJ[\w-]+\.[\w.-]+/g, '[token]'],
+  [/[?&][\w.-]+=\S+/g, '[token]'],
+  [/\b(?:[\w-]*(?:token|secret|password|passwd|api[_-]?key)|authorization|signature)["']?(?:\s*=\s*\S+|\s*:\s*(?=\S*\d)["']?[\w.~+/=-]{6,}["']?)/gi, '[token]'],
+  // Paths
+  [/(["'`])(?:[a-z]:[\\/]|[\\/]{1,2}|~[\\/])(?!["'`])[^"`\n]+?\1(?!\w)/gi, '[path]'],
+  [new RegExp(String.raw`(?:\b[a-z]:)?[\\/]+(?:users|home)[\\/]+${pathPart}(?=[:*?"<>|\n]|$)`, 'gi'), '[path]'],
+  [new RegExp(String.raw`(?:\b[a-z]:[\\/]+|\\\\+|~[\\/]+|(?<![\w.\]\\/])/(?=[^\s\\/]+/))(?:${pathPart}[\\/]+)*[^\s\\/:'",;()<>|]*`, 'gi'),
+    '[path]'],
+  // Addresses without a scheme
+  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[address]'],
+  [/\[[\da-f:.%]*:[\da-f:.%]*\]:\d+\S*/gi, '[address]'],
+  [/(?<![\w:])(?=[\da-f:]*::)[\da-f]{1,4}(?::[\da-f]{0,4}){2,7}(?![\w:])/gi, '[address]'],
+  [/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:[/?]\S*)?/g, '[address]'],
+  [/\blocalhost\b(?::\d+)?(?:[/?]\S*)?/gi, '[address]'],
+  [/\b(?:[a-z\d-]+\.)+(?!(?:py|js|json|safetensors|ckpt|pth?|bin|gguf|c|cc|cpp|h|cu|so|dll)\b)[a-z]{2,}:\d{2,5}\b(?:[/?]\S*)?/gi, '[address]'],
+  [/\b(?:[a-z\d-]+\.)+(?:com|net|org|edu|gov|lan|internal|io|dev|app|cloud|ua|eu|de|uk)\b(?:[/?]\S*)?/gi, '[address]'],
+  [/\b[a-z][\w-]*:\d{2,5}[/?]\S*/gi, '[address]'],
+  [/\b[a-z]\w*(?:-\w+)+:\d{4,5}\b/gi, '[address]'],
+];
+
 function shortCause(text) {
-  const clean = text.replace(/\b[a-z][a-z\d+.-]*:\/\/\S+/gi, '[address]')
-    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[address]')
-    .replace(/(?:\b[a-z]:)?(?:[\\/][^\s\\/:'"]+){2,}/gi, '[path]').replace(/\s+/g, ' ').trim();
-  return clean.slice(0, 200) || null;
+  // Clean first: a shortened address or path could no longer be recognized.
+  const clean = privateText.reduce((result, [pattern, name]) => result.replace(pattern, name), text.slice(0, 4000))
+    .replace(/\s+/g, ' ').trim();
+  if (!/[\p{L}\d]/u.test(clean.replace(/\[(?:address|path|token)\]/g, ''))) return null;
+  return clean.slice(0, 200).trim();
 }
 
 // The job ran and failed, so its own error is the cause, even when it is not a familiar one.

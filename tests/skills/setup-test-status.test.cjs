@@ -328,3 +328,56 @@ test('a stopped image test leaves neither model confirmed, while an unknown one 
   assert.ok(rules.readRecord(clip.directory).models.image.confirmation);
   assert.equal(rules.readRecord(clip.directory).models.video.confirmation, undefined);
 });
+
+test('names, addresses, and tokens leave neither the output nor the record, and ordinary messages stay', async (t) => {
+  const { testStatus } = load();
+  const f = await fixture(t);
+  const before = await fs.readFile(join(f.directory, 'setup.json'), 'utf8');
+  const report = async (exception_message) => {
+    await fs.writeFile(join(f.directory, 'setup.json'), before);
+    f.job.history = { [f.engineId]: { status: { status_str: 'error', messages: [['execution_error', { exception_message }]] } } };
+    const status = await testStatus(f.options);
+    assert.equal(status.state, 'failed');
+    const all = JSON.stringify(status) + await fs.readFile(join(f.directory, 'setup.json'), 'utf8');
+    return { cause: status.cause, all: all.replace(/[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}/g, 'id') };
+  };
+  const secret = /Jane|Doe|Brien|workstation|example|8188|s3cr3t|abcdef/i;
+  for (const message of [
+    'Cannot open C:\\Users\\Jane Doe\\ComfyUI\\nodes.py now',
+    'Cannot open C:\\\\Users\\\\Jane Doe\\\\ComfyUI\\\\nodes.py now',
+    "Cannot open 'C:\\Users\\Jane Doe\\my file.py' now",
+    'Cannot open "/Users/Jane Doe/ComfyUI/nodes.py" now',
+    "Cannot open '/Users/Pat O'Brien/ComfyUI/nodes.py' now",
+    'Cannot open /Users/Pat O\'Brien/ComfyUI/nodes.py now',
+    'Cannot open /home/Doe, Jane/ComfyUI/nodes.py',
+    'Cannot open /Users/Jane Doe',
+    'Cannot open file:///Users/Jane Doe/nodes.py now',
+    'Cannot open /Volumes/Jane Doe/ComfyUI/nodes.py',
+    'Cannot open \\\\workstation\\Jane Doe\\nodes.py',
+    'Cannot reach gpu.example.com:8188/prompt now',
+    'Cannot reach gpu.example.com now',
+    'Cannot reach jane-workstation:8188 now',
+    'Cannot reach localhost:8188 now',
+    'Cannot reach [fe80::abcdef:1]:8188 now',
+    'Cannot reach jane.doe@example.com now',
+    'Cannot load model?token=s3cr3t-abcdef now',
+    'Cannot load, token=s3cr3t now',
+    'Cannot load, api_key: s3cr3t99 now',
+    'Cannot load, Authorization: Bearer s3cr3t.abcdef/xyz= now',
+    'Cannot load with hf_abcdefGHIJKL1234567890 now',
+    'Cannot load ' + 'x'.repeat(150) + ' from /Users/Jane Doe/' + 'folder/'.repeat(30) + 'nodes.py',
+  ]) {
+    const { cause, all } = await report(message);
+    assert.match(cause, /^Cannot /, message);
+    assert.doesNotMatch(all, secret, message + ' → ' + cause);
+  }
+  assert.equal((await report('/Users/Jane Doe/ComfyUI/nodes.py')).cause, null, 'nothing readable remains');
+  for (const message of [
+    'Expected all tensors to be on the same device, but found cuda:0 and cpu!',
+    'The size of tensor a (64) must match the size of tensor b (128) at non-singleton dimension 3',
+    "Error in nodes.py:1234: KeyError: 'diffusion_model.weight' and/or 'model'",
+    'torch.cuda.CudaError: c10::Error in std::vector, step 3/4, ratio 16:9 at 12:30:45',
+    'Unexpected token: hf_transfer is missing in ltx-2.3-22b-distilled-fp8.safetensors',
+    "Can't multiply mat1 and mat2 shapes (77x2560 and 4096x320)",
+  ]) assert.equal((await report(message)).cause, message);
+});

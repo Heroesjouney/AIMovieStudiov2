@@ -47,7 +47,7 @@
 | [T37](./37-stopped-image-test.md) | Treat a stopped image test like a failed one | domain | neskor | S | — | done | COMMIT |
 | [T38](./38-older-test-consent.md) | Ignore test agreements older than the latest attempt | domain | neskor | S | — | done | COMMIT |
 | [T39](./39-finish-reasons.md) | Give finish its real reason and document setup.failed | app | neskor | S | — | done | COMMIT |
-| [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | neskor | S | — | todo | — |
+| [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | neskor | S | — | done | COMMIT |
 | [T41](./41-missing-guidance.md) | Tell the director about uncertainty, free space, and the risk of a repeat | docs | neskor | S | T31, T34, T35, T39 | todo | — |
 | [T42](./42-close-open-questions.md) | Bring open questions and the waived live runs up to date | docs | neskor | S | — | todo | — |
 | [T43](./43-corrected-path.md) | Test the corrected path as a whole and update the architecture | tests | neskor | M | T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42 | todo | — |
