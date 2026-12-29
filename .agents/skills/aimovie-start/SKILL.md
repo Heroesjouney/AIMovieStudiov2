@@ -7,6 +7,14 @@ description: Start the local AI Movie Studio 2 application and ComfyUI for this 
 
 Work from the repository root. Reply in plain language, in the user's language, defaulting to Ukrainian. The user is not a programmer: execute the work yourself, rather than handing them terminal commands.
 
+## Check first-launch setup
+
+Run `node ./.agents/skills/aimovie-start/scripts/setup.cjs status` before opening the studio. Use [first setup](references/setup.md) for the director’s choices and the checks.
+
+- With `first_launch`, ask before starting anything: “Would you like to set up local generation or just open the studio? The first check downloads nothing.” Open the studio after either answer. If they choose setup, run the read-only computer check after startup. If they choose to just launch or work in the cloud, record their exact words using `answer`. For an unanswered question, open the studio and leave the choice open.
+- With `continue`, open the studio, name what is confirmed in one sentence, and offer to continue from the first unconfirmed step. With `recheck`, open it, say what changed, and offer to check only those models. With `null`, open it directly.
+- With `record.damaged`, briefly say why the setup reminder is unavailable and still open the studio. If the director explicitly asks for setup, run the check after startup even if they previously declined.
+
 ## Discover the current installation
 
 - Read applicable AGENTS.md and the current README.md sections “Running the App (Day-to-Day)”, “Quick Start”, and “Troubleshooting”. Treat the installed documentation and configuration as authoritative if commands change. Do not fork, pull, stage, commit, or edit application source as part of routine startup.

@@ -329,7 +329,7 @@
         "tests/skills/setup-instructions.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/16-start-instructions.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T17",

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/SKILL.md", ".agents/skills/aimovie-st
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T16 — Write the setup instructions and the first-launch question
