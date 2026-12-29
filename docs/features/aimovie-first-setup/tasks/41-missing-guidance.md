@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/references/setup.md", "tests/skills/s
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T41 — Tell the director about uncertainty, free space, and the risk of a repeat
@@ -83,11 +83,11 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Write failing assertions for the three statements, each in its own section — `tests/skills/setup-instructions.test.cjs`
-- [ ] Say that success is not guaranteed before asking whether to try — `references/setup.md`
-- [ ] Report free space from `volumes` in every check — `references/setup.md`
-- [ ] For `test_image_gone`, say before asking that a failed or stopped repeat removes both confirmations (S6) — `references/setup.md`
-- [ ] Read the additions of T31, T34, T35, and T39 as one text and remove contradictions
+- [x] Write failing assertions for the three statements, each in its own section — `tests/skills/setup-instructions.test.cjs`
+- [x] Say that success is not guaranteed before asking whether to try — `references/setup.md`
+- [x] Report free space from `volumes` in every check — `references/setup.md`
+- [x] For `test_image_gone`, say before asking that a failed or stopped repeat removes both confirmations (S6) — `references/setup.md`
+- [x] Read the additions of T31, T34, T35, and T39 as one text and remove contradictions
 
 ## Edge cases
 
@@ -98,8 +98,8 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Setup-instructions.test.cjs fails if any of the three statements is missing from its section
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Setup-instructions.test.cjs fails if any of the three statements is missing from its section
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

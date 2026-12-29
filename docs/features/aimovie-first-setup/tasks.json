@@ -836,7 +836,7 @@
         "tests/skills/setup-instructions.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/41-missing-guidance.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T42",

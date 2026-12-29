@@ -69,3 +69,13 @@ test('every code and reason that the tool can print is documented in both places
     assert.ok(contract.includes('`' + reason + '`'), reason);
   }
 });
+
+test('the director hears about uncertainty, free space, and the risk of repeating a test', () => {
+  const guide = read(path.join(skill, 'references/setup.md'));
+  const paragraph = (heading, ...words) => guide.split('## ' + heading)[1].split(/^## /m)[0].split('\n')
+    .some((row) => words.every((word) => word.test(row)));
+  assert.ok(paragraph('Checking the computer', /`not_proven`/, /not guaranteed.*ask whether/i), 'AC-04: success is not guaranteed');
+  assert.ok(paragraph('Checking the computer', /free space/i, /`volumes`/, /every check/i, /unknown/i), 'AC-03: free space');
+  assert.ok(paragraph('Testing and finishing', /`test_image_gone`/, /before asking/i, /fail\w* or (is )?stopped/i, /both/i),
+    'a repeated image test can end both confirmations');
+});
