@@ -1,0 +1,34 @@
+# Tracker — aimovie-guided-project
+
+> Status of every task in the epic. `implement` updates **Status** and **Step** after every
+> subagent it runs (and commits them with the task), so this table shows where the run is right now.
+> Status: `todo` · `in_progress` · `blocked` · `review` · `done`.
+> Step: `SELECT` · `RED` · `GREEN` · `REFACTOR` · `GATE` · `REVIEW` · `COMMIT` (`—` before the task starts).
+> A `blocked` row carries its reason in Step, e.g. `GATE — lint red after 3 retries`.
+
+| # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
+|---|---|---|---|---|---|---|---|
+| [T1](./01-journal-parts.md) | Store the flow part, plan scenes, and new answers in the journal | infra | neskor | M | — | todo | — |
+| [T2](./02-setup-record-parts.md) | Store the studio check, confirmed models, and left files in the setup record | infra | neskor | S | — | todo | — |
+| [T3](./03-flow-positions.md) | Work out finished, current, and missing steps from given facts | domain | neskor | M | — | todo | — |
+| [T4](./04-step-of-operations.md) | Assign every studio operation to a step and decide whether it may start | domain | neskor | M | T3 | todo | — |
+| [T5](./05-windows-engine.md) | Identify the generation engine on Windows | infra | neskor | M | — | todo | — |
+| [T6](./06-model-catalogue.md) | List supported models with their abilities and whether they are installed | infra | neskor | M | T2 | todo | — |
+| [T7](./07-studio-check.md) | Run the studio check once and record that it passed or was skipped | app | neskor | M | T2, T5, T6 | todo | — |
+| [T8](./08-single-downloads.md) | Offer each starter model alone and remove the test generations | app | neskor | M | T7 | todo | — |
+| [T9](./09-idea-plan-models.md) | Approve the idea, a plan with scenes and models, and extra models | app | neskor | M | T1, T2, T4 | todo | — |
+| [T10](./10-skips-and-answers.md) | Record skips, left-out scenes, declined takes, and ready material | app | neskor | M | T9 | todo | — |
+| [T11](./11-film-files.md) | Keep a film's working files in its folder and find misplaced ones | app | neskor | M | T2, T4 | todo | — |
+| [T12](./12-films-and-review.md) | Show all films and the position of one film | ports | neskor | M | T1, T4, T6 | todo | — |
+| [T13](./13-project-command.md) | Create a film's project, or a new one for an existing journal | ports | neskor | M | T12 | todo | — |
+| [T14](./14-order-check.md) | Refuse work that jumps ahead, before anything reaches the studio | ports | neskor | M | T10, T13 | todo | — |
+| [T15](./15-match-and-answers.md) | Tie saved work to the plan and record answers about scenes | ports | neskor | M | T14 | todo | — |
+| [T16](./16-earlier-films.md) | Bring a film started earlier into the flow | ports | neskor | M | T15 | todo | — |
+| [T17](./17-models-in-work.md) | Use only models the director chose, and confirm them by real results | ports | neskor | M | T9, T14 | todo | — |
+| [T18](./18-export-scenes.md) | Export the finished film or a draft by the state of its scenes | ports | neskor | M | T10, T14 | todo | — |
+| [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | neskor | M | T8, T11, T16, T17, T18 | todo | — |
+| [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | neskor | S | T16, T17, T18 | todo | — |
+| [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | neskor | M | T8, T11, T16, T17, T18 | todo | — |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21 | todo | — |
+
+**Total:** 22 tasks, at most 21 person-days of the usual sizing (S = half a day, M = up to one day).

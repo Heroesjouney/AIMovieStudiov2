@@ -1,0 +1,508 @@
+{
+  "slug": "aimovie-guided-project",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Store the flow part, plan scenes, and new answers in the journal",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-25"
+      ],
+      "dod": "saved samples of the previous version open unchanged, and every new part is accepted when valid and refused when damaged (journal-flow.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/helpers/journals.cjs",
+        "tests/skills/journal-flow.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/01-journal-parts.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Store the studio check, confirmed models, and left files in the setup record",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-05",
+        "AC-10"
+      ],
+      "dod": "old records open unchanged, each new part is written once and never removed, and all four sources confirm a model (setup-record.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        "tests/skills/helpers/setup-records.cjs",
+        "tests/skills/setup-record.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/02-setup-record-parts.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Work out finished, current, and missing steps from given facts",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-19",
+        "AC-27"
+      ],
+      "dod": "every row of the derived values and every needs reason has a passing case, without any network or file access (flow-position.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/flow.cjs",
+        "tests/skills/flow-position.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/03-flow-positions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Assign every studio operation to a step and decide whether it may start",
+      "layer": "domain",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-12",
+        "AC-19"
+      ],
+      "dod": "every operation in the studio schema has exactly one step rule or is listed as never held back, and each jump ahead names all missing steps (flow-order.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/flow.cjs",
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        "tests/skills/flow-order.test.cjs",
+        "tests/skills/policy.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/04-step-of-operations.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Identify the generation engine on Windows",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-03"
+      ],
+      "dod": "simulated Windows processes give local, remote, and unconfirmed as on the other systems, and a wrong folder is never accepted (setup-engine.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/engine.cjs",
+        "tests/skills/setup-engine.test.cjs",
+        "tests/skills/setup-real-parts.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/05-windows-engine.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "List supported models with their abilities and whether they are installed",
+      "layer": "infra",
+      "deps": [
+        "T2"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-09"
+      ],
+      "dod": "installed is yes, no, or unknown as the engine answers, and never no while it is silent (models.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/models.cjs",
+        "tests/skills/models.test.cjs",
+        "tests/skills/helpers/fake-engine.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/06-model-catalogue.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Run the studio check once and record that it passed or was skipped",
+      "layer": "app",
+      "deps": [
+        "T2",
+        "T5",
+        "T6"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-03",
+        "AC-04",
+        "AC-05"
+      ],
+      "dod": "the check ends within 60 s with the engine running, silent, or hanging, sends only reads, and is not needed again after a pass or a skip (setup-check.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        ".agents/skills/aimovie-start/references/setup.md",
+        "tests/skills/setup-check.test.cjs",
+        "tests/skills/setup-status.test.cjs",
+        "tests/skills/setup-check-rules.test.cjs",
+        "tests/skills/setup-instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/07-studio-check.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Offer each starter model alone and remove the test generations",
+      "layer": "app",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-09"
+      ],
+      "dod": "the video model can be offered with no image model present, and every removed command gives input.invalid (setup-consent-rules.test.cjs, setup-path.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        ".agents/skills/aimovie-start/references/setup.md",
+        "tests/skills/setup-consent-rules.test.cjs",
+        "tests/skills/setup-download.test.cjs",
+        "tests/skills/setup-path.test.cjs",
+        "tests/skills/setup-finish.test.cjs",
+        "tests/skills/setup-test-start.test.cjs",
+        "tests/skills/setup-test-status.test.cjs",
+        "tests/skills/setup-instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/08-single-downloads.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Approve the idea, a plan with scenes and models, and extra models",
+      "layer": "app",
+      "deps": [
+        "T1",
+        "T2",
+        "T4"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-26"
+      ],
+      "dod": "a plan is approved only after the idea and with both main models and scenes, and links made meanwhile survive the approval (flow-decisions.test.cjs, plan.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/plan.test.cjs",
+        "tests/skills/flow-decisions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/09-idea-plan-models.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Record skips, left-out scenes, declined takes, and ready material",
+      "layer": "app",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-15",
+        "AC-16"
+      ],
+      "dod": "a skip covers exactly the named steps, scene, or film, needs the director's words, and never counts as consent (flow-skips.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/flow-skips.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/10-skips-and-answers.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Keep a film's working files in its folder and find misplaced ones",
+      "layer": "app",
+      "deps": [
+        "T2",
+        "T4"
+      ],
+      "acs": [
+        "AC-21",
+        "AC-23",
+        "AC-24"
+      ],
+      "dod": "nothing is saved where git would track it, and no original is removed before its copy is verified (film-files.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/files.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/helpers/repository.cjs",
+        "tests/skills/film-files.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/11-film-files.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Show all films and the position of one film",
+      "layer": "ports",
+      "deps": [
+        "T1",
+        "T4",
+        "T6"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-22"
+      ],
+      "dod": "a film with 100 shots is reviewed within 5 s, and a deleted frame reopens step 8 of its scene only (films.test.cjs, review.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/helpers/fake-studio.cjs",
+        "tests/skills/helpers/film.cjs",
+        "tests/skills/review.test.cjs",
+        "tests/skills/films.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/12-films-and-review.md",
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Create a film's project, or a new one for an existing journal",
+      "layer": "ports",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-12",
+        "AC-22"
+      ],
+      "dod": "project creates the project, journal, and folder together, and a relinked film keeps its key, folder, plan, and history (project.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/project.test.cjs",
+        "tests/skills/identity.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/13-project-command.md",
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "Refuse work that jumps ahead, before anything reaches the studio",
+      "layer": "ports",
+      "deps": [
+        "T10",
+        "T13"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-13",
+        "AC-17",
+        "AC-18",
+        "AC-19"
+      ],
+      "dod": "refused work leaves the fake studio without a single change, and a skip opens the order but not the consent (order-check.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        "tests/skills/helpers/film.cjs",
+        "tests/skills/guard.test.cjs",
+        "tests/skills/order-check.test.cjs",
+        "tests/skills/recording.test.cjs",
+        "tests/skills/jobs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/14-order-check.md",
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Tie saved work to the plan and record answers about scenes",
+      "layer": "ports",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-26",
+        "AC-27"
+      ],
+      "dod": "found work is asked about once for each version, and a scene outside the plan waits only at steps 7 to 9 (match.test.cjs, scene-answers.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/match.test.cjs",
+        "tests/skills/scene-answers.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/15-match-and-answers.md",
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "title": "Bring a film started earlier into the flow",
+      "layer": "ports",
+      "deps": [
+        "T15"
+      ],
+      "acs": [
+        "AC-25"
+      ],
+      "dod": "an earlier film enters the flow in one last write, with one skip for each skipped step and nothing older changed (intake.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/intake.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/16-earlier-films.md",
+      "status": "todo"
+    },
+    {
+      "id": "T17",
+      "title": "Use only models the director chose, and confirm them by real results",
+      "layer": "ports",
+      "deps": [
+        "T9",
+        "T14"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-09",
+        "AC-10"
+      ],
+      "dod": "no request reaches the studio with a model that nobody chose, and the first saved local result confirms its model for every film (models-in-work.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        "tests/skills/helpers/fake-studio.cjs",
+        "tests/skills/models-in-work.test.cjs",
+        "tests/skills/inputs.test.cjs",
+        "tests/skills/jobs.test.cjs",
+        "tests/skills/policy.test.cjs",
+        "tests/skills/consent.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/17-models-in-work.md",
+      "status": "todo"
+    },
+    {
+      "id": "T18",
+      "title": "Export the finished film or a draft by the state of its scenes",
+      "layer": "ports",
+      "deps": [
+        "T10",
+        "T14"
+      ],
+      "acs": [
+        "AC-20"
+      ],
+      "dod": "only a verified export of every planned scene finishes step 10, and a draft never does (export-scenes.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/export-check.test.cjs",
+        "tests/skills/export-film.test.cjs",
+        "tests/skills/export-scenes.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/18-export-scenes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T19",
+      "title": "Lead the director from the first launch through every step",
+      "layer": "docs",
+      "deps": [
+        "T8",
+        "T11",
+        "T16",
+        "T17",
+        "T18"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-14",
+        "AC-16",
+        "AC-24"
+      ],
+      "dod": "the instructions cover each common sequence, name only commands and codes that exist, and never offer a test generation (instructions.test.cjs, setup-instructions.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-start/SKILL.md",
+        ".agents/skills/aimovie-start/references/setup.md",
+        ".agents/skills/aimovie-guide/SKILL.md",
+        ".agents/skills/aimovie-guide/references",
+        "tests/skills/instructions.test.cjs",
+        "tests/skills/setup-instructions.test.cjs",
+        "tests/skills/setup-guide.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/19-lead-the-director.md",
+      "status": "todo"
+    },
+    {
+      "id": "T20",
+      "title": "Update the instructions for studio work, staging, and the interface",
+      "layer": "docs",
+      "deps": [
+        "T16",
+        "T17",
+        "T18"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-13",
+        "AC-18"
+      ],
+      "dod": "every new code of the gateway has its next action in the instructions, and every command named there exists (instructions.test.cjs)",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/SKILL.md",
+        ".agents/skills/aimovie-cli/references/api.md",
+        ".agents/skills/aimovie-cli/references/editor.md",
+        ".agents/skills/aimovie-director",
+        ".agents/skills/aimovie-tutor/SKILL.md",
+        "README.md",
+        "tests/skills/instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/20-work-instructions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T21",
+      "title": "Prove the order, the clean repository, and the speed on whole films",
+      "layer": "tests",
+      "deps": [
+        "T8",
+        "T11",
+        "T16",
+        "T17",
+        "T18"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-12",
+        "AC-23"
+      ],
+      "dod": "a whole simulated film leaves 0 new files visible to git, and every operation is refused when it jumps ahead (whole-film.test.cjs, order-all-operations.test.cjs)",
+      "files_hint": [
+        "tests/skills/whole-film.test.cjs",
+        "tests/skills/order-all-operations.test.cjs",
+        "tests/skills/helpers/film.cjs",
+        "tests/skills/helpers/repository.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/21-whole-path-tests.md",
+      "status": "todo"
+    },
+    {
+      "id": "T22",
+      "title": "Run the flow live on Windows and record what happened",
+      "layer": "tests",
+      "deps": [
+        "T19",
+        "T20",
+        "T21"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-14"
+      ],
+      "dod": "live-run.md records 3 of 3 runs without \"what next?\", 0 film files visible to git, and 10 of 10 prepared requests held back",
+      "files_hint": [
+        "docs/features/aimovie-guided-project/live-run.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/22-live-run.md",
+      "status": "todo"
+    }
+  ]
+}
