@@ -274,7 +274,7 @@ The gateway checks whether the model can do the work when the work starts.
 
 - One answer may skip several steps, but only those the agent named to the director. Each is saved separately.
 - `extent` is `scene` or `film`. Steps 4 and 5 are always `film`. For steps 6 to 9, a missing `extent` means `scene`.
-- An equal skip is not added twice.
+- An equal skip is not added twice. If every skip is already recorded, the journal and its `revision` stay as they are.
 - A skip is never consent. Paid, deleting, and overwriting work still asks (AC-17).
 
 Output: `{"key", "revision", "recorded": [...], "alreadyRecorded": [...]}`. The skips keep their history even if the step is done later.
@@ -286,7 +286,7 @@ Output: `{"key", "revision", "recorded": [...], "alreadyRecorded": [...]}`. The 
 
 ### `leave-out` and `bring-back`
 
-Input: `{"key", "revision", "scenes": [scene reference], "words"}`. Nothing is deleted, and the scene stays in the plan and the studio. `leave-out` works with an approved or a skipped plan. Output: `{"key", "revision", "leftOut": [scene reference]}` with all scenes now left out.
+Input: `{"key", "revision", "scenes": [scene reference], "words"}`. Nothing is deleted, and the scene stays in the plan and the studio. `leave-out` works with an approved or a skipped plan, otherwise `flow.step_missing`. For a film started earlier both give `flow.intake_needed`. Output: `{"key", "revision", "leftOut": [scene reference]}` with all scenes now left out.
 
 ### `decline-takes`
 

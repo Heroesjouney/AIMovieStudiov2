@@ -17,7 +17,7 @@
 | [T7](./07-studio-check.md) | Run the studio check once and record that it passed or was skipped | app | neskor | M | T2, T5, T6 | done | COMMIT |
 | [T8](./08-single-downloads.md) | Offer each starter model alone and remove the test generations | app | neskor | M | T7 | done | COMMIT |
 | [T9](./09-idea-plan-models.md) | Approve the idea, a plan with scenes and models, and extra models | app | neskor | M | T1, T2, T4 | done | COMMIT |
-| [T10](./10-skips-and-answers.md) | Record skips, left-out scenes, declined takes, and ready material | app | neskor | M | T9 | todo | — |
+| [T10](./10-skips-and-answers.md) | Record skips, left-out scenes, declined takes, and ready material | app | neskor | M | T9 | done | COMMIT |
 | [T11](./11-film-files.md) | Keep a film's working files in its folder and find misplaced ones | app | neskor | M | T2, T4 | todo | — |
 | [T12](./12-films-and-review.md) | Show all films and the position of one film | ports | neskor | M | T1, T4, T6 | todo | — |
 | [T13](./13-project-command.md) | Create a film's project, or a new one for an existing journal | ports | neskor | M | T12 | todo | — |

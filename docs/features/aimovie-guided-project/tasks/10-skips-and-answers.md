@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/journal.cjs", ".agents/skills
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T10 — Record skips, left-out scenes, declined takes, and ready material
@@ -143,10 +143,10 @@ Input: `{"key", "revision", "items": [{"shotId", "path"}], "words"}`. `path` sta
 
 ## Checklist
 
-- [ ] `progress.cjs`: add `skip`, `leave-out`, `bring-back`, `decline-takes`, and `ready-material` with their allowed fields
-- [ ] `journal.cjs`: store one entry for each step; store `planSceneId` whenever the plan lists the scene
-- [ ] `journal.cjs`: `approve-takes` moves a declined take to the approved ones
-- [ ] `flow-skips.test.cjs`: also check that a recorded skip leaves `consents` untouched
+- [x] `progress.cjs`: add `skip`, `leave-out`, `bring-back`, `decline-takes`, and `ready-material` with their allowed fields
+- [x] `journal.cjs`: store one entry for each step; store `planSceneId` whenever the plan lists the scene
+- [x] `journal.cjs`: `approve-takes` moves a declined take to the approved ones
+- [x] `flow-skips.test.cjs`: also check that a recorded skip leaves `consents` untouched
 
 ## Edge cases
 
@@ -162,9 +162,9 @@ Input: `{"key", "revision", "items": [{"shotId", "path"}], "words"}`. `path` sta
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/flow-skips.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] each reason of `flow.cannot_skip` has a test
-- [ ] no command removes a skip
-- [ ] leaving a scene out sends nothing to the studio
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/flow-skips.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] each reason of `flow.cannot_skip` has a test
+- [x] no command removes a skip
+- [x] leaving a scene out sends nothing to the studio
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

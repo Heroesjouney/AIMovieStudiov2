@@ -1,8 +1,10 @@
+const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { mkdtemp, mkdir, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
+const { passedRecord } = require('./setup-records.cjs');
 
 const script = join(__dirname, '../../../.agents/skills/aimovie-guide/scripts/progress.cjs');
 
@@ -111,6 +113,35 @@ async function journalWorkspace(t) {
   return { directory, fixture, run, setup, readFile };
 }
 
+// One film on a computer whose studio check has passed, unless the test says otherwise.
+async function journalFilm(t, journal = flowJournal(), record = passedRecord()) {
+  const env = await journalWorkspace(t);
+  await env.setup(record);
+  await env.fixture(journal);
+  const { key } = journal;
+  const read = async () => (await env.run(['read', key]).result).value;
+  const send = async (command, input) =>
+    env.run([command], { key, revision: (await read()).revision, ...input }).result;
+  return {
+    read,
+    async ok(command, input) {
+      const reply = await send(command, input);
+      assert.equal(reply.code, 0, reply.stderr);
+      return reply.value;
+    },
+    // A refusal must leave the journal as it was.
+    async fails(command, input, code) {
+      const before = await read();
+      const reply = await send(command, input);
+      const error = JSON.parse(reply.stderr.trim().split('\n').at(-1));
+      assert.equal(error.code, code, reply.stderr);
+      assert.equal(reply.code, code === 'input.invalid' ? 1 : 2);
+      assert.deepEqual(await read(), before);
+      return error.details;
+    },
+  };
+}
+
 function planStep(id, dependsOn = [], overrides = {}) {
   return {
     id, stage: '1', action: 'Finish ' + id, dependsOn,
@@ -120,6 +151,6 @@ function planStep(id, dependsOn = [], overrides = {}) {
 }
 
 module.exports = {
-  at, filmPlan, fixtureSequence, flowJournal, journalWorkspace, legacyJournal, planReferenceId, planSceneId, planStep,
-  previousJournals, projectKey,
+  at, filmPlan, fixtureSequence, flowJournal, journalFilm, journalWorkspace, legacyJournal, planReferenceId, planSceneId,
+  planStep, previousJournals, projectKey,
 };

@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const setup = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { filmState, missingSteps, sameScene } = require('./flow.cjs');
+const { filmState, missingSteps, sameScene, sceneName } = require('./flow.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
@@ -487,7 +487,9 @@ function changeJournal(input, operation, change, { allowCreate = false, requireR
     }
     const now = new Date().toISOString();
     const history = { at: now, source: 'plan', operation };
-    const result = change(data, history, now) ?? {};
+    const { unchanged, ...result } = change(data, history, now) ?? {};
+    // An answer that is already recorded changes nothing, so it can be sent again.
+    if (unchanged) return { key: data.key, revision: data.revision, ...result };
     data.history.push(history);
     data.updatedAt = now;
     data.revision++;
@@ -505,7 +507,7 @@ function checkOrder(data, flowStep) {
   const project = data.projectId ? { id: data.projectId, createdAt: data.createdAt } : null;
   const state = filmState({ setup: setup.readRecord(folder), journal: data,
     studio: { project, scenes: [], shots: [], assets: [], files: {} } });
-  const missing = missingSteps(state, flowStep);
+  const missing = missingSteps(state, Math.min(flowStep, 6));
   check(!missing.length, 'Earlier steps are not finished or skipped', 'flow.step_missing',
     { flowStep, scene: null, position: state.position, missing, found: [] }, 2);
 }
@@ -534,6 +536,78 @@ function chooseModel(input) {
       { kind, modelId, at: now, words }];
     Object.assign(history, { flowStep: 5, words, model: { kind, modelId } });
     return { next: undefined };
+  });
+}
+
+// The form in which a scene is stored: the plan's own ID whenever the plan lists the scene.
+function storedScene(data, reference) {
+  check(sceneReference(reference), 'Expected one scene ID');
+  const planned = data.plan?.scenes?.find(({ id, sceneId }) =>
+    id === reference.planSceneId || (sceneId && sceneId === reference.sceneId));
+  check(planned || reference.sceneId, 'The approved plan does not contain this scene');
+  return planned ? { planSceneId: planned.id } : { sceneId: reference.sceneId };
+}
+
+function namedScene(data, reference) {
+  const planned = data.plan?.scenes?.find(({ id }) => id === reference.planSceneId);
+  return planned ? sceneName({ planSceneId: planned.id, sceneId: planned.sceneId, name: planned.name })
+    : sceneName({ ...reference, name: data.scenes.find(({ id }) => id === reference.sceneId)?.name });
+}
+
+const cannotSkip = { 1: 'not_skippable', 2: 'use_skip_check', 3: 'project', 10: 'not_skippable' };
+
+function requestedSkip(data, { flowStep, extent, scene }) {
+  check(flowStepBetween(flowStep, 1, 10), 'Expected a flow step from 1 to 10');
+  check(!cannotSkip[flowStep], 'This step cannot be skipped here', 'flow.cannot_skip',
+    { flowStep, reason: cannotSkip[flowStep] }, 2);
+  check(extent === undefined || extent === 'film' || (extent === 'scene' && flowStep >= 6), 'Invalid extent');
+  if (flowStep < 6 || extent === 'film') {
+    check(scene === undefined, 'A skip for the whole film names no scene');
+    return { flowStep, extent: 'film' };
+  }
+  check(scene !== undefined, 'Name the scene, or say that the skip covers the whole film', 'flow.scene_needed', { flowStep }, 2);
+  return { flowStep, extent: 'scene', scene: storedScene(data, scene) };
+}
+
+function skipSteps(input) {
+  return changeJournal(input, 'skip', (data, history, now) => {
+    const { steps, words } = input;
+    check(Array.isArray(steps) && steps.length > 0 && steps.every(object) && text(words),
+      'Expected steps and the director’s words');
+    const asked = steps.map((entry) => requestedSkip(data, entry)).sort((one, two) => one.flowStep - two.flowStep);
+    const recorded = [];
+    const alreadyRecorded = [];
+    for (const skip of asked) {
+      // An earlier step may be settled by this same answer.
+      checkOrder(data, skip.flowStep);
+      const equal = data.flow.skips?.some((entry) => entry.flowStep === skip.flowStep && entry.extent === skip.extent
+        && (skip.extent === 'film' || sameScene(entry.scene, skip.scene, data.plan?.scenes)));
+      (equal ? alreadyRecorded : recorded).push(skip);
+      if (!equal) (data.flow.skips ??= []).push({ ...skip, at: now, words });
+    }
+    const entries = recorded.map((skip) => ({ ...history, flowStep: skip.flowStep, words, skip }));
+    Object.assign(history, entries.pop());
+    data.history.push(...entries);
+    const named = (skips) => skips.map((skip) => skip.scene ? { ...skip, scene: namedScene(data, skip.scene) } : skip);
+    return { recorded: named(recorded), alreadyRecorded: named(alreadyRecorded), next: undefined, unchanged: !recorded.length };
+  });
+}
+
+// Nothing is deleted: the scene stays in the plan and in the studio.
+function leaveOut(input, operation) {
+  return changeJournal(input, operation, (data, history, now) => {
+    const { scenes, words } = input;
+    check(Array.isArray(scenes) && scenes.length > 0 && text(words), 'Expected scenes and the director’s words');
+    checkOrder(data, 6);
+    const asked = scenes.map((scene) => storedScene(data, scene));
+    const before = data.flow.leftOutScenes ?? [];
+    const among = (scene, list) => list.some((entry) => sameScene(entry, scene, data.plan?.scenes));
+    const after = operation === 'bring-back' ? before.filter(({ scene }) => !among(scene, asked)) : asked.reduce((list, scene) =>
+      among(scene, list.map((entry) => entry.scene)) ? list : [...list, { scene, at: now, words }], before);
+    if (after.length) data.flow.leftOutScenes = after;
+    else delete data.flow.leftOutScenes;
+    Object.assign(history, { flowStep: 5, words, scenes: asked });
+    return { leftOut: after.map(({ scene }) => namedScene(data, scene)), next: undefined, unchanged: after.length === before.length };
   });
 }
 
@@ -757,6 +831,54 @@ function changeStep(input) {
   });
 }
 
+function shotRow(data, shotId) {
+  let shot = data.shots.find(({ id }) => id === shotId);
+  if (!shot) {
+    const related = workingSteps(data).find(({ links }) => links?.shotId === shotId);
+    shot = { id: shotId, stage: related?.stage ?? '4', status: 'unknown' };
+    data.shots.push(shot);
+  }
+  return shot;
+}
+
+function dropDeclined(shot, takes) {
+  const left = shot.declinedTakes?.filter(({ takeId }) => !takes.has(takeId));
+  if (left?.length) shot.declinedTakes = left;
+  else delete shot.declinedTakes;
+}
+
+function declineTakes(input) {
+  return changeJournal(input, 'decline-takes', (data, history, now) => {
+    const { takes, words } = input;
+    check(text(words) && Array.isArray(takes) && takes.length > 0
+      && takes.every((take) => object(take) && text(take.shotId) && text(take.takeId)), 'Expected takes and the director’s words');
+    for (const { shotId, takeId } of takes) {
+      const shot = shotRow(data, shotId);
+      check(!shot.approvedTakes?.some((take) => (take?.takeId ?? take) === takeId), 'This take is already approved',
+        'take.already_approved', { shotId, takeId }, 2);
+      shot.declinedTakes ??= [];
+      if (!shot.declinedTakes.some((take) => take.takeId === takeId)) shot.declinedTakes.push({ takeId, at: now, words });
+    }
+    Object.assign(history, { flowStep: 9, takes, words });
+    return { next: undefined };
+  });
+}
+
+function chooseReadyMaterial(input) {
+  return changeJournal(input, 'ready-material', (data, history, now) => {
+    const { items, words } = input;
+    check(text(words) && Array.isArray(items) && items.length > 0 && items.every((item) => object(item) && text(item.shotId)
+      && (item.path === null || (text(item.path) && item.path.startsWith('/assets/'))))
+      && unique(items.map(({ shotId }) => shotId)), 'Expected one studio file for each shot and the director’s words');
+    for (const { shotId, path: file } of items) {
+      if (file) shotRow(data, shotId).readyMaterial = { path: file, at: now, words };
+      else delete data.shots.find(({ id }) => id === shotId)?.readyMaterial;
+    }
+    Object.assign(history, { flowStep: 9, items, words });
+    return { next: undefined };
+  });
+}
+
 function approveTakes(input) {
   return changeJournal(input, 'approve-takes', (data, history, now) => {
     check(text(input.words) && Array.isArray(input.takes) && input.takes.length > 0,
@@ -768,21 +890,16 @@ function approveTakes(input) {
       approved.get(take.shotId).add(take.takeId);
     }
     for (const [shotId, takes] of approved) {
-      let shot = data.shots.find(({ id }) => id === shotId);
-      if (!shot) {
-        const related = workingSteps(data).find(({ links }) => links?.shotId === shotId);
-        shot = { id: shotId, stage: related?.stage ?? '4', status: 'unknown' };
-        data.shots.push(shot);
-      }
+      const shot = shotRow(data, shotId);
       shot.approvedTakes ??= [];
+      dropDeclined(shot, takes);
       for (const takeId of takes) {
         if (!shot.approvedTakes.some((item) => item.takeId === takeId)) {
           shot.approvedTakes.push({ takeId, at: now, words: input.words });
         }
       }
     }
-    history.takes = input.takes;
-    history.words = input.words;
+    Object.assign(history, { flowStep: 9, takes: input.takes, words: input.words });
     const confirm = workingSteps(data).filter((step) =>
       !settled.has(step.status) && step.criterion.check === 'take_approved' &&
       approved.get(step.links?.shotId)?.has(step.links?.takeId)).map(({ id }) => id);
@@ -1553,6 +1670,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

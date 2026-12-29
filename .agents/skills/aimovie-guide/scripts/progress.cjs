@@ -1,7 +1,9 @@
 'use strict';
 
 const fs = require('node:fs');
-const { JournalError, setupTestProject, projects, read, save, approveIdea, chooseModel, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm } = require('./journal.cjs');
+const { JournalError, setupTestProject, projects, read, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes,
+  chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject,
+  otherFilm } = require('./journal.cjs');
 
 const film = ['key', 'revision', 'projectId', 'createdAt', 'name'];
 const inputFields = {
@@ -11,6 +13,11 @@ const inputFields = {
   approve: ['key', 'revision', 'words'],
   reject: ['key', 'revision', 'words'],
   model: ['key', 'revision', 'kind', 'modelId', 'words'],
+  skip: ['key', 'revision', 'steps', 'words'],
+  'leave-out': ['key', 'revision', 'scenes', 'words'],
+  'bring-back': ['key', 'revision', 'scenes', 'words'],
+  'decline-takes': ['key', 'revision', 'takes', 'words'],
+  'ready-material': ['key', 'revision', 'items', 'words'],
   step: ['key', 'revision', 'stepId', 'obstacle', 'skip', 'status', 'links', 'notes'],
   'approve-takes': ['key', 'revision', 'words', 'takes'],
   'accept-losses': ['key', 'revision', 'stepId', 'words', 'losses'],
@@ -22,6 +29,9 @@ const inputFields = {
 // Fields of the rows in a list, or of a single object.
 const rowFields = {
   draft: { models: ['image', 'video'], scenes: ['id', 'name', 'references'], references: ['id', 'name', 'type'] },
+  skip: { steps: ['flowStep', 'extent', 'scene'] },
+  'decline-takes': { takes: ['shotId', 'takeId'] },
+  'ready-material': { items: ['shotId', 'path'] },
   'approve-takes': { takes: ['shotId', 'takeId'] },
   'accept-losses': { losses: ['kind', 'detail'] },
   consent: { items: ['object', 'loses', 'agreed'] },
@@ -47,6 +57,10 @@ const writes = new Map([
   ...['draft', 'approve', 'reject'].map((action) => [action, (input) => changePlan(input, action)]),
   ['approve-idea', approveIdea],
   ['model', chooseModel],
+  ['skip', skipSteps],
+  ...['leave-out', 'bring-back'].map((action) => [action, (input) => leaveOut(input, action)]),
+  ['decline-takes', declineTakes],
+  ['ready-material', chooseReadyMaterial],
   ['step', changeStep],
   ['approve-takes', approveTakes],
   ['accept-losses', acceptLosses],

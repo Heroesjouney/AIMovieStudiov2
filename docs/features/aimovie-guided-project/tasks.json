@@ -209,7 +209,7 @@
         "tests/skills/flow-skips.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/10-skips-and-answers.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",
