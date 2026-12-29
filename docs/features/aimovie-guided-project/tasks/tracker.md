@@ -21,7 +21,7 @@
 | [T11](./11-film-files.md) | Keep a film's working files in its folder and find misplaced ones | app | neskor | M | T2, T4 | done | COMMIT |
 | [T12](./12-films-and-review.md) | Show all films and the position of one film | ports | neskor | M | T1, T4, T6 | done | COMMIT |
 | [T13](./13-project-command.md) | Create a film's project, or a new one for an existing journal | ports | neskor | M | T12 | done | COMMIT |
-| [T14](./14-order-check.md) | Refuse work that jumps ahead, before anything reaches the studio | ports | neskor | M | T10, T13 | todo | — |
+| [T14](./14-order-check.md) | Refuse work that jumps ahead, before anything reaches the studio | ports | neskor | M | T10, T13 | done | COMMIT |
 | [T15](./15-match-and-answers.md) | Tie saved work to the plan and record answers about scenes | ports | neskor | M | T14 | todo | — |
 | [T16](./16-earlier-films.md) | Bring a film started earlier into the flow | ports | neskor | M | T15 | todo | — |
 | [T17](./17-models-in-work.md) | Use only models the director chose, and confirm them by real results | ports | neskor | M | T9, T14 | todo | — |

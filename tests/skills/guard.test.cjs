@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
+const { key, saveFilm } = require('./helpers/film.cjs');
 
 const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
 const progress = path.join(__dirname, '../../.agents/skills/aimovie-guide/scripts/progress.cjs');
@@ -13,9 +14,10 @@ async function setup(t) {
   t.after(() => fake.stop());
   const project = { id: 'forest', name: 'Night Forest', created_at: '2026-12-28T12:00:00Z' };
   fake.projects.set(project.id, project);
+  await saveFilm(fake, { name: project.name });
   fake.shots.set('forest', new Map([['opening', { id: 'opening', name: 'Opening', frame_image_path: '/assets/old.png' }]]));
   return {
-    fake, project,
+    fake,
     run: (command, args, extra = []) => fake.run(studio, [...command, '--json', JSON.stringify(args), ...extra]),
   };
 }
@@ -53,9 +55,9 @@ test('deletion and media replacement both require consent naming the current ver
 });
 
 test('approved work requires a session and another session cannot mutate its shot', async (t) => {
-  const { fake, project, run } = await setup(t);
+  const { fake, run } = await setup(t);
   const input = {
-    revision: 0, name: project.name, projectId: project.id, createdAt: project.created_at,
+    key, revision: 1,
     kind: 'paid', operation: 'generate_shot_video', modelId: 'fal_seedance_2_5',
     items: [{ object: { type: 'shot', id: 'opening' }, agreed: 1 }], words: 'Approve one take',
   };

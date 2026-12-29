@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
-const { mkdir, writeFile } = require('node:fs/promises');
+const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
-const { legacyJournal, planStep, projectKey } = require('./helpers/journals.cjs');
+const { saveFilm } = require('./helpers/film.cjs');
+const { planStep, projectKey } = require('./helpers/journals.cjs');
 const { buildFingerprint } = require('../../.agents/skills/aimovie-guide/scripts/journal.cjs');
 
 const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
@@ -21,13 +22,7 @@ async function fixture(t, journal) {
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
   fake.shots.set(project.id, new Map([[original.id, { ...original }]]));
-  if (journal) {
-    const folder = path.join(fake.progressDir, key);
-    await mkdir(folder);
-    await writeFile(path.join(folder, 'forest.json'), JSON.stringify(legacyJournal({
-      key, name: project.name, projectId: project.id, createdAt: project.created_at, ...journal,
-    })));
-  }
+  if (journal) await saveFilm(fake, { name: project.name, ...journal });
   return {
     fake,
     call: async (name, args, flags = []) => {

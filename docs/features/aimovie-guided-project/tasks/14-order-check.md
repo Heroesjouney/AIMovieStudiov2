@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/flow.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T14 — Refuse work that jumps ahead, before anything reaches the studio
@@ -185,13 +185,13 @@ Wherever a `studio.cjs` command returns `position`, it also returns `nextMove`, 
 
 ## Checklist
 
-- [ ] `studio.cjs`: in `guard`, call the order check after the film is known and before the step of the plan, model, inputs, consent, and reservation
-- [ ] `studio.cjs`: the options `--for` and `--scene`; `storyboard.cjs` passes the scene it works on
-- [ ] `studio.cjs`: storing operations with `usedAtStep`; never link stored material
-- [ ] `studio.cjs`: `position`, `finished`, and `coveredBySkips` in results; save `lastScene` with the work
-- [ ] `flow.cjs`: one function that turns a step, its scene, and its needs into `nextMove`; `studio.cjs` returns it with every `position`, including `review`, and in `flow.step_missing`
-- [ ] `journal.cjs`: `checkOrder` adds the same `nextMove` to its `flow.step_missing`
-- [ ] `film.cjs`: the usual test film is in the flow with its earlier steps settled, so that existing tests keep their meaning
+- [x] `studio.cjs`: in `guard`, call the order check after the film is known and before the step of the plan, model, inputs, consent, and reservation
+- [x] `studio.cjs`: the options `--for` and `--scene`; `storyboard.cjs` passes the scene it works on
+- [x] `studio.cjs`: storing operations with `usedAtStep`; never link stored material
+- [x] `studio.cjs`: `position`, `finished`, and `coveredBySkips` in results; save `lastScene` with the work
+- [x] `flow.cjs`: one function that turns a step, its scene, and its needs into `nextMove`; `studio.cjs` returns it with every `position`, including `review`, and in `flow.step_missing`
+- [x] `journal.cjs`: `checkOrder` adds the same `nextMove` to its `flow.step_missing`
+- [x] `film.cjs`: the usual test film is in the flow with its earlier steps settled, so that existing tests keep their meaning
 
 ## Edge cases
 
@@ -209,10 +209,10 @@ Wherever a `studio.cjs` command returns `position`, it also returns `nextMove`, 
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/order-check.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] for each step from 6 to 10, one refused request after which the fake studio has received no change
-- [ ] the order of the eight checks has its own test
-- [ ] `nextMove` is tested for each step from 2 to 10, with both values of `ask`, and every skill it names exists
-- [ ] work in one scene is not held back by another
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/order-check.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] for each step from 6 to 10, one refused request after which the fake studio has received no change
+- [x] the order of the eight checks has its own test
+- [x] `nextMove` is tested for each step from 2 to 10, with both values of `ask`, and every skill it names exists
+- [x] work in one scene is not held back by another
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

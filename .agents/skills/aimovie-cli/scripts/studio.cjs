@@ -9,7 +9,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
 const flow = require('../../aimovie-guide/scripts/flow.cjs');
 const { readRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses } = require('./policy.cjs');
+const { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses, stepOf } = require('./policy.cjs');
 const path = require('node:path');
 const { isDeepStrictEqual, parseArgs } = require('node:util');
 const { pipeline } = require('node:stream/promises');
@@ -33,6 +33,7 @@ const usage = [
   'export: {project_id, preset}. --out FILE is required for edl and xml.',
   'download: {url:"/assets/..."} --out FILE.',
   'Work: --session NAME (or AIMOVIE_SESSION) --step ID, or --step none for work outside the plan',
+  'Purpose: --for reference|frame|video|sound and --scene ID, when the operation does not say what the result is for',
   'Options: --base http://127.0.0.1:8001 --timeout 3600 --interval 3 --out FILE --offline (routes/schema)'
 ].join('\n');
 const generationText = ['style', 'framing', 'lens', 'lighting', 'composition'];
@@ -48,7 +49,7 @@ const inputFields = {
   films: [], project: ['name', 'description', 'key', 'revision', 'words'],
   presets: ['section', 'angle', 'next_angle', 'used'], download: ['url'], routes: [], schema: [], health: [],
 };
-const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step']
+const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step','for','scene']
   .map(name => [name, {type:'string'}]));
 for (const name of ['preview','submit-only','help','offline','once']) options[name] = {type:'boolean'};
 const {values: flags, positionals: [command, operation, ...extra]} =
@@ -60,6 +61,8 @@ const secrets = [];
 const routes = new Map();
 let schemas;
 let lastMutation;
+// The film that this command changes, with the state of its steps before the first change.
+let work;
 
 function check(condition, message) {
   if (!condition) throw Error(message);
@@ -608,7 +611,114 @@ function takeRecipe(record, take, earlier) {
   return { recipe, recipeDifferences: differences };
 }
 
-async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, shotId, continuation, outsidePlan = false } = {}) {
+// Changes to what is already there. A film started earlier accepts them before its steps are sorted out.
+const edits = /^(?:update|delete|remove|reorder|select|cleanup)_/;
+
+function clipShot(clip, shots) {
+  const file = vaultPath(clip.sourceUrl);
+  return shots.find((shot) => shot.id === clip.sourceId || (file
+    && [shot.frame_image_path, ...(shot.video_takes ?? []).map((take) => take.path)].includes(file)));
+}
+
+// The scenes that the result is for. Only the shared edit can concern several of them.
+function workScenes(name, args, { shots }, before, sceneId, shotId) {
+  if (/^save_timeline/.test(name)) {
+    const existing = new Map(editClips(before).map((entry) => [entry.id, entry.sourceUrl]));
+    const added = editClips(args.body).filter((entry) => existing.get(entry.id) !== entry.sourceUrl || !existing.has(entry.id));
+    return [...new Set(added.map((entry) => clipShot(entry, shots)?.scene_id).filter(Boolean))];
+  }
+  const fields = { ...args.form, ...args.query, ...args.body, ...args.path };
+  const id = shotId ?? fields.shot_id ?? fields.source_shot_id;
+  const shot = id && (before?.id === id ? before : shots.find((entry) => entry.id === id));
+  const own = sceneId ?? fields.scene_id ?? shot?.scene_id;
+  check(!flags.scene || !own || flags.scene === own, 'This work already belongs to another scene');
+  return [own ?? flags.scene].filter(Boolean);
+}
+
+// Handed-over material that no scene, shot, or edit uses may be deleted again before its step.
+async function unusedMaterial(name, projectId, args, { scenes, shots }) {
+  if (!/^delete_(?:asset|image|video|audio_file|audio_reference)$/.test(name)) return false;
+  const targets = await deletionScope(name, projectId, args, actionObjects(name, projectId, args));
+  const used = JSON.stringify([scenes, shots, await call('get_timeline', { project_id: projectId })]);
+  return targets.every(({ type, id }) => !used.includes(type === 'media' ? id : JSON.stringify(id)));
+}
+
+function refuseMissing({ facts, state }, flowStep, scene, missing) {
+  const waits = ({ flowStep: number, scene: other }) => missing.some((entry) => entry.flowStep === number
+    && entry.scene && flow.sameScene(entry.scene, other, state.planScenes));
+  refuse('flow.step_missing', 'Earlier steps are not finished or skipped', { flowStep, scene: scene && flow.sceneName(scene),
+    position: state.position, missing, nextMove: flow.nextMove(missing[0]), found: flow.foundWork(facts, state).filter(waits) });
+}
+
+// Refuses work that jumps ahead, before anything is sent. Returns the scene that the work belongs to.
+async function checkOrder(name, args, { project, data }, { before, sceneId, shotId, record }) {
+  const fields = { ...args.query, ...args.body };
+  const rule = stepOf(name, { body: args.body, form: args.form, save: record?.save, purpose: flags.for,
+    scene: flags.scene ?? sceneId ?? fields.scene_id ?? fields.shot_id, before });
+  if (!rule || rule.flowStep === null) return undefined;
+  if (!inFlow(data)) {
+    work ??= { project };
+    if (edits.test(name)) return undefined;
+    refuse('flow.intake_needed', 'This film was started earlier. Run review and sort out its steps first');
+  }
+  if (rule.choices || rule.needsScene) {
+    refuse('flow.purpose_unclear', 'Say what the result is for', rule);
+  }
+  if (!work?.state) {
+    const facts = await readFacts(project, data);
+    work = { project, facts, state: flow.filmState(facts) };
+  }
+  if (rule.storing) {
+    work.usedAtStep = rule.usedAtStep;
+    return undefined;
+  }
+  const { flowStep } = rule;
+  const { state, facts: { studio } } = work;
+  const ids = workScenes(name, args, studio, before, sceneId, shotId);
+  const scenes = ids.map((id) => state.scenes.find((scene) => scene.sceneId === id) ?? { sceneId: id });
+  for (const scene of scenes.length ? scenes : [null]) {
+    const missing = flow.missingSteps(state, flowStep, scene ?? undefined);
+    // Its steps cannot be settled before the plan has the scene, so that is said first.
+    if (scene?.inPlan === false && flowStep >= 7 && flowStep <= 9 && !missing.some((entry) => entry.flowStep < 6)) {
+      refuse('plan.scene_outside', 'The approved plan does not have this scene', { scene: flow.sceneName(scene) });
+    }
+    if (missing.length && !await unusedMaterial(name, project.projectId, args, studio)) {
+      refuseMissing(work, flowStep, scene, missing);
+    }
+  }
+  if (/^(?:create_scene|import_screenplay|upload_screenplay)$/.test(name)) work.addsScene = true;
+  if (name === 'delete_project') work.deletes = true;
+  return ids.length === 1 && name !== 'delete_scene' ? ids[0] : undefined;
+}
+
+// Where the film stands after this command, for its result.
+async function flowResult() {
+  const { project, state: before, usedAtStep, addsScene, deletes } = work;
+  const unknown = { position: null, nextMove: null, finished: [] };
+  const data = journal.findFilm(project);
+  if (!inFlow(data)) return unknown;
+  const extra = {
+    ...(usedAtStep ? { usedAtStep } : {}),
+    ...(addsScene ? { coveredBySkips: [...new Set((data.flow.skips ?? []).filter(({ extent, flowStep }) =>
+      extent === 'film' && flowStep > 6).map(({ flowStep }) => flowStep))].sort((a, b) => a - b) } : {}),
+  };
+  try {
+    const facts = deletes ? goneFacts(data) : await readFacts(project, data);
+    const state = flow.filmState(facts);
+    return { position: state.position, nextMove: flow.nextMove(state.position),
+      finished: before ? flow.finishedSteps(before, state) : [], ...extra };
+  } catch (error) {
+    // The change itself is saved, so an unreadable position must not look like a failure.
+    if (!error.code?.startsWith('studio.')) throw error;
+    return { ...unknown, ...extra };
+  }
+}
+
+async function printWork(result) {
+  print(work && object(result) ? { ...result, ...await flowResult() } : result);
+}
+
+async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, shotId, continuation, outsidePlan = false, record } = {}) {
   const base = operationClasses[name] ?? 'unknown';
   if (base === 'unknown') refuse('operation.unclassified', 'This operation has no policy', { operation: name });
   if (base === 'read') return null;
@@ -623,14 +733,6 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   const generation = ['generation', 'longTake'].includes(base);
   let free = false;
   let drivers;
-  if (generation) {
-    const [catalog, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
-    drivers = catalog;
-    free = isFree(modelId, drivers, comfyConfig);
-    if (base === 'longTake' && !free) {
-      refuse('generation.paid_long_take', 'Use separate clips for this model', { model_id: modelId });
-    }
-  }
   const projectId = args.project_id ?? args.path?.project_id ?? args.query?.project_id
     ?? args.body?.project_id ?? args.form?.project_id;
   if (base === 'jobCheck' && !projectId) {
@@ -658,7 +760,16 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   const before = upload ? await mediaHash(upload.id) && { id: upload.id, file: upload.id }
     : startingShot || /^(?:create_|upload_)/.test(name) ? undefined
     : await previousState(name, projectId, objects, project);
+  const workScene = await checkOrder(name, args, { project, data }, { before, sceneId, shotId, record });
   const step = outsidePlan ? null : workStep(data, name, objects, args.body, before);
+  if (generation) {
+    const [catalog, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
+    drivers = catalog;
+    free = isFree(modelId, drivers, comfyConfig);
+    if (base === 'longTake' && !free) {
+      refuse('generation.paid_long_take', 'Use separate clips for this model', { model_id: modelId });
+    }
+  }
   if (name === 'generate_shot_frame') await checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId });
   if (continuation) {
     assertAvailable(data, { session, objects: [{ type: 'shot', id: continuation }] });
@@ -692,7 +803,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     const several = await shotsState(name, projectId, args);
     const changed = several?.shots?.map(({ id }) => id) ?? (several ? movedShots(several.shotIds, args.body) : []);
     assertAvailable(data, { ...request, objects: [...affected, ...changed.map((id) => ({ type: 'shot', id }))] });
-    return { project, data, step, before, objects, several };
+    return { project, data, step, before, objects, several, sceneId: workScene };
   }
   if (!data) {
     journal.requireConsent({ consents: [] }, request);
@@ -702,7 +813,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     request.key = created.key;
   }
   const reserved = journal.reserve(request);
-  return { project, data, step, before, objects, continuation, consented: { object: target, count },
+  return { project, data, step, before, objects, sceneId: workScene, continuation, consented: { object: target, count },
     key: reserved.key, reservation: reserved.reservation };
 }
 
@@ -853,6 +964,7 @@ async function confirmSteps(args) {
     && args.steps.every((id) => typeof id === 'string' && id) &&
     new Set(args.steps).size === args.steps.length, 'Provide project_id and distinct step IDs');
   const { project, data } = await activeFilm(args.project_id);
+  work = { project };
   const steps = journal.workingSteps(data);
   const failures = [];
   const results = [];
@@ -938,6 +1050,7 @@ async function recordMutation(name, args, decision, result) {
       ...project, key: decision.key ?? data?.key, ...jsonSafe(change), stepId: step?.id,
       links, confirmed, snapshot, snapshots, shot: target?.type === 'shot' ? after : undefined,
       session, reservationId: reservation?.id,
+      sceneId: name === 'create_scene' ? target?.id : decision.sceneId,
     });
     lastMutation = { outcome: 'done', result, change: jsonSafe(change), ...recorded };
   } catch (error) {
@@ -1094,7 +1207,7 @@ async function call(name, args = {}, internal = {}) {
     if (job?.job_id && !['failed', 'error'].includes(job.status)) {
       running = true;
       journal.attachJob({
-        key: decision.key, reservationId: decision.reservation.id, session,
+        key: decision.key, reservationId: decision.reservation.id, session, sceneId: decision.sceneId,
         job: { ...internal.record, name, project_id: decision.project.projectId, model_id: modelId,
           shot_id: job?.shot_id ?? result?.shot?.id ?? internal.record?.shot_id ??
             body?.shot_id ?? query?.shot_id, result: job },
@@ -1348,10 +1461,22 @@ async function jobEffects(projectId, holder, record, { target, before, saved, re
   };
 }
 
+// The steps before a job is collected. Collecting never waits for them.
+async function stateNow(project, data) {
+  if (!inFlow(data)) return undefined;
+  try {
+    return flow.filmState(await readFacts(project, data));
+  } catch (error) {
+    if (!error.code?.startsWith('studio.')) throw error;
+    return undefined;
+  }
+}
+
 async function resumeJob(input, immediate, finishOnly = false) {
   const holder = await jobHolder(input);
   if (holder.finished) return holder.finished;
   const { entry, project } = holder;
+  work ??= { project, state: await stateNow(project, holder.data) };
   let record = immediate ?? entry.job;
   if (!record?.result?.job_id || entry.session !== session) {
     return pendingJob(holder, record ?? {}, 'not_checked', await savedJobResult(project.projectId, entry));
@@ -1630,10 +1755,12 @@ async function modelCatalogue() {
 
 const inFlow = (data) => Boolean(data?.flow?.openedAt);
 
+const shownMove = (position) => ({ position, nextMove: flow.nextMove(position) });
+
 function flowSummary(facts, state, { film, models = [] }) {
   const { journal: data } = facts;
   return {
-    state: film, position: inFlow(data) ? state.position : null, lastPosition: null,
+    state: film, ...shownMove(inFlow(data) ? state.position : null), lastPosition: null,
     scenes: state.scenes.map(({ planSceneId = null, sceneId = null, name, flowStep, needs, inPlan, leftOut, skipped }) =>
       ({ planSceneId, sceneId, name, flowStep, needs, inPlan, leftOut, skipped })),
     lost: flow.lostResults(facts, state), found: flow.foundWork(facts, state), outsidePlan: state.outsidePlan, models,
@@ -1729,11 +1856,11 @@ async function createProject(args) {
     const data = journal.read(saved.key);
     return { key: data.key, revision: data.revision, ...made, folder: path.join(journal.folder, data.key),
       finished: [{ flowStep: 3, scene: null }],
-      position: inFlow(data) ? flow.filmState(journal.journalFacts(data)).position : null };
+      ...shownMove(inFlow(data) ? flow.filmState(journal.journalFacts(data)).position : null) };
   } catch (error) {
     if (!known && error.code?.startsWith('project.identity_')) {
       // The film exists now, so the question about its journal must not look like a refusal.
-      return { key: null, revision: null, ...made, folder: null, finished: [], position: null,
+      return { key: null, revision: null, ...made, folder: null, finished: [], ...shownMove(null),
         identity: { code: error.code, ...error.details } };
     }
     return refuse('journal.not_recorded', 'The project was made, but its journal could not be saved. Do not make it again',
@@ -1742,15 +1869,20 @@ async function createProject(args) {
 }
 
 // The scenes and media are gone with the project, but the journal and the working files are still here.
-function reviewGone(data) {
+function goneFacts(data) {
   const facts = journal.journalFacts(data);
   facts.studio.project = null;
+  return facts;
+}
+
+function reviewGone(data) {
+  const facts = goneFacts(data);
   return { ...reviewSummary(data, 'available'), confirmed: false,
     ...flowSummary(facts, flow.filmState(facts), { film: 'project_gone' }) };
 }
 
 function reviewOffline(data) {
-  return { ...reviewSummary(data, 'unavailable'), state: 'unknown', position: null,
+  return { ...reviewSummary(data, 'unavailable'), state: 'unknown', ...shownMove(null),
     lastPosition: data?.flow?.lastPosition ?? null, folder: data ? path.join(journal.folder, data.key) : null };
 }
 
@@ -2302,6 +2434,7 @@ async function main() {
   if (inputFields[command]) validateFields(args, ['project_id', ...inputFields[command]]);
   if (object(args.direction)) validateFields(args.direction, generationText);
   if (flags.out) check(!fs.existsSync(flags.out), 'Output file exists');
+  check(!flags.for || ['reference', 'frame', 'video', 'sound'].includes(flags.for), 'Use --for reference, frame, video, or sound');
   if (flags['submit-only']) check(['job','regenerate','shot','clip'].includes(command), 'Use --submit-only with job or regenerate');
   if (flags.preview) check(['timeline','previs'].includes(command), 'Preview is only available for timeline and previs');
   if (command === 'presets') return print(catalog(loadStudio(),{...args,section:operation ?? args.section}));
@@ -2318,7 +2451,7 @@ async function main() {
     const result = await exportCommand(args, operation);
     return process.stdout.write(JSON.stringify(result, redact, 2) + '\n');
   }
-  if (command === 'confirm') return print(await confirmSteps(args));
+  if (command === 'confirm') return printWork(await confirmSteps(args));
   if (command === 'download') {
     check(flags.out && args.url?.startsWith('/assets/'), 'Expected /assets/ URL and --out');
     const url = assetUrl(args.url);
@@ -2331,17 +2464,17 @@ async function main() {
     {
       const result = await storyboard(command, args, call, submit, (name, payload, details) =>
         call(name, payload, { preflight: true, ...details }), refuse, { cancelUnsent, mediaVersion });
-      return print(result?.outcome ? result : printable(result));
+      return printWork(result?.outcome ? result : printable(result));
     }
   if (command === 'call') {
     const result = await call(operation, args);
     const answer = result?.generation ?? result;
     if ((defaultModels[operation] || operationClasses[operation] === 'jobCheck')
       && ['failed', 'partial_failure', 'error'].includes(answer?.status)) refusedGeneration(answer);
-    return print(printable(result));
+    return printWork(printable(result));
   }
-  if (command === 'job') return print(await submit(operation,args));
-  if (['resume', 'finish'].includes(command)) return print(await resumeJob(args, undefined, command === 'finish'));
+  if (command === 'job') return printWork(await submit(operation,args));
+  if (['resume', 'finish'].includes(command)) return printWork(await resumeJob(args, undefined, command === 'finish'));
   if (['timeline','previs','sample','capture'].includes(command)) {
     check(args.project_id, 'Missing project_id');
     const project_id = args.project_id;
@@ -2360,7 +2493,7 @@ async function main() {
     if (flags.preview || !args.actions?.length) return print(body);
     check(JSON.stringify(current) === JSON.stringify(await call(get,{project_id})), 'Project changed during edit');
     await call(timeline ? 'save_timeline' : 'save_previs_scene',{project_id,body});
-    return print(printable(body));
+    return printWork(printable(body));
   }
   throw Error('Unknown command. Use help.');
 }

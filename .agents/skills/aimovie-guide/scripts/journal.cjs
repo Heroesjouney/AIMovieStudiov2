@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const setup = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { filmState, missingSteps, sameScene, sceneName } = require('./flow.cjs');
+const { filmState, missingSteps, nextMove, sameScene, sceneName } = require('./flow.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
@@ -509,7 +509,8 @@ function journalFacts(data) {
 function refuseMissing(facts, missing, flowStep) {
   if (missing.length) {
     throw new JournalError('flow.step_missing', 'Earlier steps are not finished or skipped',
-      { flowStep, scene: null, position: filmState(facts).position, missing, found: [] }, 2);
+      { flowStep, scene: null, position: filmState(facts).position, missing,
+        nextMove: nextMove(missing[0]), found: [] }, 2);
   }
 }
 
@@ -1136,12 +1137,18 @@ function heldReservation(data, id, session) {
   return entry;
 }
 
+// The scene last worked on is where the film continues. It is saved together with that work.
+function rememberScene(data, sceneId, at) {
+  if (data.flow?.openedAt && text(sceneId)) data.flow.lastScene = { sceneId, at };
+}
+
 function attachJob(input) {
-  return changeJournal(input, 'attach-job', (data, history) => {
+  return changeJournal(input, 'attach-job', (data, history, now) => {
     check(text(input.session) && object(input.job), 'Expected the session and a job record');
     const entry = heldReservation(data, input.reservationId, input.session);
     entry.job = cleanJobRecord(input.job);
     if (input.export) entry.export = input.export;
+    rememberScene(data, input.sceneId, now);
     history.source = 'studio';
     history.reservationId = entry.id;
     return { reservation: entry };
@@ -1527,6 +1534,7 @@ function recordStudioChange(input) {
     }
     if (input.recipe) history.recipe = input.recipe;
     data.verifiedAt = now;
+    rememberScene(data, input.sceneId, now);
     return {
       step: step ? { id: step.id, status: step.status } : null,
       recheck, outsidePlan: outsidePlan(data, step), next: undefined,

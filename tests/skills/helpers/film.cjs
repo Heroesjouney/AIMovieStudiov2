@@ -34,19 +34,31 @@ function step(number, check, overrides = {}) {
   return planStep(stepId(number), [], { status: 'todo', criterion: { text: 'Check ' + check, check }, ...overrides });
 }
 
-// A film whose generation runs on this computer. Pass a journal to start with a plan or a draft.
+// The film is in the flow, and the director has skipped its earlier steps, so that nothing holds its work back.
+const openFlow = () => ({
+  openedAt: at, idea: { description: 'A quiet forest', at, words: 'Yes' },
+  skips: [5, 6, 7, 8, 9].map((flowStep) => ({ flowStep, extent: 'film', at, words: 'Skip it' })),
+});
+
+// Saves the journal of the test film on a computer whose studio check has passed.
+async function saveFilm(fake, journal) {
+  await writeFile(path.join(fake.progressDir, 'setup.json'), JSON.stringify(passedRecord()));
+  if (journal === null) return;
+  const folder = path.join(fake.progressDir, key);
+  await mkdir(folder);
+  await writeFile(path.join(folder, 'film.json'), JSON.stringify(legacyJournal({
+    key, name: project.name, projectId: project.id, createdAt: date, flow: openFlow(), ...journal,
+  })));
+}
+
+// A film whose generation runs on this computer. Pass steps to start with a plan, a journal to change what is saved,
+// journal: { flow: undefined } for a film started earlier, or journal: null for one without a journal.
 async function localFilm(t, { studio: config = localStudio, journal, steps } = {}) {
   const fake = await startFakeStudio(config);
   t.after(() => fake.stop());
   fake.projects.set(project.id, { ...project });
-  if (journal || steps) {
-    const folder = path.join(fake.progressDir, key);
-    await mkdir(folder);
-    await writeFile(path.join(folder, 'film.json'), JSON.stringify(legacyJournal({
-      key, name: project.name, projectId: project.id, createdAt: date,
-      ...(steps ? { plan: { approval: { at: date, words: 'Approved' }, steps } } : {}), ...journal,
-    })));
-  }
+  await saveFilm(fake, journal === null ? null
+    : { ...(steps ? { plan: { approval: { at: date, words: 'Approved' }, steps } } : {}), ...journal });
   const run = (command, input = {}, flags = [], options) => fake.run(studio, [...command,
     '--json', JSON.stringify({ project_id: project.id, ...input }),
     '--interval', '0.01', '--timeout', '2',
@@ -130,4 +142,4 @@ async function flowFilm(t, { upTo = 9, shotsPerScene = 1, journal = {}, record =
     asset: (id) => rows(fake.assets).get(id), review: (input) => film.ok(['review'], input) };
 }
 
-module.exports = { date, flowFilm, localFilm, localStudio, project, remoteStudio, step, stepId };
+module.exports = { date, flowFilm, key, localFilm, localStudio, project, remoteStudio, saveFilm, step, stepId };

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { writeFile } = require('node:fs/promises');
+const { rm, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
 const { flowFilm, localFilm, project } = require('./helpers/film.cjs');
@@ -11,9 +11,10 @@ const input = { project_id: undefined, name: 'Night Forest', description: 'A fox
 const words = 'Yes, make a new project for it';
 
 async function studio(t, record = passedRecord()) {
-  const film = await localFilm(t);
+  const film = await localFilm(t, { journal: null });
   film.fake.projects.clear();
-  if (record) await writeFile(path.join(film.fake.progressDir, 'setup.json'), JSON.stringify(record));
+  const setup = path.join(film.fake.progressDir, 'setup.json');
+  await (record ? writeFile(setup, JSON.stringify(record)) : rm(setup));
   const films = async () => {
     const reply = await film.fake.run(path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs'), ['films']);
     return JSON.parse(reply.stdout).films;
@@ -35,7 +36,8 @@ test('a new film gets its project, journal, and place in the flow together', asy
     const key = projectKey('night-forest');
     assert.deepEqual(made, { key, revision: 1, projectId: 'night-forest', name: 'Night Forest',
       folder: path.join(fake.progressDir, key), linked: false, finished: [{ flowStep: 3, scene: null }],
-      position: { flowStep: 4, scene: null, needs: [{ reason: 'idea_not_approved' }] } });
+      position: { flowStep: 4, scene: null, needs: [{ reason: 'idea_not_approved' }] },
+      nextMove: { flowStep: 4, scene: null, skill: 'aimovie-guide', reason: 'idea_not_approved', ask: 'decide' } });
     assert.equal(fake.projects.get('night-forest').description, input.description);
     assert.equal(created(), 1);
     assert.deepEqual((await films()).map((film) => [film.key, film.state]), [[key, 'in_flow']]);

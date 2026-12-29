@@ -307,7 +307,7 @@
         "tests/skills/jobs.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/14-order-check.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",

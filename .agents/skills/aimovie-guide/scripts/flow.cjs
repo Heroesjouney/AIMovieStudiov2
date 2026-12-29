@@ -200,6 +200,18 @@ function filmState(facts) {
   };
 }
 
+const skillOfStep = { 2: 'aimovie-start', 3: 'aimovie-guide', 4: 'aimovie-guide', 5: 'aimovie-guide', 6: 'aimovie-director',
+  7: 'aimovie-cli', 8: 'aimovie-director', 9: 'aimovie-cli', 10: 'aimovie-cli' };
+const decisions = new Set(['studio_check_open', 'idea_not_approved', 'plan_not_approved', 'references_not_answered',
+  'storyboard_not_approved', 'take_not_approved']);
+
+// Advice on what to do about an open step. It is never stored and never counts as the director's decision.
+function nextMove(open) {
+  if (!open?.flowStep) return null;
+  const { flowStep, scene, needs: [{ reason }] } = open;
+  return { flowStep, scene, skill: skillOfStep[flowStep], reason, ask: decisions.has(reason) ? 'decide' : 'agree' };
+}
+
 function missingStep(flowStep, needs, scene = null) {
   const extents = flowStep === 2 ? ['computer'] : flowStep === 3 ? [] : flowStep < 6 ? ['film']
     : scene ? ['scene', 'film'] : ['film'];
@@ -291,4 +303,4 @@ function lostResults(facts, state = filmState(facts)) {
   });
 }
 
-module.exports = { filmState, finishedSteps, foundWork, lostResults, missingFor, missingSteps, sameScene, sceneName, sceneReferences, storyboardVersion };
+module.exports = { filmState, finishedSteps, foundWork, lostResults, missingFor, missingSteps, nextMove, sameScene, sceneName, sceneReferences, storyboardVersion };

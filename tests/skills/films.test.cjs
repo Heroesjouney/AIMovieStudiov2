@@ -44,7 +44,7 @@ test('every film is listed once with its state, and films with one name stay apa
 });
 
 test('there may be no film, and the test project of the older setup is not one', async (t) => {
-  const { fake } = await localFilm(t);
+  const { fake } = await localFilm(t, { journal: null });
   fake.projects.clear();
   assert.deepEqual(await films(fake), { studio: 'available', films: [] });
   const { testProject } = previousRecords().finished;
@@ -160,7 +160,7 @@ test('a deleted project leaves the film folder, and the film returns to the proj
 });
 
 test('films started earlier are recognised with and without a journal', async (t) => {
-  const { fake, review } = await localFilm(t, { journal: {} })
+  const { fake, review } = await localFilm(t, { journal: { flow: undefined } })
     .then((film) => ({ ...film, review: (input) => film.ok(['review'], input) }));
   const known = await review();
   assert.deepEqual([known.state, known.position, known.key], ['started_earlier', null, projectKey('forest')]);
