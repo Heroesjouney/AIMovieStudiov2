@@ -223,10 +223,14 @@ function actionObjects(name, projectId, args, startingShot) {
   return references;
 }
 
+function referenceTarget(name, references) {
+  return stepChecks[name] === 'references_linked' ? references.find(({ type }) => type === 'scene' || type === 'shot') : undefined;
+}
+
 async function previousState(name, projectId, references, project) {
   if (!projectId) return undefined;
   if (name === 'save_timeline' || name === 'save_timeline_post') return call('get_timeline', { project_id: projectId });
-  const target = references.find(({ type }) => ['shot', 'asset', 'scene'].includes(type));
+  const target = referenceTarget(name, references) ?? references.find(({ type }) => ['shot', 'asset', 'scene'].includes(type));
   if (target) return readFilmObject(projectId, target);
   return references[0]?.type === 'project' ? project : undefined;
 }
@@ -298,7 +302,7 @@ async function checkReferences(projectId, args, modelId, drivers, { startingShot
   let linked = shot?.assets ?? (startingShot ? scene?.reference_assets ?? [] : []);
   if (startingShot && scene?.defaults) {
     const ids = new Set(linked.map(({ asset_id }) => asset_id));
-    for (const key of ['character', 'location', 'prop']) {
+    for (const key of ['hero_cast_id', 'location_id', 'prop_id']) {
       const value = scene.defaults[key];
       if (typeof value === 'string' && !ids.has(value)) {
         linked = [...linked, { asset_id: value }];
@@ -479,7 +483,7 @@ function writeTarget(name, decision, result) {
   if (name === 'select_video_take' || name === 'delete_video_take') {
     return decision.objects.find(({ type }) => type === 'shot') ?? decision.objects[0];
   }
-  return decision.objects[0];
+  return referenceTarget(name, decision.objects) ?? decision.objects[0];
 }
 
 function readFilmObject(projectId, target) {
@@ -644,7 +648,7 @@ async function recordMutation(name, args, decision, result) {
     };
     const links = target && ['scene', 'shot', 'asset', 'take'].includes(target.type)
       ? { [target.type + 'Id']: target.id } : {};
-    if (name === 'upload_audio_file' && result?.url) links.path = result.url;
+    if (name === 'upload_audio_file' && (result?.audio_url || result?.url)) links.path = result.audio_url ?? result.url;
     const candidates = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
     const snapshots = Object.fromEntries(await Promise.all(candidates.flatMap((entry) =>
       entry.status === 'done' && entry.fingerprint

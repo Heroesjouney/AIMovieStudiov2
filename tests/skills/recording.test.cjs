@@ -96,3 +96,38 @@ test('a changed establishing frame invalidates done dependent steps and reports 
   assert.deepEqual(result.recheck, [first, second]);
   assert.equal((await env.read()).plan.steps[0].status, 'needs_recheck');
 });
+
+test('scene references and uploaded sound can complete their matching steps', async (t) => {
+  const referencePath = '/assets/forest/reference.png';
+  const audioPath = '/assets/forest/voice.wav';
+  const env = await fixture(t, { plan: {
+    approval: { words: 'Approved', at: project.created_at },
+    steps: [
+      planStep(first, [], { status: 'todo', criterion: { text: 'Reference linked', check: 'references_linked' } }),
+      planStep(second, [first], { status: 'todo', criterion: { text: 'Sound saved', check: 'sound_saved' } }),
+    ],
+  } });
+  env.fake.assets.set(project.id, new Map([['reference', { id: 'reference', primary_image: referencePath }]]));
+  env.fake.scenes.set(project.id, new Map([['scene', { id: 'scene', name: 'Scene' }]]));
+  env.fake.media.set(referencePath, Buffer.from('image fixture'));
+  env.fake.media.set(audioPath, Buffer.from('audio fixture'));
+  env.fake.respond('add_reference_asset_api_scenes__project_id___scene_id__reference_assets_post', ({ body }) => {
+    const scene = env.fake.scenes.get(project.id).get('scene');
+    scene.reference_assets = [body];
+    return scene;
+  });
+  env.fake.respond('upload_audio_file_api_audio_upload__project_id__post', () => ({ audio_url: audioPath }));
+  const linked = await env.call('add_reference_asset', { path: { scene_id: 'scene' }, body: {
+    asset_id: 'reference', asset_type: 'location', asset_name: 'Reference', image_path: referencePath,
+    retention: 'fully_preserved',
+  } });
+  assert.equal(linked.step.status, 'done');
+  assert.equal(linked.change.object.type, 'scene');
+  const file = path.join(env.fake.progressDir, 'voice.wav');
+  await writeFile(file, 'audio fixture');
+  const sound = await env.call('upload_audio_file', { form: { file } });
+  assert.equal(sound.step.status, 'done');
+  const recorded = (await env.read()).plan.steps;
+  assert.equal(recorded[0].links.sceneId, 'scene');
+  assert.equal(recorded[1].links.path, audioPath);
+});
