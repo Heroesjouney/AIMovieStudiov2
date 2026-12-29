@@ -73,3 +73,21 @@ test('guide instructions preserve the director handoff and use saved plan transi
   }
   assert.match(read(files[3]), /`export_matches`/);
 });
+
+test('help lists every command and option, and the contract lists every error code', () => {
+  const { execFileSync } = require('node:child_process');
+  const help = execFileSync(process.execPath, [path.join(skills, 'aimovie-cli/scripts/studio.cjs'), 'help'], { encoding: 'utf8' });
+  const contract = fs.readFileSync(path.join(__dirname, '../../docs/features/aimovie-skills-polish/contracts/cli.md'), 'utf8');
+  for (const command of ['review', 'confirm', 'export check', 'film', 'draft', 'edl', 'xml', 'call', 'job', 'resume', 'finish',
+    'shot', 'clip', 'regenerate', 'duplicate', 'link', 'breakdown', 'timeline', 'previs', 'capture', 'overview', 'routes',
+    'schema', 'download', 'presets', 'sample', 'health', '--session', '--step', '--once', '--submit-only', '--preview']) {
+    assert.ok(help.includes(command), command);
+  }
+  assert.doesNotMatch(help, /call: --out FILE for EDL/);
+  const studioSources = ['aimovie-cli/scripts/studio.cjs', 'aimovie-cli/scripts/storyboard.cjs', 'aimovie-cli/scripts/start.cjs',
+    'aimovie-guide/scripts/journal.cjs', 'aimovie-guide/scripts/progress.cjs'].map(read).join('\n');
+  const listed = contract.slice(contract.indexOf('## 6. Error codes'), contract.indexOf('## 7.'));
+  for (const [, code] of studioSources.matchAll(/'((?:input|journal|project|plan|step|consent|reservation|operation|generation|export|studio)\.[a-z_]*[a-z])'/g)) {
+    assert.ok(listed.includes('`' + code + '`'), code);
+  }
+});

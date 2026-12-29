@@ -54,3 +54,37 @@ test('declaring another film leaves its journal byte-for-byte unchanged and stor
   assert.equal(current.otherFilms[0].key, old.key);
   assert.deepEqual(await env.readFile(other), bytes);
 });
+
+test('linking a film reopens done steps of its draft too', async (t) => {
+  const env = await journalWorkspace(t);
+  const old = legacyJournal({ key: projectKey('forest'), projectId: 'forest',
+    draftPlan: { proposedAt: date, note: 'Proposal', steps: [planStep(id, [], { status: 'done' })] } });
+  await env.fixture(old);
+  const result = await call(env, 'link-project', { key: old.key, revision: 1, projectId: 'copy', createdAt: date, words: 'The same film' });
+  assert.deepEqual(result.value?.recheck, [id], result.stderr);
+  assert.equal((await env.run(['read', old.key]).result).value.draftPlan.steps[0].status, 'needs_recheck');
+});
+
+test('journal commands refuse unknown fields and change nothing', async (t) => {
+  const env = await journalWorkspace(t);
+  const old = legacyJournal();
+  const file = await env.fixture(old);
+  const bytes = await env.readFile(file);
+  const common = { key: old.key, revision: 1 };
+  for (const [command, input] of [
+    ['draft', { ...common, note: 'Plan', steps: [planStep('a')], step: 1 }],
+    ['approve-takes', { ...common, words: 'Good', takes: [{ shotId: 's', takeId: 't', take_id: 't' }] }],
+    ['consent', { ...common, kind: 'paid', operation: 'generate_shot_video', modelId: 'm', words: 'Yes',
+      items: [{ object: { type: 'shot', id: 's' }, agreed: 1, count: 2 }] }],
+    ['release', { ...common, reservation_id: 'r', finding: 'failed', words: 'Yes' }],
+    ['link-project', { ...common, projectId: 'p', createdAt: date, words: 'Yes', name: 'Film' }],
+    ['save', { ...common, source: 'user', note: 'Goal', changes: { goal: 'A film' }, verify: true }],
+  ]) {
+    const reply = await call(env, command, input);
+    assert.equal(reply.code, 1, command);
+    const error = JSON.parse(reply.stderr);
+    assert.equal(error.code, 'input.invalid', command);
+    assert.match(error.message, /Unexpected field/, command);
+  }
+  assert.deepEqual(await env.readFile(file), bytes);
+});

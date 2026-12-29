@@ -113,7 +113,6 @@ Use `job NAME --project P --input -` with one session name. Put the model in `mo
 | Operation | Input | Notes |
 | --- | --- | --- |
 | `job start_audio_job` | body.generator, text, clip_name, language, reference_audio_filename, voice_id, duration_seconds; for Foley, input_video_filename or input_video_url | Status: get_audio_job_status. Saves to the library. |
-| `call generate_tts` | query.text, language, model_id, voice_id, reference_audio_path | To save to the library, use start_audio_job instead. |
 
 For a voice example, pass `{"body":{"generator":"chatterbox_tts","text":"We reached the river.","clip_name":"Narration"}}` to `job start_audio_job`. If a completed job produces no readable sound file, it returns `generation.no_file`. Keep the step open and offer to upload a ready sound file with `call upload_audio_file`.
 

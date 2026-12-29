@@ -1005,7 +1005,7 @@ function linkProject(input) {
     history.after = filmIdentity(data);
     history.words = words;
     const recheck = [];
-    for (const step of data.plan?.steps ?? []) {
+    for (const step of workingSteps(data)) {
       if (step.status !== 'done') continue;
       step.status = 'needs_recheck';
       recheck.push(step.id);

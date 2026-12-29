@@ -16,16 +16,33 @@ const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
 
 const {storyboard} = require('./storyboard.cjs');
 const usage = [
-  'studio.cjs overview | link | duplicate | breakdown | regenerate | shot | clip',
+  'studio.cjs review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
+  'studio.cjs export check | export film | export draft | export edl | export xml',
   'studio.cjs routes [filter] | schema OP | call OP | job OP | resume | finish',
   'studio.cjs timeline | previs | sample | capture | presets | download | health',
   'Input: --input file.json (or - for stdin), --json JSON, or --project ID',
   'call/job: {path:{}, query:{}, body:{}, form:{file:"..."}, project_id:"..."}',
   'job: add save:{name,asset_type} to save images. --submit-only returns a resume record.',
   'timeline/previs: {project_id, actions:[[method,...arguments], ...]}. --preview skips PUT.',
-  'download: {url:"/assets/..."} --out FILE. call: --out FILE for EDL/XML or JSON.',
+  'review: {project_id} or {key}; one reservation: {project_id, reservation_id, session_ended:true}',
+  'confirm: {project_id, steps:["step-ID"], words}. resume/finish: {project_id, reservation_id}. --once checks once.',
+  'export: {project_id, preset}. --out FILE is required for edl and xml.',
+  'download: {url:"/assets/..."} --out FILE.',
+  'Work: --session NAME (or AIMOVIE_SESSION) --step ID, or --step none for work outside the plan',
   'Options: --base http://127.0.0.1:8001 --timeout 3600 --interval 3 --out FILE --offline (routes/schema)'
 ].join('\n');
+const generationText = ['style', 'framing', 'lens', 'lighting', 'composition'];
+const inputFields = {
+  call: ['path', 'query', 'body', 'form'], job: ['path', 'query', 'body', 'form', 'save'],
+  resume: ['reservation_id', 'result'], finish: ['reservation_id', 'result'],
+  review: ['key', 'reservation_id', 'session_ended'], confirm: ['steps', 'words'], export: ['preset'],
+  shot: ['scene_id', 'shot_id', 'name', 'shot_type', 'style', 'body'],
+  clip: ['scene_id', 'shot_id', 'name', 'direction', 'continue_from', 'body'],
+  regenerate: ['shot_id', 'body'], duplicate: ['shot_id', 'name'], breakdown: ['scene_id', 'indices'],
+  link: ['scene_id', 'shot_id', 'asset_id', 'retention', 'remove'], overview: [],
+  timeline: ['actions'], previs: ['actions'], sample: ['actions', 'frame'], capture: ['actions'],
+  presets: ['section', 'angle', 'next_angle', 'used'], download: ['url'], routes: [], schema: [], health: [],
+};
 const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step']
   .map(name => [name, {type:'string'}]));
 for (const name of ['preview','submit-only','help','offline','once']) options[name] = {type:'boolean'};
@@ -147,7 +164,7 @@ const stepChecks = {
   update_reference_asset_retention: 'references_linked', sync_recipe_to_shots: 'references_linked',
   generate_shot_frame: 'frame_saved', generate_shot_variation: 'frame_saved',
   generate_shot_video: 'take_approved', generate_retake: 'take_approved', generate_long_take: 'take_approved',
-  select_video_take: 'take_approved', start_audio_job: 'sound_saved', generate_tts: 'sound_saved',
+  select_video_take: 'take_approved', start_audio_job: 'sound_saved',
   upload_audio_file: 'sound_saved', save_timeline: 'clips_in_edit', save_timeline_post: 'clips_in_edit',
 };
 const session = flags.session ?? process.env.AIMOVIE_SESSION;
@@ -848,6 +865,10 @@ async function call(name, args = {}, internal = {}) {
   if (baseClass === 'studioWide' && name.startsWith('delete_')) {
     refuse('operation.unclassified', 'Make this change in studio settings', { doInStudio: true, operation: name });
   }
+  if (name === 'generate_tts') {
+    refuse('operation.unclassified', 'This speech could not be resumed or saved. Use the audio job',
+      { operation: name, useInstead: 'start_audio_job' });
+  }
   const op = route(name);
   validateFields(args,['path','query','body','form','project_id']);
   const params = {...args.path};
@@ -1022,6 +1043,11 @@ const jobs = {
   start_audio_job: ['get_audio_job_status'],
   render_timeline: ['get_render_status']
 };
+function refusedGeneration(result) {
+  const reason = clean(String(result.error_message ?? result.error ?? 'submission_failed').slice(0, 1500));
+  refuse('generation.failed', 'The studio reported a failed generation.', { reason, saved: null }, 1);
+}
+
 async function submit(name, args, permit) {
   check(jobs[name], 'Use call for this operation');
   const {save,...requestArgs} = args;
@@ -1059,7 +1085,7 @@ async function submit(name, args, permit) {
   if (response.shot) record.shot_id = response.shot.id;
   if (decision?.continuation) record.source_shot_id = decision.continuation;
   if (record.result.status === 'failed') {
-    refuse('generation.failed', 'The studio reported a failed generation.', { reason: 'submission_failed' }, 1);
+    refusedGeneration(record.result);
   }
   if (!record.result.job_id) {
     uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The studio returned no job ID');
@@ -1946,6 +1972,8 @@ async function main() {
     !origin.username && !origin.password && origin.pathname === '/', 'Expected local backend URL');
   check(Number.isFinite(timeout) && timeout > 0 && timeout <= 86400 && interval > 0 && interval <= 3600, 'Invalid timeout or interval');
   const args = input();
+  if (inputFields[command]) validateFields(args, ['project_id', ...inputFields[command]]);
+  if (object(args.direction)) validateFields(args.direction, generationText);
   if (flags.out) check(!fs.existsSync(flags.out), 'Output file exists');
   if (flags['submit-only']) check(['job','regenerate','shot','clip'].includes(command), 'Use --submit-only with job or regenerate');
   if (flags.preview) check(['timeline','previs'].includes(command), 'Preview is only available for timeline and previs');
@@ -1976,7 +2004,13 @@ async function main() {
         call(name, payload, { preflight: true, ...details }), refuse, { cancelUnsent, mediaVersion });
       return print(result?.outcome ? result : printable(result));
     }
-  if (command === 'call') return print(printable(await call(operation,args)));
+  if (command === 'call') {
+    const result = await call(operation, args);
+    const answer = result?.generation ?? result;
+    if ((defaultModels[operation] || operationClasses[operation] === 'jobCheck')
+      && ['failed', 'partial_failure', 'error'].includes(answer?.status)) refusedGeneration(answer);
+    return print(printable(result));
+  }
   if (command === 'job') return print(await submit(operation,args));
   if (['resume', 'finish'].includes(command)) return print(await resumeJob(args, undefined, command === 'finish'));
   if (['timeline','previs','sample','capture'].includes(command)) {

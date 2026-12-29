@@ -195,3 +195,31 @@ test('a new shot that cannot be created leaves nothing spent or reserved', async
   await film.fails('studio.request_failed', ['clip'], { body: { prompt: 'Fog' } }, ['--submit-only']);
   assert.deepEqual((await film.read()).reservations, []);
 });
+
+test('unknown fields stop a command before it does anything', async (t) => {
+  const film = await localFilm(t);
+  continued(film);
+  for (const [command, input, field] of [
+    [['clip'], { continueFrom: 'prior', body: { prompt: 'Follow' } }, 'continueFrom'],
+    [['clip'], { direction: { lense: 'wide' }, body: { prompt: 'Follow' } }, 'lense'],
+    [['shot'], { sceneId: 'scene', body: { prompt: 'Forest' } }, 'sceneId'],
+    [['regenerate'], { shot_id: 'prior', prompt: 'Forest' }, 'prompt'],
+    [['duplicate'], { shot_id: 'prior', title: 'Copy' }, 'title'],
+    [['link'], { shot_id: 'prior', assetId: 'hero' }, 'assetId'],
+    [['breakdown'], { scene_id: 'scene', index: [0] }, 'index'],
+    [['review'], { reservationId: 'r' }, 'reservationId'],
+    [['confirm'], { steps: ['a'], word: 'Yes' }, 'word'],
+    [['export', 'check'], { size: '720p' }, 'size'],
+    [['resume'], { reservationId: 'r' }, 'reservationId'],
+    [['timeline'], { action: [] }, 'action'],
+    [['call', 'create_shot'], { bodi: {} }, 'bodi'],
+    [['job', 'generate_image'], { query: { prompt: 'Lamp' }, saved: {} }, 'saved'],
+  ]) {
+    const reply = await film.run(command, input);
+    assert.equal(reply.code, 1, command + ' ' + reply.stdout);
+    const error = JSON.parse(reply.stderr.trim().split('\n').at(-1));
+    assert.equal(error.code, 'input.invalid');
+    assert.equal(error.message, 'Unexpected field ' + field);
+  }
+  assert.ok(film.fake.requests.every(({ method }) => method === 'GET'));
+});

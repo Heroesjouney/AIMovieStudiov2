@@ -709,7 +709,7 @@
         "tests/skills/instructions.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/32-command-contract.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T33",
@@ -730,7 +730,7 @@
         "tests/skills/recording.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/33-missing-tests.md",
-      "status": "todo"
+      "status": "in_progress"
     }
   ]
 }

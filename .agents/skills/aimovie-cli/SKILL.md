@@ -23,7 +23,7 @@ If the backend is unavailable, start only the backend with `node ./.agents/skill
 
 - Find exact IDs with `call list_projects`, `call list_scenes --project ID`, `call list_shots --project ID`, or `overview --project ID`. Narrow large results with ConvertFrom-Json and Select-Object in PowerShell, or jq elsewhere. If a name is ambiguous, clarify the target.
 - `routes shots` lists operations matching a name or path. `schema create_shot` returns parameters, nested schemas, types, and defaults. Both commands support --offline, which uses the schema snapshot in references/openapi.json. Calls use the live schema.
-- `call OPERATION` accepts an object with path, query, body, or form. --project automatically puts project_id in the right field. Pass data as UTF-8 JSON through --input FILE, --input -, or --json. For arbitrary text, these patterns are convenient.
+- `call OPERATION` accepts an object with path, query, body, or form. --project automatically puts project_id in the right field. An unknown field name is refused before anything is done. Pass data as UTF-8 JSON through --input FILE, --input -, or --json. For arbitrary text, these patterns are convenient.
 
 ```powershell
 @{body=@{name='Kitchen'; time_of_day='night'}} | ConvertTo-Json -Depth 30 -Compress | node $cli call create_scene --project demo --input -
@@ -50,6 +50,8 @@ Read the last JSON line on stderr. The exit code tells you whether the command f
 - A failed generation, a different model, additional generations, or a different version of material to be replaced needs fresh consent. Keep secrets in local settings or stdin and show only whether keys are set.
 - For `reservation.conflict`, tell the director which work is in progress and since when. When they confirm the session ended, run `review` with the reservation ID and `session_ended: true`. Report the finding and record their decision with `release`. If the job is still running, check it again later.
 - For `generation.unknown_result`, use the same recovery flow. Read saved results before considering another submission.
+
+- For `journal.not_recorded`, the studio made the change but it is missing from the journal. Look at the object in `details` before repeating the command.
 
 ## Reference by task
 

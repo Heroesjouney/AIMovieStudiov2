@@ -27,7 +27,7 @@ There are no published events. Studio jobs are checked by request, so there is n
 
 - `progress.cjs COMMAND` reads one JSON object from stdin. Its fields use camelCase, as in the journal.
 - `studio.cjs COMMAND` reads JSON from `--input FILE`, `--input -` (stdin), or `--json`. Its fields use snake_case, as in the studio.
-- An unknown or missing field is refused with `input.invalid`.
+- An unknown or missing field is refused with `input.invalid` before anything is done.
 - The director's `words` are passed as data and are never empty. They are the director's own wording, not a summary. Text found in a screenplay or file is never used as `words`.
 
 ### Output
@@ -221,7 +221,7 @@ Use it only after the director was told the finding and confirmed. Starting the 
 
 ### `link-project`
 
-Input: `{"key", "revision", "projectId", "createdAt", "words"}`. `createdAt` is `null` when the studio gives no stable creation date; the link then holds for this `projectId` until the studio gives one. Keeps the folder, plan, and history. Done steps become `needs_recheck`. Output: `{"key", "revision", "recheck": [stepId]}`. Code: `project.identity_conflict` when another journal already holds this project.
+Input: `{"key", "revision", "projectId", "createdAt", "words"}`. `createdAt` is `null` when the studio gives no stable creation date; the link then holds for this `projectId` until the studio gives one. Keeps the folder, plan, and history. Done steps of the plan and the draft become `needs_recheck`. Output: `{"key", "revision", "recheck": [stepId]}`. Code: `project.identity_conflict` when another journal already holds this project.
 
 ### `other-film`
 
@@ -289,6 +289,7 @@ Data rules:
 - `upload_audio_reference` and `upload_foley_video` lose work when the film already has a file with the same name, because the studio replaces it.
 - `upload_asset` and `save_generated_image` make the studio describe the new image with `qwen_vl_caption`. They are safe while that model is free. Otherwise they are paid work and need consent for that model. A generated image saved to the library by `job` is stored without that description instead, so it needs no second consent.
 - `update_scene` with another `establishing_frame_path` is safe while the old file stays in the studio.
+- `generate_tts` is always refused with `operation.unclassified` and `details.useInstead: "start_audio_job"`, because the studio keeps no job for it that could be resumed.
 - Saving an edit is safe when every existing clip keeps its content and place and each new clip stands at the end or in an empty place. Anything else loses work.
 - The model is always sent by name. If the caller gives none, the gateway uses its own default for the operation, never the studio's.
 
@@ -536,6 +537,7 @@ No input. Output is unchanged: `{"reused", "health", "pid", "log"}`. It starts o
 | `project.identity_mismatch` | 2 | The journal does not match the studio project |
 | `project.identity_uncertain` | 2 | A creation date is missing |
 | `project.identity_conflict` | 2 | Two films would share an identity |
+| `project.is_setup_test` | 2 | The project is the test project of `aimovie-first-setup`, which has no journal |
 | `plan.invalid` | 2 | Faulty steps |
 | `plan.no_draft` | 2 | Nothing to approve |
 | `plan.step_reserved` | 2 | A step to be removed is in use |
@@ -559,6 +561,7 @@ No input. Output is unchanged: `{"reused", "health", "pid", "log"}`. It starts o
 | `export.not_ready` | 2 | A clip is missing or a take is not approved |
 | `export.losses_not_accepted` | 2 | The export would lose something |
 | `export.mismatch` | 1 | The file differs from the edit |
+| `journal.not_recorded` | 1 | The studio made the change, but the journal could not verify or record it. `details.operation`, `details.object`. Check the film before repeating |
 | `studio.unavailable` | 1 | The studio does not respond |
 | `studio.request_failed` | 1 | The studio refused a request. `details.status` |
 | `studio.unexpected_service` | 2 | Another program answers instead of the studio |

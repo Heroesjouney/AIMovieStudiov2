@@ -243,3 +243,22 @@ test('a frame made without the establishing frame or a linked reference is repor
   assert.deepEqual(started.recipeDifferences, [{ field: 'references',
     missing: ['/assets/establish.png', '/assets/hero.png'], saved: ['/assets/old.png'] }]);
 });
+
+test('a generation refused by the studio is an error for every command', async (t) => {
+  const film = await localFilm(t);
+  film.fake.shots.set('forest', new Map([['opening', { id: 'opening', project_id: 'forest', video_takes: [] }]]));
+  film.fake.respond('generate_shot_video_api_shots_video_post', () => ({ status: 'failed', error_message: 'No memory' }));
+  for (const command of ['call', 'job']) {
+    const failure = await film.fails('generation.failed', [command, 'generate_shot_video'], { body: { shot_id: 'opening', prompt: 'Fog' } });
+    assert.equal(failure.reason, 'No memory');
+    assert.equal(failure.exitCode, 1);
+  }
+  assert.deepEqual((await film.read()).reservations, []);
+});
+
+test('speech is made only by the job that can be resumed', async (t) => {
+  const film = await localFilm(t);
+  const refusal = await film.fails('operation.unclassified', ['call', 'generate_tts'], { query: { text: 'Hello' } });
+  assert.equal(refusal.useInstead, 'start_audio_job');
+  assert.equal(film.fake.count('generate_tts_api_audio_tts_post'), 0);
+});
