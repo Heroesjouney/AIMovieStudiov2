@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", ".agents/skills/a
 owner: "neskor"
 estimate: "M"
 context_budget: "L"   # justified: four criteria meet in one command, and its output is the contract the agent speaks from
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Run the studio check once and record that it passed or was skipped
@@ -193,11 +193,11 @@ Input: `{"words"}`. Output: `{"check": "skipped"}`. Covers every film on this co
 
 ## Checklist
 
-- [ ] `setup.cjs`: new output of `status` and `check`; add `skip-check` and the answer `engine_folder`
-- [ ] `setup.cjs`: a time limit over the whole check, with parallel reads
-- [ ] `setup.cjs`: models from `models.cjs`; graphics memory and disk space as `null` when unknown
-- [ ] `setup-rules.cjs`: drop the launch questions and next steps that nothing reads any more
-- [ ] `references/setup.md` and `setup-instructions.test.cjs`: the changed rows. The test compares the guide with the older contract today; point it at both contracts
+- [x] `setup.cjs`: new output of `status` and `check`; add `skip-check` and the answer `engine_folder`
+- [x] `setup.cjs`: a time limit over the whole check, with parallel reads
+- [x] `setup.cjs`: models from `models.cjs`; graphics memory and disk space as `null` when unknown
+- [x] `setup-rules.cjs`: drop the launch questions and next steps that nothing reads any more
+- [x] `references/setup.md` and `setup-instructions.test.cjs`: the changed rows. The test compares the guide with the older contract today; point it at both contracts
 
 ## Edge cases
 
@@ -212,9 +212,9 @@ Input: `{"words"}`. Output: `{"check": "skipped"}`. Covers every film on this co
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/setup-check.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] timed test with a running, stopped, and hanging engine
-- [ ] the fake studio and engine fail the test on anything but a read
-- [ ] the same kinds of answers for simulated Windows, macOS, and Linux
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/setup-check.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] timed test with a running, stopped, and hanging engine
+- [x] the fake studio and engine fail the test on anything but a read
+- [x] the same kinds of answers for simulated Windows, macOS, and Linux
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

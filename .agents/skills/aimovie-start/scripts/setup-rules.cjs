@@ -401,93 +401,15 @@ function saveFileFacts(record, model, file) {
   record.files.push(file);
 }
 
-function statusFromRecord(record) {
-  const states = record?.models ?? { image: {}, video: {} };
-  const complete = modelIds.every((model) => Boolean(states[model].confirmation));
-  const changed = record?.completedAt ? modelIds.filter((model) => {
-    const removal = states[model].removal;
-    return removal && !record.refusals.some((refusal) => refusal.kind === 'recheck'
-      && refusal.model === model && refusal.removedAt === removal.at);
-  }) : [];
-  let ask = null;
-  if (!record?.launchChoice && !complete) {
-    if (changed.length > 0) ask = 'recheck';
-    else if (!record?.startedAt && !record?.completedAt) ask = 'first_launch';
-    else if (!record.completedAt && !record.refusals.some((refusal) => refusal.kind === 'continue')) ask = 'continue';
+function saveAnswer(record, { answer, words, value }, at) {
+  if (answer !== 'engine_installed' || record.engine?.folder) {
+    throw new SetupError('answer.not_asked', 'This answer was not requested.', {}, 2);
   }
-  const models = Object.fromEntries(modelIds.map((model) => {
-    const { confirmation, removal } = states[model];
-    return [model, {
-      confirmed: Boolean(confirmation),
-      ...(confirmation ? { confirmedAt: confirmation.at } : {}),
-      ...(removal ? { removal } : {}),
-    }];
-  }));
-  const tests = Object.values(states).flatMap((state) => state.test ? [state.test] : []);
-  const test = tests.find((entry) => !finalStates.includes(entry.state))
-    ?? tests.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0];
-  const download = record?.download;
-  return { ask, complete, models, changed,
-    download: !download ? 'none' : download.endedAt ? (download.files[0]?.state ?? 'completed') : 'running',
-    test: test?.state ?? 'none' };
-}
-
-function assessConfirmationChanges(record, sources, facts) {
-  const changes = [];
-  for (const model of modelIds) {
-    if (!record.models[model].confirmation) continue;
-    if (facts.engine === 'missing') {
-      changes.push({ model, reason: 'engine_missing', detail: record.engine.folder });
-      continue;
-    }
-    const names = new Set(sources.models.find((entry) => entry.id === model)?.files.map((file) => file.name));
-    for (const file of record.files) {
-      if (!names.has(file.name)) continue;
-      const observed = facts.files.get(file.path);
-      if (!observed) continue;
-      const reason = observed.missing ? 'file_missing'
-        : observed.size !== file.size || observed.modifiedAt !== file.modifiedAt ? 'file_changed' : null;
-      if (reason) {
-        changes.push({ model, reason, detail: file.name });
-        break;
-      }
-    }
-  }
-  return changes;
-}
-
-function saveAnswer(record, input, at) {
-  const { answer, words, model, value } = input;
-  const notAsked = () => new SetupError('answer.not_asked', 'This answer was not requested.', {}, 2);
-  switch (answer) {
-    case 'just_launch':
-      record.launchChoice = { at, words };
-      break;
-    case 'decline_continue':
-      record.refusals = record.refusals.filter((entry) => entry.kind !== 'continue');
-      record.refusals.push({ kind: 'continue', at, words });
-      break;
-    case 'decline_recheck': {
-      const removal = record.models[model].removal;
-      if (!removal) throw notAsked();
-      record.refusals = record.refusals.filter((entry) => entry.model !== model);
-      record.refusals.push({ kind: 'recheck', model, removedAt: removal.at, at, words });
-      break;
-    }
-    case 'engine_installed':
-      if (record.engine?.folder) throw notAsked();
-      record.engine = { ...record.engine, installed: { value, at, words } };
-      if (!value) {
-        for (const id of modelIds) removeConfirmation(record, id, 'engine_missing', 'ComfyUI', at);
-      }
-      break;
-    default:
-      throw notAsked();
-  }
+  record.engine = { ...record.engine, installed: { value, at, words } };
   return { saved: true };
 }
 
-Object.assign(module.exports, { removeConfirmation, saveFileFacts, statusFromRecord, assessConfirmationChanges, saveAnswer });
+Object.assign(module.exports, { removeConfirmation, saveFileFacts, saveAnswer });
 
 function memoryVerdict(model, platform, needed, available) {
   const memory = { needed: needed ?? null, available: available ?? null };
@@ -524,38 +446,7 @@ function missingNodes(declarations, reported) {
     .map((node) => ({ ...node, state: present ? 'missing' : 'not_checked' }));
 }
 
-function modelStep(model) {
-  if (model.confirmed) return 'finish';
-  if (model.nodes.length > 0 || model.files.some(({ state, blocked }) =>
-    ['mismatch', 'not_seen', 'not_checked'].includes(state) || (blocked && !['installed', 'not_compared'].includes(state)))) {
-    return 'attention';
-  }
-  if (model.files.some(({ state }) => state === 'not_compared')) return 'compare';
-  if (model.resumable) return 'download_resume';
-  if (model.files.some(({ state }) => state === 'missing' || state === 'partial')) return 'download_list';
-  return model.ready ? 'test' : 'attention';
-}
-
-function nextStep({ scope, engine, settings = [], restartNeeded = false, models,
-  imageConfirmed = Boolean(models.image?.confirmed), videoAllowed = imageConfirmed }) {
-  if (scope === 'remote') return { nextStep: 'stop' };
-  // A wrong address explains the silence, so the setting comes before the engine.
-  if (engine !== 'missing' && settings.length) return { nextStep: 'setting' };
-  // An unanswered engine first needs attention even if its local identity could not be read.
-  if (engine !== 'running') return { nextStep: 'attention' };
-  if (scope !== 'local') return { nextStep: 'stop' };
-  if (restartNeeded) return { nextStep: 'setting' };
-  const candidates = modelIds.filter((id) => models[id]).map((id) => [id, modelStep(models[id])]);
-  const pending = candidates.filter(([, step]) => step !== 'finish');
-  if (!pending.length) return { nextStep: 'finish' };
-  const blocked = pending.some(([, step]) => step === 'attention');
-  const withheld = { test: !imageConfirmed, download_list: !videoAllowed };
-  const available = pending.find(([id, step]) => step !== 'attention' && !(id === 'video' && withheld[step]));
-  if (blocked) return { nextStep: 'attention', ...(available ? { continueWith: available[0] } : {}) };
-  return { nextStep: available?.[1] ?? 'attention' };
-}
-
-Object.assign(module.exports, { memoryVerdict, fileReport, missingNodes, nextStep });
+Object.assign(module.exports, { memoryVerdict, fileReport, missingNodes });
 
 const consentFields = {
   download: ['name', 'size', 'source', 'destination'],
@@ -804,6 +695,11 @@ function finalReport(record) {
 
 Object.assign(module.exports, { projectRow, finalReport });
 
+function checkState(record) {
+  const { passedAt, skip } = record?.studioCheck ?? {};
+  return { check: passedAt ? 'passed' : skip ? 'skipped' : 'needed', passedAt: passedAt ?? null, skippedAt: skip?.at ?? null };
+}
+
 // The first pass and the first skip stay for good. A later problem is reported, never stored here.
 function passCheck(record, at) {
   if (record.studioCheck?.passedAt) return false;
@@ -846,4 +742,4 @@ function confirmedHere(record, generations = []) {
   return confirmed;
 }
 
-Object.assign(module.exports, { passCheck, skipCheck, confirmModel, leaveFiles, confirmedHere });
+Object.assign(module.exports, { checkState, passCheck, skipCheck, confirmModel, leaveFiles, confirmedHere });

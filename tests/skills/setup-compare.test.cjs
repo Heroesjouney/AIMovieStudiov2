@@ -85,7 +85,7 @@ async function confirmedModel(t, name) {
 }
 
 test('comparing a replaced file removes the confirmation of its model only', async (t) => {
-  const { compare, status } = load();
+  const { compare } = load();
   const [{ name }] = rules.readSources().models[0].files;
   for (const [bytes, checksum] of [['evil!', 'mismatch'], ['good!', 'match']]) {
     const { directory, path } = await confirmedModel(t, name);
@@ -95,11 +95,10 @@ test('comparing a replaced file removes the confirmation of its model only', asy
     const result = await compare('image', { report: () => {},
       inspect: async () => ({ directory, modelFacts: new Map([['image', { files }]]) }) });
     assert.deepEqual(result.files, [{ name, checksum }]);
-    const report = await status(directory);
-    assert.equal(report.models.image.confirmed, false, checksum);
-    assert.equal(report.models.image.removal.reason, 'file_changed');
-    assert.equal(report.models.video.confirmed, true);
-    assert.deepEqual(report.changed, ['image']);
+    const { image, video } = rules.readRecord(directory).models;
+    assert.equal(image.confirmation, undefined, checksum);
+    assert.equal(image.removal.reason, 'file_changed');
+    assert.ok(video.confirmation);
   }
 });
 

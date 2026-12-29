@@ -322,9 +322,29 @@ async function readStudio({ origin = process.env.AIMOVIE_URL ?? 'http://127.0.0.
   return { engine, docker: runtime.docker, ...settingsFreshness(runtime.startedAt, modifiedAt), request };
 }
 
+const isComfy = (stats) => text(stats?.system?.comfyui_version) && Array.isArray(stats?.devices);
+
+function largestMemory({ devices }) {
+  const memory = devices.map((device) => device?.vram_total).filter((bytes) => Number.isSafeInteger(bytes) && bytes > 0);
+  return memory.length ? Math.max(...memory) : null;
+}
+
+// Reads an engine on another computer. The studio's token is never sent there from here, so an engine
+// that asks for one has answered, but says nothing else.
+async function remoteEngine(url, report, timeout) {
+  const request = (resource) => requestJson(url.origin, resource, { timeout });
+  try {
+    const stats = await request('/system_stats');
+    return isComfy(stats) ? { ...report, state: 'running', memory: largestMemory(stats), request } : report;
+  } catch (error) {
+    return report.tokenSet && [401, 403].includes(error.status) ? { ...report, state: 'running' } : report;
+  }
+}
+
 // `folder` is one that the director named earlier. It is checked again each time it is needed.
+// `remote` allows reading an engine on another computer. Everything that downloads stays without it.
 async function readEngine(settings, { docker = false, system = thisComputer, probe = (port) => probeComfy(port, system),
-  verify = verifyFolder, folder, timeout = defaultTimeout } = {}) {
+  verify = verifyFolder, folder, remote = false, timeout = defaultTimeout } = {}) {
   const url = parseAddress(settings.url);
   // Inside a container, a loopback address names the container itself.
   const permitted = docker ? url?.hostname === 'host.docker.internal' : loopback(url);
@@ -338,7 +358,8 @@ async function readEngine(settings, { docker = false, system = thisComputer, pro
     if (docker && loopback(url) && settings.is_remote !== true) {
       return { ...report, neededAddress: url.protocol + '//host.docker.internal:' + portOf(url) };
     }
-    return { ...report, scope: url || settings.is_remote === true ? 'remote' : 'unconfirmed' };
+    const elsewhere = { ...report, scope: url || settings.is_remote === true ? 'remote' : 'unconfirmed' };
+    return remote && url ? remoteEngine(url, elsewhere, timeout) : elsewhere;
   }
   const origin = localOrigin(url);
   let identification = await probe(portOf(url));
@@ -356,13 +377,11 @@ async function readEngine(settings, { docker = false, system = thisComputer, pro
   } catch {
     // A live TCP socket alone tells us nothing about the engine's files or nodes.
   }
-  if (!text(stats?.system?.comfyui_version) || !Array.isArray(stats?.devices)) return report;
-  const memory = stats.devices.map((device) => device?.vram_total)
-    .filter((bytes) => Number.isSafeInteger(bytes) && bytes > 0);
+  if (!isComfy(stats)) return report;
   return {
     ...report, state: 'running', scope: reasons.length ? 'unconfirmed' : 'local',
     folder: reasons.length ? null : identification.folder,
-    memory: memory.length ? Math.max(...memory) : null, request,
+    folderReason: identification?.reason, memory: largestMemory(stats), request,
   };
 }
 

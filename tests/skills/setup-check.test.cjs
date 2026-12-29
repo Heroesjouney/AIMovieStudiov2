@@ -4,86 +4,206 @@ const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
+const { createServer } = require('node:http');
+const { computer } = require('./helpers/computers.cjs');
 const { startFakeEngine } = require('./helpers/fake-engine.cjs');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
+const { starterLoaders, studioDrivers } = require('./helpers/models.cjs');
+const { timestamp } = require('./helpers/setup-records.cjs');
 
 const load = () => require('../../.agents/skills/aimovie-start/scripts/setup.cjs');
-const { readRecord, readSources, updateRecord } = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
+const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
+const { readRecord, readSources, updateRecord } = rules;
 
-for (const mode of ['running', 'silent', 'hang', 'remote']) {
-  test('check reports ' + mode + ' and writes only the setup record', async (t) => {
-    const { check } = load();
-    const engine = await startFakeEngine({ mode,
-      stats: { system: { comfyui_version: 'test' }, devices: [{ vram_total: 32_000_000_000 }] } });
-    t.after(engine.stop);
-    const models = join(engine.cwd, 'models');
-    await fs.mkdir(join(models, 'diffusion_models'), { recursive: true });
-    const studio = await startFakeStudio({ comfyConfig: {
-      url: engine.url, is_remote: mode === 'remote', models_dir: models, auth_token: 'test-secret',
-    } });
-    t.after(studio.stop);
-    const progress = studio.progressDir;
-    const settingsFile = join(progress, 'settings.json');
-    await fs.writeFile(settingsFile, '{"secret":"unchanged"}');
-    const start = performance.now();
-    const report = await check('image', {
-      directory: progress, studio: { origin: studio.url }, engine: { timeout: 150,
-        probe: async () => mode === 'running' ? { folder: engine.cwd, startedAt: Date.now() - 1000 } : null },
-    });
-    assert.ok(performance.now() - start < 60_000);
-    if (mode === 'running') {
-      assert.equal(report.scope, 'local');
-      assert.equal(report.engine.state, 'running');
-      assert.equal(report.models.image.files[0].state, 'missing');
-      assert.ok(report.models.image.nodes.some(({ state }) => state === 'missing'));
-      assert.ok(report.volumes.length);
-      assert.equal(readRecord(progress).engine.folder, engine.cwd);
-    } else {
-      assert.equal(report.models.image.files[0].state, 'not_checked');
-      assert.equal(report.engine.state, 'not_responding');
-    }
-    if (mode === 'remote') assert.equal(report.nextStep, 'stop');
-    assert.equal(report.hasProject, false);
-    assert.deepEqual(Object.keys(report.models), ['image']);
-    assert.equal(JSON.stringify(report).includes('test-secret'), false);
-    assert.ok(readRecord(progress).startedAt);
-    assert.equal(await fs.readFile(settingsFile, 'utf8'), '{"secret":"unchanged"}');
-    assert.ok(studio.requests.every((request) => request.method === 'GET'));
-  });
+const stats = { system: { comfyui_version: 'test' }, devices: [{ vram_total: 32_000_000_000 }] };
+const checkFields = ['check', 'passed', 'studio', 'engine', 'models', 'graphicsMemory', 'volumes', 'problems',
+  'settings', 'restartNeeded', 'hasProject'];
+
+async function together(t, facts = {}, config = {}) {
+  const engine = await startFakeEngine({ stats, nodes: starterLoaders, ...facts });
+  t.after(engine.stop);
+  const studio = await startFakeStudio({ drivers: studioDrivers,
+    comfyConfig: { url: engine.url, is_remote: false, models_dir: '', auth_token: 'test-secret', ...config } });
+  t.after(studio.stop);
+  const directory = studio.progressDir;
+  const options = { directory, studio: { origin: studio.url },
+    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } };
+  const onlyRead = async () => {
+    assert.ok(studio.requests.every(({ method }) => method === 'GET'));
+    const log = (await fs.readFile(engine.log, 'utf8')).trim();
+    assert.ok(!log || log.split('\n').map(JSON.parse).every(({ method }) => method === 'GET'));
+  };
+  return { engine, studio, directory, options, onlyRead };
 }
 
-test('a video-only check knows that images are confirmed', async (t) => {
-  const { check, compare } = load();
-  const spec = readSources().models.find(({ id }) => id === 'video');
-  const workflow = join(__dirname, '../../backend/core/workflows', spec.workflow);
-  const nodes = Object.fromEntries(Object.values(JSON.parse(await fs.readFile(workflow, 'utf8')))
-    .filter(({ class_type }) => class_type).map(({ class_type }) => [class_type, {}]));
-  const ready = await startFakeEngine({ nodes,
-    files: Object.fromEntries(spec.files.map(({ folder }) => [folder, spec.files.map(({ name }) => name)])) });
-  t.after(ready.stop);
-  const models = join(ready.cwd, 'models');
-  const data = Buffer.alloc(64, 3);
-  const sha256 = createHash('sha256').update(data).digest('hex');
-  const files = spec.files.map((file) => ({ ...file, size: data.length, sha256 }));
-  for (const { folder, name } of files) {
-    await fs.mkdir(join(models, folder), { recursive: true });
-    await fs.writeFile(join(models, folder, name), data);
+test('the first check with a working studio and engine passes and reports what it found', async (t) => {
+  const { check, status } = load();
+  const { engine, studio, directory, options, onlyRead } = await together(t);
+  const settingsFile = join(directory, 'settings.json');
+  await fs.writeFile(settingsFile, '{"secret":"unchanged"}');
+  const report = await check(options);
+  assert.deepEqual(Object.keys(report), checkFields);
+  assert.deepEqual([report.check, report.passed, report.studio, report.problems], ['passed', true, { state: 'running' }, []]);
+  assert.deepEqual(report.engine, { state: 'running', scope: 'local', folder: engine.cwd, ask: null });
+  assert.deepEqual(report.graphicsMemory, { total: 32_000_000_000 });
+  assert.ok(report.volumes.length && report.volumes.every(({ path, free }) => path && free > 0));
+  assert.deepEqual(report.models.find(({ modelId }) => modelId === 'z_image'),
+    { modelId: 'z_image', name: 'Z-Image', installed: 'yes', confirmed: false });
+  assert.ok(report.models.every(({ modelId }) => !/^(fal|replicate)_/.test(modelId)), 'only local models');
+  assert.equal(report.hasProject, false);
+  assert.equal(JSON.stringify(report).includes('test-secret'), false);
+  const record = readRecord(directory);
+  assert.equal(record.engine.folder, engine.cwd);
+  assert.deepEqual([record.confirmedModels, record.startedAt], [undefined, undefined]);
+  assert.equal((await status(directory)).check, 'passed');
+  assert.equal(await fs.readFile(settingsFile, 'utf8'), '{"secret":"unchanged"}');
+  assert.equal(studio.projects.size, 0);
+  await onlyRead();
+});
+
+test('a stopped or hanging engine is a problem with a way to fix it, and the check ends in time', async (t) => {
+  const { check, status } = load();
+  for (const mode of ['silent', 'hang']) {
+    const { directory, options, onlyRead } = await together(t, { mode });
+    const start = performance.now();
+    const report = await check({ ...options, engine: { probe: async () => null } });
+    assert.ok(performance.now() - start < 60_000, mode);
+    assert.deepEqual(Object.keys(report), checkFields);
+    assert.deepEqual([report.check, report.passed, report.engine.state, report.engine.ask],
+      ['needed', false, 'not_responding', 'installed'], mode);
+    assert.equal(report.problems[0].code, 'engine.not_responding');
+    assert.match(report.problems[0].fix, /start ComfyUI/i);
+    assert.equal(report.graphicsMemory, null);
+    assert.ok(report.models.length && report.models.every(({ installed }) => installed === 'unknown'));
+    assert.equal((await status(directory)).check, 'needed', 'the next launch repeats the check');
+    await onlyRead();
   }
-  const studio = await startFakeStudio({ comfyConfig: { url: ready.url, is_remote: false, models_dir: models } });
-  t.after(studio.stop);
-  const sources = { ...readSources(), models: readSources().models.map((model) => model.id === 'video' ? { ...spec, files } : model) };
-  const options = { directory: studio.progressDir, sources, studio: { origin: studio.url },
-    engine: { probe: async () => ({ folder: ready.cwd, startedAt: Date.now() - 1000 }) } };
-  await updateRecord((record) => {
-    record.models.image.confirmation = { at: new Date().toISOString(), studioModelId: 'z_image', provenBy: 'tool',
-      testId: 'test-00000000-0000-4000-8000-000000000001',
-      result: { path: '/assets/generated/x.png', sha256: 'a'.repeat(64) } };
-  }, studio.progressDir);
-  await compare('video', { ...options, report: () => {} });
-  const report = await check('video', options);
-  assert.deepEqual(Object.keys(report.models), ['video']);
-  assert.equal(report.models.video.ready, true);
-  assert.equal(report.nextStep, 'test');
+});
+
+test('no slow part can hold the check past its limit', async (t) => {
+  const { check, checkLimits } = load();
+  assert.ok(Object.values(checkLimits).reduce((total, limit) => total + limit) + 10_000 < 60_000,
+    'requests that are still open end within ten more seconds');
+  const { options } = await together(t);
+  const never = () => new Promise(() => {});
+  const start = performance.now();
+  const report = await check({ ...options, engine: { probe: never }, limits: { ...checkLimits, engine: 200 } });
+  assert.equal(report.engine.state, 'not_responding');
+  assert.ok(performance.now() - start < 5000);
+});
+
+test('without the studio nothing is known about the engine', async (t) => {
+  const { check, status } = load();
+  const { engine, directory } = await together(t);
+  for (const [origin, code] of [['http://127.0.0.1:1', 'studio.unavailable'], [engine.url, 'studio.unexpected_service']]) {
+    const report = await check({ directory, studio: { origin } });
+    assert.deepEqual(Object.keys(report), checkFields);
+    assert.deepEqual([report.check, report.passed, report.studio.state], ['needed', false, 'not_responding'], code);
+    assert.deepEqual([report.engine.state, report.engine.ask, report.models], ['not_checked', null, null]);
+    assert.deepEqual(report.problems.map((problem) => problem.code), [code]);
+    assert.ok(report.problems[0].message && report.problems[0].fix);
+  }
+  assert.equal((await status(directory)).check, 'needed');
+});
+
+test('a repeated check reports a problem but never closes the flow again', async (t) => {
+  const { check, skipCheck, status } = load();
+  const { directory, options } = await together(t);
+  await check(options);
+  const before = readRecord(directory).studioCheck;
+  const silent = { ...options, studio: { origin: 'http://127.0.0.1:1' } };
+  const again = await check(silent);
+  assert.deepEqual([again.check, again.passed], ['passed', false]);
+  assert.deepEqual(await skipCheck({ words: 'Skip it' }, directory), { check: 'passed' });
+  assert.deepEqual(readRecord(directory).studioCheck, before);
+
+  const other = await together(t);
+  assert.deepEqual(await skipCheck({ words: 'Skip it' }, other.directory), { check: 'skipped' });
+  assert.deepEqual(await skipCheck({ words: 'Skip it again' }, other.directory), { check: 'skipped' });
+  assert.equal(readRecord(other.directory).studioCheck.skip.words, 'Skip it');
+  assert.equal((await check({ ...silent, directory: other.directory })).check, 'skipped');
+  assert.equal((await check(other.options)).check, 'passed');
+  const state = await status(other.directory);
+  assert.ok(state.passedAt && state.skippedAt);
+});
+
+test('unknown memory and disk space do not prevent passing', async (t) => {
+  const { check } = load();
+  const { options } = await together(t, { stats: { ...stats, devices: [] } });
+  const report = await check({ ...options, space: () => [] });
+  assert.deepEqual([report.passed, report.graphicsMemory, report.volumes], [true, null, null]);
+});
+
+test('a model that made a result in any film is called confirmed, and an engine that is gone keeps it so', async (t) => {
+  const { answer, check } = load();
+  const { directory, options } = await together(t, { mode: 'silent' });
+  await updateRecord((record) => { rules.confirmModel(record, 'flux2', 'generate_image', timestamp); }, directory);
+  const quiet = { ...options, engine: { probe: async () => null },
+    generations: () => [{ modelId: 'z_image', status: 'completed' }] };
+  const confirmed = (report) => report.models.filter((model) => model.confirmed).map(({ modelId }) => modelId).sort();
+  assert.deepEqual(confirmed(await check(quiet)), ['flux2', 'z_image']);
+  assert.deepEqual(await answer({ answer: 'engine_installed', value: false, words: 'No' }, options), { saved: true });
+  const missing = await check(quiet);
+  assert.deepEqual([missing.engine.state, missing.engine.ask], ['missing', null]);
+  assert.equal(missing.problems[0].code, 'engine.missing');
+  assert.match(missing.problems[0].fix, /https:/);
+  assert.deepEqual(confirmed(missing), ['flux2', 'z_image']);
+});
+
+test('an engine on another computer passes the check, but its token stays with the studio', async (t) => {
+  const { check } = load();
+  const headers = [];
+  const server = createServer((request, response) => {
+    headers.push(request.headers);
+    const [, page, node] = request.url.split('/');
+    response.end(JSON.stringify(page === 'system_stats' ? stats
+      : node && starterLoaders[node] ? { [node]: starterLoaders[node] } : {}));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const { directory, options } = await together(t, {}, { url, is_remote: true });
+  const report = await check(options);
+  assert.deepEqual([report.passed, report.check, report.engine], [true, 'passed',
+    { state: 'running', scope: 'remote', folder: null, ask: null }]);
+  assert.equal(report.models.find(({ modelId }) => modelId === 'z_image').installed, 'yes');
+  assert.ok(headers.length && headers.every(({ authorization }) => !authorization));
+  assert.equal(readRecord(directory).engine?.folder, undefined);
+});
+
+test('a folder that could not be found is asked for and saved only after it is verified', async (t) => {
+  const { answer, check } = load();
+  const { engine, directory, options } = await together(t);
+  const asked = [];
+  const hidden = { ...options, engine: { probe: async () => null, verify: async (folder) => {
+    asked.push(folder);
+    return folder === engine.cwd ? { folder, startedAt: Date.now() - 1000 } : { reason: 'other_folder' };
+  } } };
+  const folder = (path) => ({ answer: 'engine_folder', path, words: 'It is here' });
+  const report = await check(hidden);
+  assert.deepEqual([report.passed, report.engine], [true, { state: 'running', scope: 'unconfirmed', folder: null, ask: 'folder' }]);
+  await assert.rejects(answer(folder('/another/ComfyUI'), hidden), (error) => {
+    assert.deepEqual([error.code, error.details.reason], ['engine.folder_not_verified', 'other_folder']);
+    return true;
+  });
+  assert.equal(readRecord(directory).engine?.folder, undefined);
+  assert.deepEqual(await answer(folder(engine.cwd), hidden), { saved: true });
+  assert.equal(readRecord(directory).engine.folder, engine.cwd);
+  assert.deepEqual((await check(hidden)).engine, { state: 'running', scope: 'local', folder: engine.cwd, ask: null });
+  assert.equal(asked.at(-1), engine.cwd, 'the saved folder is verified again');
+  await assert.rejects(answer(folder(engine.cwd), hidden), { code: 'answer.not_asked' });
+});
+
+test('Windows, macOS, and Linux get the same kinds of answers', async (t) => {
+  const { check } = load();
+  for (const platform of ['win32', 'darwin', 'linux']) {
+    const { options } = await together(t);
+    const report = await check({ ...options, engine: { system: computer(platform, { commands: () => null }) } });
+    assert.deepEqual(Object.keys(report), checkFields, platform);
+    assert.deepEqual([report.passed, report.engine], [true,
+      { state: 'running', scope: 'unconfirmed', folder: null, ask: 'folder' }], platform);
+    assert.ok(report.models.length && report.volumes.length, platform);
+  }
 });
 
 test('an engine without any known model folder leads to the setting that needs a value', async (t) => {
@@ -92,9 +212,8 @@ test('an engine without any known model folder leads to the setting that needs a
   t.after(engine.stop);
   const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: '/no/such/folder' } });
   t.after(studio.stop);
-  const report = await check(undefined, { directory: studio.progressDir, studio: { origin: studio.url },
+  const report = await check({ directory: studio.progressDir, studio: { origin: studio.url },
     engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } });
-  assert.equal(report.nextStep, 'setting');
   assert.equal(report.settings[0].current, '/no/such/folder');
   assert.match(report.settings[0].where, /Settings/);
   assert.ok(studio.requests.every((request) => request.method === 'GET'));
@@ -141,14 +260,19 @@ async function oldInstall(t, { unreadable } = {}) {
   return { own, stale, files, options, move };
 }
 
+async function fileStates(options, model = 'image') {
+  const context = await load().collectCheck(model, options);
+  return context.modelFacts.get(model).files.map(({ report }) => report);
+}
+
 test('files left in the folder of an older install are named with the setting behind them', async (t) => {
   const { check, compare, downloadList, testOffer } = load();
   const { own, stale, files, options, move } = await oldInstall(t);
   await compare('image', options);
-  const report = await check('image', options);
-  assert.deepEqual(report.models.image.files.map(({ state }) => state), files.map(() => 'not_seen'));
-  assert.ok(report.models.image.files.every((file) => file.path.startsWith(stale + '/')));
-  assert.equal(report.nextStep, 'setting');
+  const report = await check(options);
+  const found = await fileStates(options);
+  assert.deepEqual(found.map(({ state }) => state), files.map(() => 'not_seen'));
+  assert.ok(found.every((file) => file.path.startsWith(stale + '/')));
   assert.equal(report.settings.length, 1);
   assert.equal(report.settings[0].current, stale);
   assert.equal(report.settings[0].needed, own);
@@ -165,10 +289,10 @@ test('files left in the folder of an older install are named with the setting be
   assert.equal(list.withheld[0].reason, 'not_seen');
 
   await move();
-  assert.equal((await check('image', options)).nextStep, 'compare');
+  assert.deepEqual((await fileStates(options)).map(({ state }) => state), files.map(() => 'not_compared'));
   await compare('image', options);
-  const moved = await check('image', options);
-  assert.equal(moved.nextStep, 'test');
+  assert.deepEqual((await fileStates(options)).map(({ state }) => state), files.map(() => 'installed'));
+  const moved = await check(options);
   assert.deepEqual(moved.settings, [], 'another configured folder is legitimate while the engine sees every file');
 });
 
@@ -177,12 +301,9 @@ test('a file list that the engine did not return proves nothing but is still nam
   const { files, options, move } = await oldInstall(t, { unreadable: 'vae' });
   await move();
   await compare('image', options);
-  const report = await check('image', options);
+  const report = await check(options);
   const { name } = files.find(({ folder }) => folder === 'vae');
-  assert.deepEqual(report.models.image.files.filter(({ state }) => state !== 'installed')
-    .map((file) => [file.name, file.state]), [[name, 'not_checked']]);
   assert.deepEqual(report.settings, []);
-  assert.equal(report.nextStep, 'attention');
   await assert.rejects(testOffer('image', options), (error) => {
     assert.equal(error.code, 'model.not_ready');
     assert.deepEqual(error.details.files.map((file) => file.name), [name]);
@@ -191,7 +312,6 @@ test('a file list that the engine did not return proves nothing but is still nam
 });
 
 test('the video text encoder is found in the older clip folder', async (t) => {
-  const { check } = load();
   const all = readSources();
   const spec = all.models.find(({ id }) => id === 'video');
   const encoder = spec.files.find(({ folder }) => folder === 'text_encoders');
@@ -203,10 +323,10 @@ test('the video text encoder is found in the older clip folder', async (t) => {
   const files = spec.files.map((file) => file === encoder ? { ...file, size: 5 } : file);
   const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: models } });
   t.after(studio.stop);
-  const report = await check('video', { directory: studio.progressDir, studio: { origin: studio.url },
+  const states = await fileStates({ directory: studio.progressDir, studio: { origin: studio.url },
     sources: { ...all, models: all.models.map((model) => model === spec ? { ...spec, files } : model) },
-    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } });
-  assert.equal(report.models.video.files.find(({ name }) => name === encoder.name).state, 'not_compared');
+    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } }, 'video');
+  assert.equal(states.find(({ name }) => name === encoder.name).state, 'not_compared');
 });
 
 test('a studio in Docker is told which engine address it needs, and no agreement is spent', async (t) => {
@@ -221,15 +341,14 @@ test('a studio in Docker is told which engine address it needs, and no agreement
     record.consents.push({ id: 'consent-00000000-0000-4000-8000-000000000001', kind: 'test',
       at: new Date().toISOString(), words: 'Run the test', items: [{ model: 'image', studioModelId: 'z_image' }] });
   }, studio.progressDir);
-  const report = await check(undefined, options);
-  assert.equal(report.scope, 'unconfirmed');
-  assert.deepEqual(report.scopeReasons, ['address']);
+  const report = await check(options);
+  assert.equal(report.engine.scope, 'unconfirmed');
   assert.equal(report.settings.length, 1);
   assert.equal(report.settings[0].current, engine.url);
   assert.equal(report.settings[0].needed, 'http://host.docker.internal:' + new URL(engine.url).port);
   assert.match(report.settings[0].where, /Settings/);
-  assert.equal(report.engine.askInstalled, false);
-  assert.equal(report.nextStep, 'setting');
+  assert.equal(report.engine.ask, null);
+  assert.match(report.problems[0].fix, /address/i);
   for (const command of [() => downloadList(undefined, options), () => testStart(options)]) {
     await assert.rejects(command, (error) => {
       assert.equal(error.code, 'engine.not_local');

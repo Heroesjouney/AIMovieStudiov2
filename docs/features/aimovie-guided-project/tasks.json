@@ -140,7 +140,7 @@
         "tests/skills/setup-instructions.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/07-studio-check.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",

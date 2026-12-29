@@ -7,20 +7,20 @@ description: Start the local AI Movie Studio 2 application and ComfyUI for this 
 
 Work from the repository root. Reply in plain language, in the user's language, defaulting to Ukrainian. The user is not a programmer: execute the work yourself, rather than handing them terminal commands.
 
-## Check first-launch setup
+## Check the studio once
 
-Run `node ./.agents/skills/aimovie-start/scripts/setup.cjs status` before opening the studio. Use [first setup](references/setup.md) for the director’s choices and the checks.
+Run `node ./.agents/skills/aimovie-start/scripts/setup.cjs status` before opening the studio. [Studio check](references/setup.md) explains every answer.
 
-- With `first_launch`, ask before starting anything: “Would you like to set up local generation or just open the studio? The first check downloads nothing.” Open the studio after either answer. If they choose setup, run the read-only computer check after startup. If they choose to just launch or work in the cloud, record their exact words using `answer`. For an unanswered question, open the studio and leave the choice open.
-- With `continue`, open the studio, name what is confirmed in one sentence, and offer to continue from the first unconfirmed step. With `recheck`, open it, say what changed, and offer to check only those models. With `null`, open it directly.
-- With `record.damaged`, briefly say why the setup reminder is unavailable and still open the studio. If the director then asks for setup, follow the recovery for this code in [first setup](references/setup.md). An explicit request for setup also counts after an earlier refusal: run the check after startup.
+- With `needed`, open the studio and run `check` without asking first, because it changes nothing. Report the result in plain words. If something does not work, say how to fix it and offer the choice: fix it now, or skip the check and go on to the film.
+- With `passed` or `skipped`, open the studio and go straight to the films. Do not run or offer the check again unless the director asks for it.
+- With `record.damaged`, briefly say that the saved check cannot be read and still open the studio. To continue, follow the recovery for this code in [Studio check](references/setup.md).
 
 ## Discover the current installation
 
 - Read applicable AGENTS.md and the current README.md sections “Running the App (Day-to-Day)”, “Quick Start”, and “Troubleshooting”. Treat the installed documentation and configuration as authoritative if commands change. Do not fork, pull, stage, commit, or edit application source as part of routine startup.
 - Check existing listeners and HTTP responses before starting anything. Reuse healthy services belonging to this app. Identify a port's owning process before treating it as this app; do not kill unrelated processes or quietly let Next.js switch ports.
 - Find the existing Python environment and Node/npm installation. Inspect only relevant non-secret configuration values for ComfyUI location/URL; never print entire .env or settings.json files containing keys. Look for configured COMFY_DIR / COMFY_MODELS_DIR and existing ComfyUI process command lines, then common install folders on Desktop, Documents, and user home. Avoid an unbounded disk scan. Verify main.py belongs to ComfyUI, not this repository's backend.
-- ComfyUI is a separate installation, not included in this repository. Prefer its existing launcher and Python environment, including a portable bundled Python if present. If the director chose setup, let `check` decide what to ask, because it first establishes whether ComfyUI answers or is installed at all. Otherwise, if its location remains unknown, ask in plain language where ComfyUI is installed; continue independent backend/frontend checks while waiting. Do not invent a path or install GPU packages/models blindly.
+- ComfyUI is a separate installation, not included in this repository. Prefer its existing launcher and Python environment, including a portable bundled Python if present. Let `check` decide what to ask, because it first establishes whether ComfyUI answers. If you still need its location to start it, ask in plain language where ComfyUI is installed; continue independent backend/frontend checks while waiting. Do not invent a path or install GPU packages/models blindly.
 
 ## Start and verify
 
@@ -46,6 +46,6 @@ The documented native workflow is:
 
 ## Finish for the user
 
-Once verified, lead with a clickable `[Open AI Movie Studio](http://localhost:3000)`, with the link text in the user's language. Briefly state whether local generation is available and give a first action such as “Click New Project to create a project”. Then offer, in one sentence, to plan a new film or continue an existing one with [aimovie-guide](../aimovie-guide/SKILL.md), or to break a scene into shots with [aimovie-director](../aimovie-director/SKILL.md). Skip the offer if a setup question is still open or the user already said what they want to do. The main link is the application, not the backend API explorer. Include ComfyUI's link only as a useful secondary link.
+Once verified, lead with a clickable `[Open AI Movie Studio](http://localhost:3000)`, with the link text in the user's language. Briefly state whether local generation is available and give a first action such as “Click New Project to create a project”. Then offer, in one sentence, to plan a new film or continue an existing one with [aimovie-guide](../aimovie-guide/SKILL.md), or to break a scene into shots with [aimovie-director](../aimovie-director/SKILL.md). Skip the offer if a question from the check is still open or the user already said what they want to do. The main link is the application, not the backend API explorer. Include ComfyUI's link only as a useful secondary link.
 
 If anything is blocked, clearly label what is available and what failed; never announce full readiness after only starting processes. Keep diagnostic details out of the main response unless needed. Explain that the app remains available while its services and the computer are running. Offer to stop it for them; stop only verified app processes when asked, preserving projects and generated files.

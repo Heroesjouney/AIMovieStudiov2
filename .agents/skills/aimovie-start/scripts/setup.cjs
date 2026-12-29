@@ -9,6 +9,7 @@ const execLocal = promisify(execFile);
 const { setTimeout: delay } = require('node:timers/promises');
 const rules = require('./setup-rules.cjs');
 const engine = require('./engine.cjs');
+const { readModels } = require('./models.cjs');
 
 function inputError(message) {
   return new rules.SetupError('input.invalid', message);
@@ -34,13 +35,12 @@ async function jsonInput() {
 
 function readAnswer(input) {
   const extra = new Map([
-    ['just_launch', []], ['decline_continue', []], ['decline_recheck', ['model']],
-    ['engine_installed', ['value']], ['video_plays', ['value']],
+    ['engine_installed', ['value']], ['engine_folder', ['path']], ['video_plays', ['value']],
   ]).get(input.answer);
   if (!extra || !rules.text(input.words)) throw inputError('Expected an answer and the director’s words.');
   const keys = ['answer', 'words', ...extra];
   if (Object.keys(input).length !== keys.length || keys.some((key) => !Object.hasOwn(input, key))
-      || (extra.includes('model') && !rules.modelIds.includes(input.model))
+      || (extra.includes('path') && !rules.absolute(input.path))
       || (extra.includes('value') && typeof input.value !== 'boolean')) {
     throw inputError('The fields do not match this answer.');
   }
@@ -56,30 +56,21 @@ function fileFacts(file) {
   }
 }
 
-function confirmationChanges(record) {
-  if (!record || !rules.modelIds.some((model) => record.models[model].confirmation)) return [];
-  const sources = rules.readSources();
-  const folder = record.engine?.folder;
-  const engine = folder && fileFacts(path.join(folder, 'main.py'))?.missing ? 'missing' : 'unchecked';
-  const files = new Map(record.files.map((file) => [file.path, fileFacts(file.path)]));
-  return rules.assessConfirmationChanges(record, sources, { engine, files });
-}
-
 async function status(directory = rules.progressDirectory()) {
-  let record = rules.readRecord(directory);
-  if (confirmationChanges(record).length) {
-    record = await rules.updateRecord((latest) => {
-      const now = new Date().toISOString();
-      for (const change of confirmationChanges(latest)) {
-        rules.removeConfirmation(latest, change.model, change.reason, change.detail, now);
-      }
-      return latest;
-    }, directory);
-  }
+  const record = rules.readRecord(directory);
   const life = await downloadLife(record?.download, actualProcessIdentity);
-  return { ...rules.statusFromRecord(record), download: downloadView(record, life).state };
+  return { ...rules.checkState(record), download: downloadView(record, life).state };
 }
 
+async function skipCheck(input, directory = rules.progressDirectory()) {
+  if (Object.keys(input).length !== 1 || !rules.text(input.words)) throw inputError('Expected the director’s words.');
+  const saved = rules.checkState(rules.readRecord(directory));
+  if (saved.check !== 'needed') return { check: saved.check };
+  return rules.updateRecord((record) => {
+    rules.skipCheck(record, input.words, new Date().toISOString());
+    return { check: rules.checkState(record).check };
+  }, directory);
+}
 
 const workflowDirectory = path.resolve(__dirname, '../../../../backend/core/workflows');
 const comfyInstall = 'https://docs.comfy.org/installation';
@@ -92,6 +83,7 @@ const modelFolders = {
 
 function engineFolderState(record, observed) {
   if (observed.state === 'running') return 'running';
+  if (observed.scope === 'remote') return 'not_responding';
   const folder = record?.engine?.folder;
   if ((folder && fileFacts(path.join(folder, 'main.py'))?.missing) || record?.engine?.installed?.value === false) {
     return 'missing';
@@ -149,16 +141,21 @@ function freeSpace(folders) {
   return [...volumes.values()];
 }
 
+function readEngine(studio, record, options) {
+  return engine.readEngine(studio.engine, { docker: studio.docker, folder: record?.engine?.folder, ...options.engine });
+}
+
 async function collectCheck(model, options = {}) {
   const directory = options.directory ?? rules.progressDirectory();
   const record = rules.readRecord(directory);
-  const sources = options.sources ?? rules.readSources();
-  const specs = sources.models.filter(({ id }) => !model || id === model);
   const studio = await engine.readStudio(options.studio);
-  const [observed, projects] = await Promise.all([
-    engine.readEngine(studio.engine, { docker: studio.docker, ...options.engine }),
-    studio.request('/api/projects/'),
-  ]);
+  const observed = await readEngine(studio, record, options);
+  return inspectFiles(model, { directory, record, studio, observed, sources: options.sources ?? rules.readSources() });
+}
+
+// What each approved file of the starter models looks like to the studio, the disk, and the engine.
+async function inspectFiles(model, { directory, record, sources, studio, observed }) {
+  const specs = sources.models.filter(({ id }) => !model || id === model);
   const folder = observed.folder ?? record?.engine?.folder ?? null;
   const state = engineFolderState(record, observed);
   const roots = configuredRoots(studio.engine, folder);
@@ -220,8 +217,8 @@ async function collectCheck(model, options = {}) {
     settings.push({ name: 'ComfyUI models folder', current: studio.engine.models_dir, needed: own,
       where: 'Open a project, then Settings → ComfyUI.' });
   }
-  return { directory, studio, sources, observed, folder, state, projects, modelFacts, settings,
-    volumes: freeSpace([...locations.values()].flat()) };
+  return { directory, studio, sources, observed, state, modelFacts, settings,
+    folders: [...new Set([...locations.values()].flat())] };
 }
 
 // A verified file cannot be called ready while the answering engine did not return its file list.
@@ -230,56 +227,138 @@ function shownFile({ report, seen, disk }, state) {
     ? { ...report, state: 'not_checked', path: disk?.path } : report;
 }
 
-function saveCheck(latest, context, now) {
-  latest.startedAt ??= now;
-  delete latest.launchChoice;
-  latest.refusals = [];
-  const { observed, sources, state } = context;
-  const prior = latest.engine?.folder;
-  if (observed.folder && observed.scope === 'local') {
-    if (prior && observed.folder !== prior) {
-      for (const id of rules.modelIds) rules.removeConfirmation(latest, id, 'engine_moved', observed.folder, now);
-    }
-    const { installed, ...saved } = latest.engine ?? {};
-    latest.engine = { ...saved, folder: observed.folder };
+// Each limit covers one stage. Together with a request that is still open they stay under 60 seconds.
+const checkLimits = { studio: 15_000, engine: 18_000, models: 12_000 };
+
+async function within(limit, work, late) {
+  let timer;
+  try {
+    return await Promise.race([work, new Promise((resolve, reject) => {
+      timer = setTimeout(() => late instanceof Error ? reject(late) : resolve(late), limit);
+    })]);
+  } finally {
+    clearTimeout(timer);
   }
-  const files = new Map(latest.files.map((file) => [file.path, fileFacts(file.path)]));
-  for (const change of rules.assessConfirmationChanges(latest, sources, {
-    engine: prior && state === 'missing' ? 'missing' : 'unchecked', files,
-  })) {
-    rules.removeConfirmation(latest, change.model, change.reason, change.detail, now);
-  }
-  return latest;
 }
 
-async function check(model, options) {
-  const context = await collectCheck(model, options);
+// Results saved in the journals of all films on this computer.
+function savedGenerations(directory) {
+  const journal = require('../../aimovie-guide/scripts/journal.cjs');
+  return path.resolve(journal.folder) === directory ? journal.projects().flatMap(({ generations }) => generations ?? []) : [];
+}
+
+const asksFolder = ({ state, folder, scopeReasons }) => state === 'running' && !folder
+  && scopeReasons.length === 1 && scopeReasons[0] === 'program';
+
+function engineQuestion(record, observed, state) {
+  if (asksFolder(observed)) return 'folder';
+  const silent = state === 'not_responding' && observed.scope !== 'remote' && !observed.neededAddress;
+  return silent && !record?.engine?.folder && !record?.engine?.installed ? 'installed' : null;
+}
+
+function studioProblem({ code }) {
+  return code === 'studio.unexpected_service'
+    ? { code, message: 'Another program answers at the address of the studio.', fix: 'Close that program, then start the studio.' }
+    : { code: 'studio.unavailable', message: 'The studio did not answer.', fix: 'Start the studio server and check again.' };
+}
+
+function engineProblem(observed, state) {
+  if (state === 'missing') {
+    return { code: 'engine.missing', message: 'ComfyUI, which runs the local models, is not installed.',
+      fix: 'Install ComfyUI and start it: ' + comfyInstall };
+  }
+  return { code: 'engine.not_responding', message: 'ComfyUI did not answer.',
+    fix: observed.neededAddress ? 'Change the ComfyUI address in the studio settings to ' + observed.neededAddress + '.'
+      : observed.scope === 'remote' ? 'Start ComfyUI on the other computer, or correct its address in the studio settings.'
+        : 'Start ComfyUI and check again.' };
+}
+
+function saveCheck(record, observed, passed, at) {
+  if (observed.state === 'running' && record.engine?.installed) delete record.engine.installed;
+  if (observed.folder && observed.scope === 'local') record.engine = { ...record.engine, folder: observed.folder };
+  if (passed) rules.passCheck(record, at);
+}
+
+// The disks of the models folders and of the studio itself, where films are saved.
+function diskSpace(folders, options) {
+  const root = options.studio?.root ?? (process.env.AIMOVIE_ROOT || path.resolve(__dirname, '../../../..'));
+  const volumes = (options.space ?? freeSpace)([...folders, ...existingDirectories([root])]);
+  return volumes.length ? volumes : null;
+}
+
+// Looks at the studio and the engine without changing either. A problem is part of the result.
+async function check(options = {}) {
+  const directory = path.resolve(options.directory ?? rules.progressDirectory());
+  const limits = options.limits ?? checkLimits;
+  const record = rules.readRecord(directory);
+  let studio;
+  try {
+    studio = await within(limits.studio, engine.readStudio(options.studio), new rules.SetupError('studio.unavailable', 'Too slow.'));
+  } catch (error) {
+    if (!(error instanceof rules.SetupError)) throw error;
+    return { check: rules.checkState(record).check, passed: false, studio: { state: 'not_responding' },
+      engine: { state: 'not_checked', scope: 'unconfirmed', folder: record?.engine?.folder ?? null, ask: null },
+      models: null, graphicsMemory: null, volumes: diskSpace([], options), problems: [studioProblem(error)],
+      settings: [], restartNeeded: null, hasProject: null };
+  }
+  const read = (resource) => within(limits.engine, studio.request(resource).catch(() => null), null);
+  const silent = { state: 'not_responding', scope: 'unconfirmed', scopeReasons: [], folder: null, memory: null };
+  const [observed, projects, drivers] = await Promise.all([
+    within(limits.engine, readEngine(studio, record, { engine: { remote: true, ...options.engine } }), silent),
+    read('/api/projects/'), read('/api/generate/drivers'),
+  ]);
+  const [files, catalogue] = await Promise.all([
+    within(limits.models, inspectFiles(undefined,
+      { directory, record, studio, observed, sources: options.sources ?? rules.readSources() }), null),
+    drivers && within(limits.models, readModels({ drivers, comfyConfig: studio.engine, engine: observed, record,
+      generations: options.generations?.() ?? savedGenerations(directory) }), null),
+  ]);
+  const state = engineFolderState(record, observed);
+  const passed = state === 'running';
   const now = new Date().toISOString();
-  const record = await rules.updateRecord((latest) => saveCheck(latest, context, now), context.directory);
-  const { studio, observed, state, projects, modelFacts, settings, volumes } = context;
-  const models = Object.fromEntries([...modelFacts].map(([id, facts]) => [id, {
-    ...facts.verdict, confirmed: Boolean(record.models[id].confirmation), ready: facts.ready,
-    nodes: facts.nodes, files: facts.files.map((file) => shownFile(file, state)),
-  }]));
-  const planningModels = Object.fromEntries(Object.entries(models).map(([id, facts]) => {
-    const { items } = downloadPlan(context, record, id);
-    const resumable = Boolean(items.length && items.every((item) => item.destination)
-      && rules.matchConsent(record, 'download', items, { satisfied: (item) => installedItem(context, item) }).consent);
-    return [id, { ...facts, resumable }];
-  }));
+  const saved = await rules.updateRecord((latest) => {
+    saveCheck(latest, observed, passed, now);
+    return { ...rules.checkState(latest), folder: latest.engine?.folder ?? null };
+  }, directory);
+  const ask = engineQuestion(record, observed, state);
   return {
-    scope: observed.scope,
-    ...(observed.scope === 'local' ? {} : { scopeReasons: observed.scopeReasons }),
-    engine: { state, folder: record.engine?.folder ?? null, tokenSet: observed.tokenSet,
-      askInstalled: state === 'not_responding' && observed.scope !== 'remote' && !observed.neededAddress
-        && !record.engine?.folder && !record.engine?.installed,
-      ...(state === 'missing' ? { purpose: 'ComfyUI runs the local models.', instructions: comfyInstall } : {}) },
-    models, volumes, settings, restartNeeded: studio.restartNeeded,
-    hasProject: Array.isArray(projects) && projects.length > 0,
-    ...rules.nextStep({ scope: observed.scope, engine: state, settings, restartNeeded: studio.restartNeeded,
-      models: planningModels, imageConfirmed: Boolean(record.models.image.confirmation),
-      videoAllowed: rules.videoDownloadsAllowed(record, modelFacts) }),
+    check: saved.check, passed, studio: { state: 'running' },
+    engine: { state, scope: observed.scope, folder: ask === 'folder' || observed.scope === 'remote' ? null : saved.folder, ask },
+    models: catalogue && catalogue.models.filter(({ local }) => local)
+      .map(({ modelId, name, installed, confirmed }) => ({ modelId, name, installed, confirmed })),
+    graphicsMemory: observed.memory ? { total: observed.memory } : null,
+    volumes: diskSpace(files?.folders ?? [], options),
+    problems: passed ? [] : [engineProblem(observed, state)],
+    settings: files?.settings ?? [], restartNeeded: studio.restartNeeded,
+    hasProject: Array.isArray(projects) ? projects.length > 0 : null,
   };
+}
+
+// The folder is saved only when it is the one that the answering program runs from.
+async function answerFolder(input, options) {
+  const directory = options.directory ?? rules.progressDirectory();
+  const record = rules.readRecord(directory);
+  const studio = await engine.readStudio(options.studio);
+  if (!asksFolder(await readEngine(studio, record, options))) {
+    throw new rules.SetupError('answer.not_asked', 'The folder of ComfyUI was not asked for.', {}, 2);
+  }
+  const { folder, folderReason } = await readEngine(studio, { engine: { folder: input.path } }, options);
+  if (!folder) {
+    throw new rules.SetupError('engine.folder_not_verified', 'This is not the folder of the ComfyUI that answers.',
+      { reason: folderReason ?? 'not_proven' }, 2);
+  }
+  return rules.updateRecord((latest) => {
+    latest.engine = { folder };
+    return { saved: true };
+  }, directory);
+}
+
+async function answer(input, options = {}) {
+  const given = readAnswer(input);
+  if (given.answer === 'video_plays') return answerVideo(given, options);
+  if (given.answer === 'engine_folder') return answerFolder(given, options);
+  return rules.updateRecord((record) => rules.saveAnswer(record, given, new Date().toISOString()),
+    options.directory ?? rules.progressDirectory());
 }
 
 function readModelOption(args) {
@@ -953,7 +1032,7 @@ async function testServices(record, options) {
   if (options.services) return options.services();
   try {
     const studio = await engine.readStudio(options.studio);
-    const observed = await engine.readEngine(studio.engine, { docker: studio.docker, ...options.engine });
+    const observed = await readEngine(studio, record, options);
     if (record.engine?.folder && observed.folder && record.engine.folder !== observed.folder) {
       return { studio, observed: { scope: 'unconfirmed', state: 'not_responding' } };
     }
@@ -1360,7 +1439,6 @@ async function removeTestProject(options = {}) {
 async function main(args) {
   const [command] = args;
   if (command === 'compare') return compare(readModelOption(args.slice(1)));
-  if (command === 'check') return check(readModelOption(args.slice(1)));
   if (command === 'test') {
     const [, action, ...options] = args;
     if (action === 'offer') return testOffer(readModelOption(options));
@@ -1390,11 +1468,12 @@ async function main(args) {
       return saveConsent(await jsonInput());
     case 'status':
       return status();
-    case 'answer': {
-      const input = readAnswer(await jsonInput());
-      if (input.answer === 'video_plays') return answerVideo(input);
-      return rules.updateRecord((record) => rules.saveAnswer(record, input, new Date().toISOString()));
-    }
+    case 'check':
+      return check();
+    case 'skip-check':
+      return skipCheck(await jsonInput());
+    case 'answer':
+      return answer(await jsonInput());
     default:
       throw inputError('Unknown setup command.');
   }
@@ -1414,5 +1493,5 @@ if (require.main === module) {
   );
 }
 
-module.exports = { main, status, check, collectCheck, readStudio: engine.readStudio,
+module.exports = { main, status, check, checkLimits, skipCheck, answer, collectCheck, readStudio: engine.readStudio,
   downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare, testOffer, testStart, testStatus, testWait, testCancel, answerVideo, finish, removeTestProject };

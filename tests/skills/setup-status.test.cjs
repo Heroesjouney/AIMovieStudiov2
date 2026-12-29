@@ -4,15 +4,9 @@ const fs = require('node:fs/promises');
 const { spawnSync } = require('node:child_process');
 const { join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
-const { setupRecord, timestamp } = require('./helpers/setup-records.cjs');
+const { passedRecord, previousRecords, setupRecord, skippedRecord, timestamp } = require('./helpers/setup-records.cjs');
 
 const script = resolve(__dirname, '../../.agents/skills/aimovie-start/scripts/setup.cjs');
-const testId = 'test-38ce6ee0-b8b1-4fff-856e-fc23e33efe94';
-const confirmation = {
-  at: timestamp, provenBy: 'tool', studioModelId: 'z_image', testId,
-  result: { path: '/setup/test-image.png', sha256: 'a'.repeat(64) },
-};
-
 async function fixture(t) {
   const dir = await fs.mkdtemp(join(tmpdir(), 'aimovie-setup-status-'));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -32,68 +26,42 @@ async function fixture(t) {
   };
 }
 
-test('first launch is read-only, just launch persists, and unknown input is refused', async (t) => {
+test('status is read-only and says that the check is needed until it passed or was skipped', async (t) => {
   const f = await fixture(t);
-  assert.equal(f.run().value.ask, 'first_launch');
-  assert.equal(f.run().value.ask, 'first_launch');
+  const needed = { check: 'needed', passedAt: null, skippedAt: null, download: 'none' };
+  assert.deepEqual(f.run().value, needed);
   assert.deepEqual(await fs.readdir(f.dir), []);
-  assert.equal(f.run(['unknown']).value.code, 'input.invalid');
-  assert.equal(f.run(['status', '--model', 'video']).value.code, 'input.invalid');
-  assert.equal(f.run(['answer'], { answer: 'just_launch', words: 'Cloud only', extra: true }).value.code,
-    'input.invalid');
-  assert.deepEqual(f.run(['answer'], { answer: 'just_launch', words: 'Cloud only' }).value, { saved: true });
-  assert.equal(f.run().value.ask, null);
-});
-
-test('a started record asks to continue until the director declines', async (t) => {
-  const f = await fixture(t);
-  await f.write({ startedAt: timestamp, models: { image: { confirmation }, video: {} } });
-  const result = f.run().value;
-  assert.equal(result.ask, 'continue');
-  assert.equal(result.models.image.confirmed, true);
-  assert.equal(result.models.video.confirmed, false);
-  assert.equal(f.run(['answer'], { answer: 'decline_continue', words: 'Later' }).exit, 0);
-  assert.equal(f.run().value.ask, null);
-  assert.equal(f.run(['answer'], { answer: 'video_plays', value: true, words: 'yes' }).value.code,
-    'answer.not_asked');
-});
-
-test('an unavailable engine says nothing about confirmed files until a known path actually changes', async (t) => {
-  const f = await fixture(t);
-  const folder = join(f.dir, 'ComfyUI');
-  const model = join(f.dir, 'z_image_turbo_bf16.safetensors');
-  await fs.mkdir(folder);
-  await fs.writeFile(join(folder, 'main.py'), '');
-  await fs.writeFile(model, 'ok');
-  const stat = await fs.stat(model);
-  const file = { name: 'z_image_turbo_bf16.safetensors', path: model, size: stat.size,
-    modifiedAt: stat.mtime.toISOString(), at: timestamp, expectedSha256: 'b'.repeat(64), checksum: 'match' };
-  await f.write({ startedAt: timestamp, completedAt: timestamp, engine: { folder },
-    files: [file], models: { image: { confirmation }, video: { confirmation: {
-      ...confirmation, studioModelId: 'ltx_video_2_3',
-    } } } });
-  assert.equal(f.run().value.complete, true);
-  assert.equal(f.run(['answer'], { answer: 'engine_installed', value: false, words: 'No' }).value.code,
-    'answer.not_asked');
-  await fs.unlink(model);
-  assert.equal(f.run().value.ask, 'recheck');
-  assert.deepEqual(f.run().value.changed, ['image']);
-  assert.equal(f.run().value.models.image.removal.reason, 'file_missing');
-  assert.equal(f.run(['answer'], { answer: 'decline_recheck', model: 'image', words: 'Later' }).exit, 0);
-  assert.equal(f.run().value.ask, null);
-  await fs.rm(folder, { recursive: true });
-  const missing = f.run().value;
-  assert.ok(missing.changed.includes('video'));
-  assert.equal(missing.models.video.removal.reason, 'engine_missing');
-});
-
-test('explicitly confirming the engine is absent clears both confirmations', async (t) => {
-  const f = await fixture(t);
-  await f.write({ startedAt: timestamp, completedAt: timestamp,
-    models: { image: { confirmation }, video: { confirmation } } });
-  assert.deepEqual(f.run(['answer'], { answer: 'engine_installed', value: false, words: 'Not installed' }).value,
-    { saved: true });
-  assert.deepEqual(f.run().value.changed, ['image', 'video']);
+  for (const [name, record] of Object.entries(previousRecords())) {
+    await fs.writeFile(f.file, JSON.stringify(record));
+    assert.deepEqual(f.run().value, needed, name);
+    assert.deepEqual(JSON.parse(await fs.readFile(f.file, 'utf8')), record, name);
+  }
+  await fs.writeFile(f.file, JSON.stringify(passedRecord()));
+  assert.deepEqual(f.run().value, { ...needed, check: 'passed', passedAt: timestamp });
+  await fs.writeFile(f.file, JSON.stringify(skippedRecord()));
+  assert.deepEqual(f.run().value, { ...needed, check: 'skipped', skippedAt: timestamp });
   await fs.writeFile(f.file, 'broken');
   assert.equal(f.run().value.code, 'record.damaged');
+});
+
+test('a skip needs the words of the director, and unknown input is refused', async (t) => {
+  const f = await fixture(t);
+  for (const [args, input] of [
+    [['unknown']], [['status', '--model', 'video']], [['check', '--model', 'image']],
+    [['skip-check'], {}], [['skip-check'], { words: ' ' }], [['skip-check'], { words: 'Skip', extra: true }],
+    [['answer'], { answer: 'just_launch', words: 'Cloud only' }],
+    [['answer'], { answer: 'decline_continue', words: 'Later' }],
+    [['answer'], { answer: 'decline_recheck', model: 'image', words: 'Later' }],
+    [['answer'], { answer: 'engine_folder', path: 'ComfyUI', words: 'Here' }],
+    [['answer'], { answer: 'engine_installed', value: true, words: 'Yes', extra: true }],
+  ]) assert.equal(f.run(args, input).value.code, 'input.invalid', JSON.stringify([args, input]));
+  assert.deepEqual(await fs.readdir(f.dir), []);
+  assert.deepEqual(f.run(['skip-check'], { words: 'Skip the check' }).value, { check: 'skipped' });
+  assert.equal(f.run().value.check, 'skipped');
+});
+
+test('whether the engine is installed is not asked when its folder is known', async (t) => {
+  const f = await fixture(t);
+  await f.write({ engine: { folder: join(f.dir, 'ComfyUI') } });
+  assert.equal(f.run(['answer'], { answer: 'engine_installed', value: false, words: 'No' }).value.code, 'answer.not_asked');
 });

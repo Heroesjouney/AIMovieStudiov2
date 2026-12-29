@@ -101,7 +101,6 @@ async function trial(t, source, index, { failImage = false, repeats = 1, stale =
       assert.equal(offer.items.length, 1);
       assert.ok(offer.items[0].destination.startsWith(modelRoot + path.sep), offer.items[0].destination);
       await agree(offer, 'Download the one listed model file');
-      assert.equal((await app.check(model, options)).nextStep, 'download_resume');
       await app.downloadStart(options);
       await background;
       assert.equal((await app.downloadStatus(options)).state, 'finished');
@@ -117,27 +116,26 @@ async function trial(t, source, index, { failImage = false, repeats = 1, stale =
       return app.testStatus(options);
     };
 
-    assert.equal(rules.statusFromRecord(rules.readRecord(directory)).ask, 'first_launch');
-    assert.equal((await app.check(undefined, options)).scope, 'local');
+    assert.equal((await app.status(directory)).check, 'needed');
+    assert.equal((await app.check(options)).engine.scope, 'local');
+    assert.equal((await app.status(directory)).check, 'passed');
     if (stale) {
       const vae = existing.find((name) => name.endsWith('ae.safetensors'));
       const left = file(configured, path.relative(modelRoot, vae));
       await fs.rename(vae, left);
-      const report = await app.check(undefined, options);
-      assert.deepEqual(report.models.image.files.filter(({ state }) => state === 'not_seen').map((entry) => entry.path), [left]);
+      const report = await app.check(options);
+      const { files } = (await app.collectCheck('image', options)).modelFacts.get('image');
+      assert.deepEqual(files.filter((entry) => entry.report.state === 'not_seen').map((entry) => entry.report.path), [left]);
       assert.deepEqual(report.settings.map(({ current, needed }) => [current, needed]), [[configured, modelRoot]]);
-      assert.equal(report.nextStep, 'setting');
       const held = await app.downloadList('image', options);
       assert.equal(held.offerId, null);
       assert.equal(held.withheld[0].reason, 'not_seen');
       await fs.rename(left, vae); // The director moves the file.
-      assert.deepEqual((await app.check(undefined, options)).settings, []);
+      assert.deepEqual((await app.check(options)).settings, []);
     }
     await app.compare(undefined, { ...options, report: () => {} });
-    assert.equal((await app.check(undefined, options)).nextStep, 'download_list');
     const sourceOffset = source.requests.length;
     await download('image');
-    assert.equal((await app.check('image', options)).nextStep, 'test');
     const image = await testModel('image');
     if (failImage) {
       assert.equal(image.state, 'failed');
@@ -157,15 +155,13 @@ async function trial(t, source, index, { failImage = false, repeats = 1, stale =
     assert.notEqual(testId, original.id);
     await agree(complete.deletion, 'Delete only this test project and the listed contents');
     assert.equal((await app.removeTestProject(options)).deleted, true);
-    assert.equal((await app.check(undefined, options)).nextStep, 'finish');
     assert.equal(source.requests.length - sourceOffset, 2);
 
     // Set the same studio up again from nothing. The files are already there, so only the tests run.
     for (let run = 1; run < repeats; run++) {
       await fs.rm(file(directory, 'setup.json'));
-      await app.check(undefined, options);
+      await app.check(options);
       await app.compare(undefined, { ...options, report: () => {} });
-      assert.equal((await app.check(undefined, options)).nextStep, 'test');
       assert.equal((await testModel('image')).state, 'succeeded');
       assert.equal((await testModel('video')).state, 'succeeded');
       const again = await app.finish(options);
@@ -190,23 +186,6 @@ async function trial(t, source, index, { failImage = false, repeats = 1, stale =
     assert.ok(studio.projects.has(original.id));
     for (const [filename, bytes] of initial) assert.deepEqual(await fs.readFile(filename), bytes, filename);
     assert.doesNotMatch(await fs.readFile(file(directory, 'setup.json'), 'utf8'), /fixture-private-key/);
-
-    if (index === 9) {
-      const recordPath = file(directory, 'setup.json');
-      const originalRecord = await fs.readFile(recordPath);
-      const movedFolder = file(root, 'Moved ComfyUI');
-      await app.check(undefined, { ...options, engine: {
-        probe: async () => ({ folder: movedFolder, startedAt: Date.now() - 2000 }),
-      } });
-      const moved = rules.readRecord(directory);
-      assert.equal(moved.models.image.removal.reason, 'engine_moved');
-      assert.equal(moved.models.video.removal.detail, movedFolder);
-      await fs.writeFile(recordPath, originalRecord);
-      await fs.unlink(existing.find((name) => name.endsWith('ae.safetensors')));
-      assert.deepEqual((await app.status(directory)).changed, ['image']);
-      await fs.appendFile(existing.find((name) => name.endsWith('gemma_3_12B_it_fp4_mixed.safetensors')), 'changed');
-      assert.deepEqual((await app.status(directory)).changed, ['image', 'video']);
-    }
   } finally {
     for (const dispose of disposers.reverse()) await dispose();
   }

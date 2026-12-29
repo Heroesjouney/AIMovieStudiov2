@@ -49,38 +49,6 @@ test('node checks distinguish an unanswered engine and report only nodes needing
   assert.deepEqual(rules.missingNodes(nodes, null), nodes.map((node) => ({ ...node, state: 'not_checked' })));
 });
 
-test('the first unconfirmed step follows the contract priority', () => {
-  const file = (state, blocked = null) => ({ state, blocked });
-  const model = (files, other = {}) => ({ files, nodes: [], ready: false, confirmed: false, ...other });
-  const cases = [
-    [{ scope: 'remote' }, 'stop'],
-    [{ settings: [{}] }, 'setting'],
-    [{ restartNeeded: true }, 'setting'],
-    [{ scope: 'unconfirmed', engine: 'not_responding', settings: [{}] }, 'setting'],
-    [{ scope: 'unconfirmed', engine: 'not_responding' }, 'attention'],
-    [{ scope: 'unconfirmed', engine: 'missing', settings: [{}] }, 'attention'],
-    [{ scope: 'remote', settings: [{}] }, 'stop'],
-    [{ engine: 'missing' }, 'attention'],
-    [{ models: { image: model([file('mismatch')]), video: model([file('not_compared')]) } }, 'attention', 'video'],
-    [{ models: { image: model([file('missing', 'terms')]), video: model([file('missing')]) } }, 'attention'],
-    [{ models: { image: model([file('missing', 'terms')]), video: model([file('missing')]) }, videoAllowed: true },
-      'attention', 'video'],
-    [{ models: { video: model([], { ready: true }) }, imageConfirmed: true }, 'test'],
-    [{ models: { video: model([file('missing')]) }, imageConfirmed: true, videoAllowed: true }, 'download_list'],
-    [{ models: { video: model([], { ready: true }) } }, 'attention'],
-    [{ models: { image: model([file('not_compared'), file('missing')]) } }, 'compare'],
-    [{ models: { image: model([file('not_seen'), file('not_compared'), file('missing')]) } }, 'attention'],
-    [{ models: { image: model([file('partial')], { resumable: true }) } }, 'download_resume'],
-    [{ models: { image: model([file('missing')]) } }, 'download_list'],
-    [{ models: { image: model([], { ready: true }) } }, 'test'],
-    [{ models: { image: model([], { ready: true, confirmed: true }) } }, 'finish'],
-  ];
-  for (const [facts, nextStep, continueWith] of cases) {
-    assert.deepEqual(rules.nextStep({ scope: 'local', engine: 'running', models: {}, ...facts }),
-      { nextStep, ...(continueWith ? { continueWith } : {}) });
-  }
-});
-
 test('a file that the engine does not see is withheld instead of downloaded a second time', () => {
   const file = (name, state, blocked = null) => ({ item: { name, model: 'image' }, state, blocked });
   for (const blocked of [null, 'account']) {
