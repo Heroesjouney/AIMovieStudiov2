@@ -39,7 +39,7 @@ While `starting` or `running`, report progress at least every minute. At the wai
 
 When the test image fails or is stopped, say that both models stay unconfirmed and that the video waits. Offer one new image test yourself, using a new `test offer`. If the director declines, go to `finish`: planning a film needs no generation.
 
-Give the final report and name the confirmed models and unavailable stages. If there is a deletion offer, show the project name, list exactly what will be lost, and mention the copies that remain. Only accept that offer if the director explicitly says to delete it. If the studio is unavailable (`studio_unavailable`), give the readiness report and leave deletion for later. Explain that aimovie-guide can turn a film idea, story outline, or reference material into a scene and shot plan. Offer aimovie-tutor if the director wants to learn the interface first. Start the chosen skill only after they choose.
+Give the final report and name the confirmed models and unavailable stages. If there is a deletion offer, show the project name, list exactly what will be lost, and mention the copies that remain. Only accept that offer if the director explicitly says to delete it. If the studio is unavailable (`studio_unavailable`), give the readiness report and leave deletion for later. With `contents_unreadable`, the studio answered, but what the project holds could not be listed safely, for example because of a link inside its folder. Say so, offer no deletion, and mention that the director can look at the project in the studio. Explain that aimovie-guide can turn a film idea, story outline, or reference material into a scene and shot plan. Offer aimovie-tutor if the director wants to learn the interface first. Start the chosen skill only after they choose.
 
 ## Command reference
 
@@ -71,6 +71,7 @@ Here `M` is `image` or `video`. Send one object on stdin to `answer` with `answe
 | `input.invalid` | The setup command or its input was incomplete. Correct the input before continuing. |
 | `record.damaged` | The saved setup record cannot be read. The studio can still open. Say that saved confirmations and agreements will be lost, while model files stay. If the director agrees, rename the file named in `details.file`, keep it, and run `check`. The earlier test project then looks like a film, so mention it. |
 | `record.locked` | Another setup process is updating the record. Wait and check again. |
+| `setup.failed` | An unexpected error stopped the command. The folder with the progress records may be full or closed for writing. Say that the cause is not certain, and run `check` again once the folder can be written. |
 | `sources.invalid` | The approved model source list cannot be read. |
 | `studio.unavailable` | The local studio server did not answer. |
 | `studio.unexpected_service` | Another service answered at the studio address. |

@@ -1251,8 +1251,10 @@ async function finish(options = {}) {
     project = await findIdentity(studio, record.testProject);
     if (!project || !rules.matchingProject(record.testProject, project)) return report;
     contents = await projectContents(studio, project, options);
-  } catch {
-    return { ...report, deletionReason: 'studio_unavailable' };
+  } catch (error) {
+    const silent = ['studio.unavailable', 'studio.unexpected_service'].includes(error.code)
+      || (error.code === 'studio.request_failed' && !error.details.status);
+    return { ...report, deletionReason: silent ? 'studio_unavailable' : 'contents_unreadable' };
   }
   const actual = contents.some(({ type, id }) => type !== 'file' || id !== 'project.json');
   const offer = await rules.updateRecord((latest) => {

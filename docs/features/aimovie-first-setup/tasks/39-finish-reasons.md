@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", ".agents/skills/a
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T39 — Give finish its real reason and document setup.failed
@@ -77,10 +77,10 @@ New in `contracts/cli.md`:
 
 ## Checklist
 
-- [ ] Write failing tests: a symbolic link inside the test project, and a silent studio — `tests/skills/setup-finish.test.cjs`
-- [ ] Separate the two reasons by error code — `scripts/setup.cjs`
-- [ ] Document the reason and the code — `contracts/cli.md`, `references/setup.md`
-- [ ] Check that every code the tool can print is documented — `tests/skills/setup-instructions.test.cjs`
+- [x] Write failing tests: a symbolic link inside the test project, and a silent studio — `tests/skills/setup-finish.test.cjs`
+- [x] Separate the two reasons by error code — `scripts/setup.cjs`
+- [x] Document the reason and the code — `contracts/cli.md`, `references/setup.md`
+- [x] Check that every code the tool can print is documented — `tests/skills/setup-instructions.test.cjs`
 
 ## Edge cases
 
@@ -92,8 +92,8 @@ New in `contracts/cli.md`:
 
 ## Definition of Done
 
-- [ ] Tests in setup-finish.test.cjs and setup-instructions.test.cjs tell the two reasons apart and find setup.failed in both documents
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Tests in setup-finish.test.cjs and setup-instructions.test.cjs tell the two reasons apart and find setup.failed in both documents
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

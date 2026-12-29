@@ -1,6 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
 const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
 
@@ -69,4 +72,39 @@ test('an already missing project is cleared without deleting anything', async (t
   studio.projects.delete(project.id);
   assert.deepEqual(await removeTestProject(options), { deleted: false, alreadyGone: true });
   assert.equal(rules.readRecord(options.directory).testProject, undefined);
+});
+
+test('a project that cannot be listed safely is told apart from a silent studio', async (t) => {
+  const { finish } = app();
+  const { studio, project, options } = await fixture(t, ['image']);
+  const root = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'aimovie-finish-')));
+  const previous = process.env.AIMOVIE_ROOT;
+  process.env.AIMOVIE_ROOT = root;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.AIMOVIE_ROOT;
+    else process.env.AIMOVIE_ROOT = previous;
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const folder = join(root, 'backend/assets', project.id);
+  await fs.mkdir(folder, { recursive: true });
+  await fs.writeFile(join(folder, 'project.json'), '{}');
+  const real = { ...options, projectFiles: undefined };
+  assert.ok((await finish(real)).deletion.offerId);
+
+  await fs.symlink(tmpdir(), join(folder, 'elsewhere'), 'junction');
+  const linked = await finish(real);
+  assert.equal(linked.deletion, null);
+  assert.equal(linked.deletionReason, 'contents_unreadable');
+  assert.equal(linked.models.image.confirmed, true);
+
+  const list = 'list_shots_api_shots__project_id__get';
+  studio.respond(list, () => { throw new Error('broken'); });
+  assert.equal((await finish(options)).deletionReason, 'contents_unreadable');
+  assert.ok(studio.count(list) > 0);
+  assert.equal((await finish({ ...options, studio: { origin: 'http://127.0.0.1:1' } })).deletionReason, 'studio_unavailable');
+
+  studio.projects.delete(project.id);
+  const gone = await finish(options);
+  assert.equal(gone.deletion, null);
+  assert.equal(gone.deletionReason, undefined);
 });

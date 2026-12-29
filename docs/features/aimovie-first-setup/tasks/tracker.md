@@ -46,7 +46,7 @@
 | [T36](./36-compare-wrong-size.md) | End the confirmation when compare finds a file of another size | app | neskor | S | — | done | COMMIT |
 | [T37](./37-stopped-image-test.md) | Treat a stopped image test like a failed one | domain | neskor | S | — | done | COMMIT |
 | [T38](./38-older-test-consent.md) | Ignore test agreements older than the latest attempt | domain | neskor | S | — | done | COMMIT |
-| [T39](./39-finish-reasons.md) | Give finish its real reason and document setup.failed | app | neskor | S | — | todo | — |
+| [T39](./39-finish-reasons.md) | Give finish its real reason and document setup.failed | app | neskor | S | — | done | COMMIT |
 | [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | neskor | S | — | todo | — |
 | [T41](./41-missing-guidance.md) | Tell the director about uncertainty, free space, and the risk of a repeat | docs | neskor | S | T31, T34, T35, T39 | todo | — |
 | [T42](./42-close-open-questions.md) | Bring open questions and the waived live runs up to date | docs | neskor | S | — | todo | — |

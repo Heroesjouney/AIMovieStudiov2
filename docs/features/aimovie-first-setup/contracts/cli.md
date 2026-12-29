@@ -86,7 +86,7 @@ Fields use camelCase. Sizes are in bytes. Times are ISO 8601 UTC. A value that c
 
 `M` is `image` or `video`. No command changes a studio setting, key, model, or workflow (AC-16).
 
-Every command can fail with `input.invalid`, `record.damaged`, and `record.locked`. Commands that read the source list can fail with `sources.invalid`, and those that need the studio with `studio.unavailable`, `studio.unexpected_service`, or `studio.request_failed`. The sections below list only the others.
+Every command can fail with `input.invalid`, `record.damaged`, `record.locked`, and `setup.failed`. Commands that read the source list can fail with `sources.invalid`, and those that need the studio with `studio.unavailable`, `studio.unexpected_service`, or `studio.request_failed`. The sections below list only the others.
 
 ## 3. Opening the studio
 
@@ -444,7 +444,7 @@ The tool never stops a test by itself.
 }
 ```
 
-- `deletion` is `null` when there is no test project or it is empty. If the studio does not answer, `deletion` is `null` and `deletionReason` is `studio_unavailable`; the rest of the report is still given.
+- `deletion` is `null` when there is no test project or it is empty. If the studio does not answer, `deletion` is `null` and `deletionReason` is `studio_unavailable`. If the studio answers, but the contents of the project cannot be listed safely, the reason is `contents_unreadable` and no deletion is offered. The rest of the report is still given.
 - `contents` lists everything in the project, including anything the director added.
 - `unavailable` holds `video`, or `image` and `video`. The agent then says which stages are not available yet and still proposes planning.
 - The agent explains what the planning skill does and what to bring. It starts neither skill until the director chooses.
@@ -510,6 +510,7 @@ After a damaged record is set aside, an existing test project looks like a film.
 | `input.invalid` | 1 | Wrong command, option, or field |
 | `record.damaged` | 1 | The setup record cannot be read. It is never repaired or replaced silently. `details.file` |
 | `record.locked` | 1 | Another process kept writing for more than 5 seconds. `details.lock`, `details.pid` |
+| `setup.failed` | 1 | An unexpected error, such as a progress folder that cannot be written |
 | `sources.invalid` | 1 | The approved source list cannot be read |
 | `studio.unavailable` | 1 | The studio does not respond |
 | `studio.unexpected_service` | 2 | Another program answers on the studio's port |
