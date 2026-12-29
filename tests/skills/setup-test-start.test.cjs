@@ -85,3 +85,57 @@ test('an unreadable studio start time blames the studio server, not the engine',
     return true;
   });
 });
+
+async function agreed(f, model) {
+  const offer = await f.app.testOffer(model, f.options);
+  await f.app.saveConsent({ offerId: offer.offerId, words: 'Run one test' }, f.directory);
+}
+
+const refuse = (status) => () => { throw Object.assign(new Error('refused'), { status }); };
+const image = 'generate_image_api_generate_image_post';
+
+test('a refusal before or at submission is a failed test, while a server error stays unknown', async (t) => {
+  for (const [operation, status, state, calls] of [
+    ['create_project_api_projects__post', 500, 'failed', 0],
+    [image, 422, 'failed', 1],
+    [image, 500, 'unknown', 1],
+  ]) {
+    const f = await fixture(t);
+    f.studio.respond(operation, refuse(status));
+    await agreed(f, 'image');
+    const code = state === 'failed' ? 'test.failed' : 'test.unknown_result';
+    await assert.rejects(f.app.testStart(f.options), (error) => {
+      assert.equal(error.code, code, operation + ' ' + status);
+      if (state === 'failed') assert.match(error.details.cause, /studio/i);
+      return true;
+    });
+    assert.equal(rules.readRecord(f.directory).models.image.test.state, state);
+    assert.equal(f.studio.count(image), calls);
+  }
+});
+
+test('a taken project identity gets another name in the same start', async (t) => {
+  const f = await fixture(t);
+  f.studio.respond(image, () => ({ job_id: 'job', metadata: { prompt_id: 'engine' }, status: 'pending' }));
+  // The studio turns this different name into the identity that setup would use.
+  await f.client.request('/api/projects/', { method: 'POST', body: { name: 'AI Movie Studio: Setup Test' } });
+  await agreed(f, 'image');
+  const started = await f.app.testStart(f.options);
+  assert.equal(started.state, 'running');
+  assert.match(started.project.name, /^AI Movie Studio Setup Test [a-f\d]{8}$/);
+  assert.equal(rules.readRecord(f.directory).testProject.id, started.project.id);
+});
+
+test('a refused image test leaves neither model confirmed', async (t) => {
+  const f = await fixture(t);
+  await rules.updateRecord((record) => {
+    record.models.video.confirmation = { at: new Date().toISOString(), studioModelId: 'ltx_video_2_3', provenBy: 'tool',
+      testId: 'test-00000000-0000-4000-8000-000000000001', result: { path: '/assets/setup/x.mp4', sha256: 'a'.repeat(64) } };
+  }, f.directory);
+  await agreed(f, 'image');
+  f.studio.respond(image, () => ({ job_id: 'job', status: 'failed', error_message: 'node refused' }));
+  await assert.rejects(f.app.testStart(f.options), { code: 'test.failed' });
+  const { models } = rules.readRecord(f.directory);
+  assert.equal(models.image.confirmation, undefined);
+  assert.equal(models.video.confirmation, undefined);
+});

@@ -729,8 +729,17 @@ async function ensureProject(context, model, testId) {
     record.testProject = { name, requestedAt: new Date().toISOString() };
     return { saved: record.testProject };
   });
-  const created = held.found ?? await studio.request('/api/projects/', { method: 'POST',
+  const create = () => studio.request('/api/projects/', { method: 'POST',
     body: { name: held.saved.name, description: 'Temporary project for local setup generation tests.' } });
+  const created = held.found ?? await create().catch(async (error) => {
+    if (error.details?.status !== 409) throw error;
+    // Different names can share one studio identity. Leave that project alone and use another name.
+    held.saved = await updateTest(directory, model, testId, (test, record) => {
+      record.testProject = { name: testName + ' ' + randomUUID().slice(0, 8), requestedAt: new Date().toISOString() };
+      return record.testProject;
+    });
+    return create();
+  });
   if (created.name !== held.saved.name || !rules.text(created.created_at)) {
     throw new rules.SetupError('test.failed', 'The test project could not be identified.');
   }
@@ -767,13 +776,14 @@ function engineCause(message) {
   return shortCause(message);
 }
 
-async function submitTest(context, reserved, project) {
+async function submitTest(context, reserved, project, sending) {
   const { item, image, id } = reserved;
   const { studio, directory } = context;
   const model = item.model;
   if (model === 'image') {
     const params = new URLSearchParams({ prompt: testImagePrompt, model_id: item.studioModelId,
       width: '768', height: '768' });
+    sending();
     return studio.request('/api/generate/image?' + params, { method: 'POST' });
   }
   const shot = await studio.request('/api/shots/', { method: 'POST', body: {
@@ -781,6 +791,7 @@ async function submitTest(context, reserved, project) {
   } });
   segment(shot.id);
   await updateTest(directory, model, id, (test) => { test.shotId = shot.id; });
+  sending();
   return studio.request('/api/shots/video', { method: 'POST', body: {
     shot_id: shot.id, project_id: project.id, model_id: item.studioModelId, prompt: testVideoPrompt,
     mode: 'i2v', duration_seconds: videoSeconds, first_frame_path: image, last_frame_path: image,
@@ -811,23 +822,26 @@ async function testStart(options = {}) {
   let project;
   let reply;
   let failed;
+  let sent = false;
   try {
     project = await ensureProject(context, model, reserved.id);
     const identity = await context.studio.request('/api/projects/' + segment(project.id));
     if (!rules.matchingProject(project, identity)) throw new rules.SetupError('test.failed', 'The test project changed.');
-    reply = await submitTest(context, reserved, project);
+    reply = await submitTest(context, reserved, project, () => { sent = true; });
   } catch (error) {
     failed = error;
   }
   const engineJobId = reply?.metadata?.prompt_id;
   const now = new Date().toISOString();
   if (failed || reply?.status === 'failed' || !rules.text(engineJobId) || !rules.text(reply?.job_id)) {
-    const known = failed?.code === 'test.failed' || (reply?.status === 'failed'
-      && !/failed to connect|connection|timeout|timed out/i.test(reply.error_message ?? ''));
-    const cause = known ? knownCause(reply) : null;
+    // Nothing was generated when the request was never sent or was refused. Any other lost answer proves nothing.
+    const refused = failed?.details?.status >= 400 && failed.details.status < 500;
+    const known = failed ? !sent || refused : reply?.status === 'failed'
+      && !/failed to connect|connection|timeout|timed out/i.test(reply.error_message ?? '');
+    const cause = !known ? null : !failed ? knownCause(reply)
+      : sent ? 'The studio refused the test request.' : 'The studio could not prepare the test project.';
     await updateTest(context.directory, model, reserved.id, (test, record) => {
-      Object.assign(test, { state: known ? 'failed' : 'unknown', endedAt: now, ...(cause ? { cause } : {}) });
-      if (known) rules.removeConfirmation(record, model, 'test_failed', model, now);
+      rules.setTestOutcome(record, model, test, { state: known ? 'failed' : 'unknown', cause }, now);
     });
     if (known) throw new rules.SetupError('test.failed', 'The test was refused.', { cause });
     throw new rules.SetupError('test.unknown_result', 'The engine job could not be identified.', {}, 3);
