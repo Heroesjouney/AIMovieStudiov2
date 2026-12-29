@@ -5,7 +5,7 @@ description: Operate the local AI Movie Studio 2 through a CLI, without screen a
 
 # AI Movie Studio CLI
 
-Carry out tasks yourself through the local FastAPI backend and the studio's modules. Reply in the user's language, defaulting to Ukrainian. When working with a project, do not open a browser, capture the screen, or edit storage files by hand. To launch the interface itself, use aimovie-start.
+Carry out tasks yourself through the local FastAPI backend and the studio's modules. Reply in the user's language, defaulting to Ukrainian. When working with a project, do not open a browser, capture the screen, or edit storage files by hand. To launch the interface itself, use [aimovie-start](../aimovie-start/SKILL.md). To plan or resume a whole film, use [aimovie-guide](../aimovie-guide/SKILL.md). To explain the interface, use [aimovie-tutor](../aimovie-tutor/SKILL.md). In this skill, “the director” is the user.
 
 ## Startup
 
@@ -41,6 +41,12 @@ JSON
 - After showing takes, record the director's answer with `approve-takes` in the [journal CLI](../aimovie-guide/references/progress.md). Use `confirm` with `{"project_id":"P","steps":["step-ID"]}` to verify the steps in the studio. A director-confirmed step also needs the director's words.
 - Before saving an edit, use `timeline --preview` to inspect the change. Ask the director to refresh an open project before making further browser edits, because an open tab can autosave an older version.
 - Use `export check --project P` before rendering and report any missing files, unapproved takes, and losses. Use the [export workflow](references/editor.md#export) for a finished film, a draft, or an editing handoff.
+
+## Storyboard frames and clips
+
+- Before creating shots or generating their frames or clips, read [from storyboard to studio](../aimovie-director/references/studio.md). It covers presets whose framing differs from their label, the establishing frame, and `first_frame_path` for a cut to a new angle. Do this for a direct request too.
+- Follow exact settings the user gave. If the request leaves the staging or the breakdown into shots open, use [aimovie-director](../aimovie-director/SKILL.md) first.
+- If the plan step has storyboard notes, build the prompt from them.
 
 ## Consent and errors
 

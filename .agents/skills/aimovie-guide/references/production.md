@@ -32,6 +32,15 @@ Run the commands in this section through the CLI from the [aimovie-cli](../../ai
 
 - Use `establishing_frame_set` for the scene anchor, `shot_saved` for a shot record, and `frame_saved` for a readable storyboard image.
 
+### Storyboard steps
+
+A step has one completion check, so one shot usually needs more than one step.
+
+- Give each shot a stage 3 step with `frame_saved`. If the shot becomes video, add a stage 4 step with `take_approved` that depends on it. Keep the shots in story order.
+- Put the whole storyboard row in the `notes` of the frame step: job, start → end, size and angle, camera, seconds, and link to the next shot. Add the scene's list of what must stay identical. Repeat the camera, seconds, and end state in the notes of the take step. For a step that already exists, change notes with the `step` command.
+- Make the scene's establishing frame the first image, whatever the story order. The studio takes the first frame saved in a scene as its anchor and does not replace it later. Add a step with `establishing_frame_set` and make the scene's other frame steps depend on it. If the storyboard has a wide shot that shows the place, its frame can serve as the anchor: the `establishing_frame_set` step then depends on that shot's frame step, not the reverse. If the wrong frame became the anchor, set `establishing_frame_path` with `update_scene`.
+- After a shot is created, add its `shotId` to the step links. Until then, pass `--step ID` so that the studio command matches the right step.
+
 ## 4. Camera, motion, and continuity
 
 - In Camera Director, choose a mode that suits the result and the materials at hand: T2V for text, I2V for motion from a finished frame, R2V for supported references, IA2V for a frame plus audio, and FLF2V for interpolation between images. Check the specific driver, format, duration, and availability of the required models, keys, or ComfyUI. LoRA, Model Override, and custom workflows make sense when a specific look or capability calls for them. A driver appearing in the catalog does not confirm that it can run.

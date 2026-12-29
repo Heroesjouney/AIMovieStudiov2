@@ -17,6 +17,6 @@ Run `node ./.agents/skills/aimovie-guide/scripts/progress.cjs list` from the rep
 
 Use the director's own words for approval, refusal, consent, release, and accepted losses. A plan derives the stage and next action from step statuses. Use the plan commands for those steps and the studio command to confirm their criteria.
 
-For a new concept, pass `{"revision":0,"source":"user","note":"Agreed on the concept","changes":{"name":"Night Forest","goal":"15-second film, 16:9"}}` to `save`. Use the returned key and revision for `draft`. One step definition looks like `{"id":"scene","stage":"1","action":"Save the river scene","dependsOn":[],"criterion":{"text":"Scene exists in the studio","check":"scene_saved"}}`.
+For a new concept, pass `{"revision":0,"source":"user","note":"Agreed on the concept","changes":{"name":"Night Forest","goal":"15-second film, 16:9"}}` to `save`. Use the returned key and revision for `draft`. A new step can also carry `notes`, a string, and `links`. One step definition looks like `{"id":"scene","stage":"1","action":"Save the river scene","dependsOn":[],"criterion":{"text":"Scene exists in the studio","check":"scene_saved"}}`.
 
 If the revision changed, read again before retrying. If a journal is damaged, report its key and leave its data in place. Keep credentials, signed links, and full API responses out of notes and history.
