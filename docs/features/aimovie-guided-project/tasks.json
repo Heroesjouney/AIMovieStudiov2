@@ -258,7 +258,7 @@
         "tests/skills/films.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/12-films-and-review.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",

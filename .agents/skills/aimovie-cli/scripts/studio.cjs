@@ -7,6 +7,8 @@ const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
 const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
+const flow = require('../../aimovie-guide/scripts/flow.cjs');
+const { readRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
 const { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses } = require('./policy.cjs');
 const path = require('node:path');
 const { isDeepStrictEqual, parseArgs } = require('node:util');
@@ -16,7 +18,7 @@ const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
 
 const {storyboard} = require('./storyboard.cjs');
 const usage = [
-  'studio.cjs review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
+  'studio.cjs films | review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
   'studio.cjs export check | export film | export draft | export edl | export xml',
   'studio.cjs routes [filter] | schema OP | call OP | job OP | resume | finish',
   'studio.cjs timeline | previs | sample | capture | presets | download | health',
@@ -24,6 +26,7 @@ const usage = [
   'call/job: {path:{}, query:{}, body:{}, form:{file:"..."}, project_id:"..."}',
   'job: add save:{name,asset_type} to save images. --submit-only returns a resume record.',
   'timeline/previs: {project_id, actions:[[method,...arguments], ...]}. --preview skips PUT.',
+  'films: every film with its state, without input',
   'review: {project_id} or {key}; one reservation: {project_id, reservation_id, session_ended:true}',
   'confirm: {project_id, steps:["step-ID"], words}. resume/finish: {project_id, reservation_id}. --once checks once.',
   'export: {project_id, preset}. --out FILE is required for edl and xml.',
@@ -41,6 +44,7 @@ const inputFields = {
   regenerate: ['shot_id', 'body'], duplicate: ['shot_id', 'name'], breakdown: ['scene_id', 'indices'],
   link: ['scene_id', 'shot_id', 'asset_id', 'retention', 'remove'], overview: [],
   timeline: ['actions'], previs: ['actions'], sample: ['actions', 'frame'], capture: ['actions'],
+  films: [],
   presets: ['section', 'angle', 'next_angle', 'used'], download: ['url'], routes: [], schema: [], health: [],
 };
 const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step']
@@ -287,11 +291,15 @@ function workStep(data, name, references, body, before) {
   return available[0] ?? null;
 }
 
-async function activeFilm(projectId) {
+async function readProject(projectId) {
   const first = await call('get_project', { project_id: projectId });
   const second = await call('get_project', { project_id: projectId });
-  const project = { projectId, name: first.name,
+  return { projectId, name: first.name,
     createdAt: first.created_at && first.created_at === second.created_at ? first.created_at : null };
+}
+
+async function activeFilm(projectId, known) {
+  const project = known ?? await readProject(projectId);
   const data = journal.findFilm(project);
   if (!project.createdAt && !data) {
     refuse('project.identity_uncertain', 'The studio project has no stable creation date', { project, candidates: [] });
@@ -758,7 +766,7 @@ function readFilmObject(projectId, target) {
   });
 }
 
-async function stepSnapshot(projectId, step, read = (target) => readFilmObject(projectId, target)) {
+async function stepSnapshot(projectId, step, read = (target) => readFilmObject(projectId, target), hash = mediaHash) {
   const links = step.links ?? {};
   const shot = links.shotId && await read({ type: 'shot', id: links.shotId });
   const sceneId = links.sceneId ?? shot?.scene_id;
@@ -782,7 +790,7 @@ async function stepSnapshot(projectId, step, read = (target) => readFilmObject(p
   const files = new Set([links.path, shot?.frame_image_path, scene?.establishing_frame_path,
     asset?.primary_image, take?.path, earlierTake?.path, ...references.map((ref) => ref.image_path),
     ...assets.map((entry) => entry?.primary_image), ...(approvedTakes ?? []).map((entry) => entry.path)].filter(Boolean));
-  const fileHashes = Object.fromEntries(await Promise.all([...files].map(async (file) => [file, await mediaHash(file)])));
+  const fileHashes = Object.fromEntries(await Promise.all([...files].map(async (file) => [file, await hash(file)])));
   return { shot, scene, asset, take, earlierTake, references, fileHashes, assets: assets.filter(Boolean), timeline, clipIds, approvedTakes };
 }
 
@@ -1554,6 +1562,143 @@ async function materialize(record) {
   }
   return record;
 }
+// Whether a file can be read, without reading it whole.
+async function readableFile(file) {
+  if (typeof file !== 'string' || !file.startsWith('/assets/')) return null;
+  try {
+    const { headers } = await request(assetUrl(file), { method: 'HEAD' });
+    return headers.get('content-length') === '0' ? null : true;
+  } catch (error) {
+    if (error.details?.status === 404) return null;
+    throw error;
+  }
+}
+
+// The studio reads its files from a disk, so it is not asked for hundreds of them at once.
+async function readFiles(files, read) {
+  const waiting = [...files];
+  const found = {};
+  await Promise.all(Array.from({ length: 16 }, async () => {
+    for (let file; (file = waiting.pop());) found[file] = await read(file);
+  }));
+  return found;
+}
+
+// Everything the rules of the flow need to know about a film, read from the studio once.
+async function readFacts(project, data) {
+  const list = async (type) => {
+    const value = await call('list_' + type, { project_id: project.projectId });
+    return Array.isArray(value) ? value : value[type] ?? [];
+  };
+  const [scenes, shots, assets] = await Promise.all(['scenes', 'shots', 'assets'].map(list));
+  const frames = new Set(shots.filter(({ hidden }) => !hidden).map((shot) => shot.frame_image_path).filter(Boolean));
+  const others = new Set([...shots.flatMap((shot) => (shot.video_takes ?? []).map(({ path: file }) => file)),
+    ...assets.map(({ primary_image: file }) => file), ...(data?.shots ?? []).map(({ readyMaterial }) => readyMaterial?.path)]
+    .filter((file) => file && !frames.has(file)));
+  const files = { ...await readFiles(others, readableFile), ...await readFiles(frames, mediaHash) };
+  return { setup: readRecord(journal.folder), journal: data,
+    studio: { project: { id: project.projectId, createdAt: project.createdAt }, scenes, shots, assets, files } };
+}
+
+// Answers from the facts instead of asking the studio again.
+function factsReader(projectId, { studio }) {
+  const rows = { scene: studio.scenes, shot: studio.shots, asset: studio.assets };
+  const other = cachedReader(projectId);
+  const hashes = new Map(Object.entries(studio.files).filter(([, value]) => value !== true));
+  return {
+    read: async (target) => rows[target.type] ? rows[target.type].find(({ id }) => id === target.id) ?? null : other(target),
+    async hash(file) {
+      if (!hashes.has(file)) hashes.set(file, mediaHash(file));
+      return hashes.get(file);
+    },
+  };
+}
+
+// The main models of the film and those for other kinds of work, each with what is known about it here.
+async function filmModels(data) {
+  const chosen = [...Object.entries(data?.plan?.models ?? {}).map(([kind, modelId]) => ({ kind, modelId })),
+    ...(data?.flow?.models ?? []).map(({ kind, modelId }) => ({ kind, modelId }))];
+  if (!chosen.length) return [];
+  const { models } = await modelCatalogue();
+  return chosen.map(({ kind, modelId }) => {
+    const { installed = null, confirmed = null } = models.find((model) => model.modelId === modelId) ?? {};
+    return { kind, modelId, installed, confirmed };
+  });
+}
+
+async function modelCatalogue() {
+  const { readEngine } = require('../../aimovie-start/scripts/engine.cjs');
+  const { readModels } = require('../../aimovie-start/scripts/models.cjs');
+  const [drivers, comfyConfig] = await Promise.all([call('get_all_drivers'), rawConfig()]);
+  // Which program answers does not matter here, only which files it sees.
+  const engine = await readEngine(comfyConfig, { remote: true, probe: async () => null, timeout: 3000 });
+  return readModels({ drivers, comfyConfig, engine, record: readRecord(journal.folder),
+    generations: journal.projects().flatMap(({ generations }) => generations ?? []) });
+}
+
+const inFlow = (data) => Boolean(data?.flow?.openedAt);
+
+function flowSummary(facts, state, { film, models = [] }) {
+  const { journal: data } = facts;
+  return {
+    state: film, position: inFlow(data) ? state.position : null, lastPosition: null,
+    scenes: state.scenes.map(({ planSceneId = null, sceneId = null, name, flowStep, needs, inPlan, leftOut, skipped }) =>
+      ({ planSceneId, sceneId, name, flowStep, needs, inPlan, leftOut, skipped })),
+    lost: flow.lostResults(facts, state), found: flow.foundWork(facts, state), outsidePlan: state.outsidePlan, models,
+    skips: (data?.flow?.skips ?? []).map((skip) => skip.scene ? { ...skip, scene: journal.namedScene(data, skip.scene) } : skip),
+    folder: data ? path.join(journal.folder, data.key) : null,
+  };
+}
+
+function shownPosition({ position, scenes }) {
+  return { flowStep: position.flowStep, ...(position.scene?.sceneId ? { sceneId: position.scene.sceneId } : {}),
+    scenes: scenes.map(({ sceneId, name, flowStep }) => ({ ...(sceneId ? { sceneId } : {}), name, flowStep })) };
+}
+
+function savedPosition(data) {
+  const last = data?.flow?.lastPosition;
+  return last ? { at: last.at, flowStep: last.flowStep } : null;
+}
+
+// Pairs each studio project with its journal. Without a creation date on both sides only the ID can tell.
+async function listFilms() {
+  const saved = journal.projects();
+  const row = (data, state) => ({ key: data.key, projectId: data.projectId, createdAt: data.createdAt ?? null,
+    name: data.name, state, lastPosition: savedPosition(data) });
+  let found;
+  try {
+    await discover();
+    const value = await call('list_projects');
+    found = Array.isArray(value) ? value : value.projects ?? [];
+  } catch (error) {
+    if (error.code !== 'studio.unavailable') throw error;
+    return { studio: 'unavailable', films: saved.map((data) => row(data, 'unknown')) };
+  }
+  const setupTest = journal.setupTestProject();
+  const projects = found.filter(({ id, created_at: at }) => !(setupTest?.id === id && setupTest.createdAt === at));
+  const sameFilm = (data, { id, created_at: at }) => data.projectId === id && (!data.createdAt || !at || data.createdAt === at);
+  const known = saved.filter(({ projectId, createdAt }) => !setupTest?.id || projectId !== setupTest.id || createdAt !== setupTest.createdAt);
+  return { studio: 'available', films: [
+    ...known.map((data) => row(data, data.projectId && !projects.some((project) => sameFilm(data, project)) ? 'project_gone'
+      : inFlow(data) ? 'in_flow' : 'started_earlier')),
+    ...projects.filter((project) => !known.some((data) => sameFilm(data, project))).map(({ id, name, created_at: at }) =>
+      ({ key: null, projectId: id, createdAt: at ?? null, name, state: 'started_earlier', lastPosition: null })),
+  ] };
+}
+
+// The scenes and media are gone with the project, but the journal and the working files are still here.
+function reviewGone(data) {
+  const facts = journal.journalFacts(data);
+  facts.studio.project = null;
+  return { ...reviewSummary(data, 'available'), confirmed: false,
+    ...flowSummary(facts, flow.filmState(facts), { film: 'project_gone' }) };
+}
+
+function reviewOffline(data) {
+  return { ...reviewSummary(data, 'unavailable'), state: 'unknown', position: null,
+    lastPosition: data?.flow?.lastPosition ?? null, folder: data ? path.join(journal.folder, data.key) : null };
+}
+
 function reviewSummary(data, studio, differences = [], takes = []) {
   const steps = journal.workingSteps(data);
   const summary = {
@@ -1677,37 +1822,50 @@ async function reviewFilm(args) {
         projectId: known.projectId, createdAt: known.createdAt }] });
   }
   const projectId = args.project_id ?? known?.projectId;
-  if (!projectId) return reviewSummary(known, 'unavailable');
+  if (!projectId) return { ...reviewOffline(known), state: 'started_earlier' };
   try {
     await discover();
-    const { project, data } = await activeFilm(projectId);
+    let found;
+    try {
+      found = await readProject(projectId);
+    } catch (error) {
+      const gone = error.details?.status === 404 && !args.reservation_id && (known ?? offlineJournal(projectId));
+      if (!gone) throw error;
+      return reviewGone(gone);
+    }
+    if (known?.createdAt && found.createdAt && known.createdAt !== found.createdAt && !args.project_id) return reviewGone(known);
+    const { project, data } = await activeFilm(projectId, found);
     if (known && known.key !== data?.key) {
       refuse('project.identity_mismatch', 'The studio film does not match this journal',
         { project, candidates: [{ key: known.key, name: known.name, projectId: known.projectId, createdAt: known.createdAt }] });
     }
     if (args.reservation_id) return reviewReservation(args, data);
-    const shots = await call('list_shots', { project_id: projectId });
-    const approvals = new Map((data?.shots ?? []).map(({ id, approvedTakes }) =>
-      [id, new Set(approvedTakes?.map(({ takeId }) => takeId))]));
-    const takes = (Array.isArray(shots) ? shots : shots.shots ?? []).flatMap((shot) =>
-      (shot.video_takes ?? []).filter(({ id }) => !approvals.get(shot.id)?.has(id))
+    const [facts, models] = await Promise.all([readFacts(project, data), filmModels(data)]);
+    const answers = new Map((data?.shots ?? []).map(({ id, approvedTakes = [], declinedTakes = [] }) =>
+      [id, new Set([...approvedTakes, ...declinedTakes].map(({ takeId }) => takeId))]));
+    const takes = facts.studio.shots.flatMap((shot) =>
+      (shot.video_takes ?? []).filter(({ id }) => !answers.get(shot.id)?.has(id))
         .map(({ id, path }) => ({ shotId: shot.id, takeId: id, path })));
-    if (!data) return { ...reviewSummary(null, 'available', [], takes), name: project.name };
+    const state = flow.filmState(facts);
+    const summary = flowSummary(facts, state, { film: inFlow(data) ? 'in_flow' : 'started_earlier', models });
+    if (!data) return { ...reviewSummary(null, 'available', [], takes), name: project.name, ...summary };
+    const { read, hash } = factsReader(projectId, facts);
     const differences = [];
     const descriptions = [];
     const steps = journal.workingSteps(data);
     for (const step of steps) {
       if (step.status !== 'done' || !step.fingerprint) continue;
-      const snapshot = await stepSnapshot(projectId, step);
+      const snapshot = await stepSnapshot(projectId, step, read, hash);
       const { changed, description } = journal.stepChanges(step, snapshot);
       if (description !== undefined) descriptions.push({ stepId: step.id, description });
       if (changed.length) differences.push({ stepId: step.id, changed });
     }
-    const updated = journal.recordReview({ key: data.key, revision: data.revision, differences, descriptions });
-    return reviewSummary(updated.data, 'available', differences, takes);
+    const updated = journal.recordReview({ key: data.key, revision: data.revision, differences, descriptions,
+      position: inFlow(data) ? shownPosition(state) : undefined });
+    return { ...reviewSummary(updated.data, 'available', differences, takes), ...summary };
   } catch (error) {
     if (error.code !== 'studio.unavailable' || args.reservation_id) throw error;
-    return reviewSummary(known ?? offlineJournal(projectId), 'unavailable');
+    return reviewOffline(known ?? offlineJournal(projectId));
   }
 }
 
@@ -2094,6 +2252,7 @@ async function main() {
   if (command === 'presets') return print(catalog(loadStudio(),{...args,section:operation ?? args.section}));
   if (command === 'health') return print(await (await request('/health')).json());
   if (flags.offline) check(['routes','schema'].includes(command),'Offline mode only supports routes and schema');
+  if (command === 'films') return print(await listFilms());
   if (command === 'review') return print(await reviewFilm(args));
   await discover();
   if (command === 'routes') return print([...routes].filter(([key,op])=>!operation || (key+' '+op.url).includes(operation))

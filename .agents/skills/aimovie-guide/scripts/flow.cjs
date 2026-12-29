@@ -265,4 +265,30 @@ function foundWork(facts, state = filmState(facts)) {
   });
 }
 
-module.exports = { filmState, finishedSteps, foundWork, missingFor, missingSteps, sameScene, sceneName, sceneReferences, storyboardVersion };
+// Results that once finished a step and are gone now. A scene that was deleted takes the rest with it.
+function lostResults(facts, state = filmState(facts)) {
+  const { journal, studio } = facts;
+  return state.scenes.filter(({ leftOut }) => !leftOut).flatMap((scene) => {
+    const open = (number) => scene.steps[number].state === 'open' ? scene.steps[number].needs : [];
+    const lost = (flowStep, object) => ({ flowStep, scene: sceneName(scene), object });
+    if (scene.sceneId && open(6).length) return [lost(6, { type: 'scene', id: scene.sceneId })];
+    const shots = new Map(studio.shots.map((shot) => [shot.id, shot]));
+    const references = open(7).flatMap(({ reason, reference }) => {
+      if (reason === 'reference_not_in_library') return reference.assetId ? [lost(7, { type: 'asset', id: reference.assetId })] : [];
+      const image = reason === 'reference_without_image' && studio.assets.find(({ id }) => id === reference.assetId).primary_image;
+      return image ? [lost(7, { type: 'media', id: image })] : [];
+    });
+    const frames = open(8).flatMap(({ reason, shotId }) => {
+      const frame = reason === 'frame_missing' && shots.get(shotId).frame_image_path;
+      return frame ? [lost(8, { type: 'media', id: frame })] : [];
+    });
+    const takes = open(9).flatMap(({ shotId }) => {
+      const row = journal?.shots.find(({ id }) => id === shotId);
+      return [...(row?.approvedTakes ?? []).map((take) => lost(9, { type: 'take', id: take?.takeId ?? take, shotId })),
+        ...(row?.readyMaterial ? [lost(9, { type: 'media', id: row.readyMaterial.path })] : [])];
+    });
+    return [...references, ...frames, ...takes];
+  });
+}
+
+module.exports = { filmState, finishedSteps, foundWork, lostResults, missingFor, missingSteps, sameScene, sceneName, sceneReferences, storyboardVersion };

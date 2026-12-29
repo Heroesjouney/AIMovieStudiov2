@@ -92,7 +92,7 @@ function describe({ type, driver }, { files, loaders, confirmed, starters, drive
   // A workflow that loads no model, and is not known to run here, hands the work to a service.
   const service = needsConsent && files?.length === 0;
   return {
-    modelId, name: driver.display_name.replace(/ \(ComfyUI\)$/, ''), type, local, kinds: kindsOf(type, driver),
+    modelId, name: (driver.display_name ?? modelId).replace(/ \(ComfyUI\)$/, ''), type, local, kinds: kindsOf(type, driver),
     maxReferences: referenceLimit(type, driver),
     installed: local ? installed : null,
     confirmed: local ? confirmed.has(modelId) : null,

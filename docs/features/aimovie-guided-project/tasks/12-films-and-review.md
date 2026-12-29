@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Show all films and the position of one film
@@ -171,11 +171,11 @@ With no film the agent offers to create one; with several it asks which one.
 
 ## Checklist
 
-- [ ] `studio.cjs`: one function that reads the project, scenes, shots, library, and media once and hands the facts to `flow.cjs`
-- [ ] `studio.cjs`: the command `films`, without the old test project
-- [ ] `studio.cjs`: new fields of `review`, except `unmatched` (T15) and `intake` (T16); save `lastPosition`
-- [ ] `fake-studio.cjs`: a film with 100 shots, deleted media, and a count of requests
-- [ ] `film.cjs`: builders for a film at each step
+- [x] `studio.cjs`: one function that reads the project, scenes, shots, library, and media once and hands the facts to `flow.cjs`
+- [x] `studio.cjs`: the command `films`, without the old test project
+- [x] `studio.cjs`: new fields of `review`, except `unmatched` (T15) and `intake` (T16); save `lastPosition`
+- [x] `fake-studio.cjs`: a film with 100 shots, deleted media, and a count of requests
+- [x] `film.cjs`: builders for a film at each step
 
 ## Edge cases
 
@@ -190,9 +190,9 @@ With no film the agent offers to create one; with several it asks which one.
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/films.test.cjs` and `node --test tests/skills/review.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] timed test with 100 shots
-- [ ] one set of studio reads for each command, checked by the request count
-- [ ] the review sends no change to the studio
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/films.test.cjs` and `node --test tests/skills/review.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] timed test with 100 shots
+- [x] one set of studio reads for each command, checked by the request count
+- [x] the review sends no change to the studio
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
