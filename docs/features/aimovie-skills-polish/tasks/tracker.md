@@ -41,5 +41,12 @@
 | [T31](./31-export-proof.md) | Check every render and name sound that export loses | app | neskor | M | T16, T17 | done | COMMIT |
 | [T32](./32-command-contract.md) | Refuse unknown fields and align commands with the contract | app | neskor | M | T18, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31 | done | COMMIT |
 | [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | neskor | S | T4 | done | COMMIT |
+| [T34](./34-step-fingerprints.md) | Tie a clip or reference step to its own objects | app | neskor | M | T27, T28 | todo | — |
+| [T35](./35-work-outside-plan.md) | Keep changes outside the plan away from planned steps | app | neskor | M | T34 | todo | — |
+| [T36](./36-continuation-record.md) | Keep the planned step and the source shot of a continuation | app | neskor | M | T30, T35 | todo | — |
+| [T37](./37-studio-description.md) | Accept the first description that the studio writes | app | neskor | S | T34 | todo | — |
+| [T38](./38-full-losses.md) | Name every loss and keep the previous state | app | neskor | M | T23 | todo | — |
+| [T39](./39-results-and-reasons.md) | Collect every saved result and report the real outcome | app | neskor | M | T24, T25, T32 | todo | — |
+| [T40](./40-locked-films.md) | Unlock undated films, angles, and repeated exports | app | neskor | M | T29, T31, T32 | todo | — |
 
-**Total:** 33 tasks: 5 of size S and 28 of size M. Sizes are relative; none is larger than one day. T21 to T33 fix the findings of the [review](../_review/review-2026-12-29.md).
+**Total:** 40 tasks: 6 of size S and 34 of size M. Sizes are relative; none is larger than one day. T21 to T33 fix the findings of the [review](../_review/review-2026-12-29.md). T34 to T40 fix the findings of the [second review](../_review/review-2026-12-29-2.md).

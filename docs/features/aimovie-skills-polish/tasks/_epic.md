@@ -104,8 +104,15 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T31](./31-export-proof.md) | Check every render and name sound that export loses | app | T16, T17 | a resumed render passes the same checks as a direct one, and lost sound is named before export |
 | [T32](./32-command-contract.md) | Refuse unknown fields and align commands with the contract | app | T18, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31 | a misspelled field is refused by name, and help, errors, and the contract agree |
 | [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | T4 | each of the three criteria has a test that fails when the behaviour is removed |
+| [T34](./34-step-fingerprints.md) | Tie a clip or reference step to its own objects | app | T27, T28 | three clip steps and two reference steps done in turn each complete and never reopen one another |
+| [T35](./35-work-outside-plan.md) | Keep changes outside the plan away from planned steps | app | T34 | changing an object that is not in the plan completes no planned step and is reported as outside the plan, and the contract says so |
+| [T36](./36-continuation-record.md) | Keep the planned step and the source shot of a continuation | app | T30, T35 | a failed or interrupted continuation keeps its step on the new shot, and a resumed one still knows its source and recipe differences |
+| [T37](./37-studio-description.md) | Accept the first description that the studio writes | app | T34 | the background description does not reopen a finished image step, and a later edit of it still does |
+| [T38](./38-full-losses.md) | Name every loss and keep the previous state | app | T23 | film deletion names its edit and media, and syncing or reordering respects reservations and records the old values |
+| [T39](./39-results-and-reasons.md) | Collect every saved result and report the real outcome | app | T24, T25, T32 | names with special characters are collected, remote takes are reported, and refused or lost work names its real outcome |
+| [T40](./40-locked-films.md) | Unlock undated films, angles, and repeated exports | app | T29, T31, T32 | an undated film can be started or refused as another film, angles run only as a job, and accepted losses hold for the next export |
 
-T21 to T33 fix the findings of the [review](../_review/review-2026-12-29.md). They are not drawn in the task map; their dependencies are in the table.
+T21 to T33 fix the findings of the [review](../_review/review-2026-12-29.md). T34 to T40 fix the findings of the [second review](../_review/review-2026-12-29-2.md). They are not drawn in the task map; their dependencies are in the table.
 
 ## Risks / Hard rules
 
