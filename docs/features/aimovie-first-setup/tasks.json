@@ -779,7 +779,7 @@
         "tests/skills/setup-test-start.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/38-older-test-consent.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T39",

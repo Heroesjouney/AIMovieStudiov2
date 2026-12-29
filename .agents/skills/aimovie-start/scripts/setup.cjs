@@ -724,13 +724,13 @@ function chooseTest(record, context, usable) {
   }
   if (selected.withheld.some(({ reason }) => reason === 'image_first')
       && record.consents.some((entry) => entry.kind === 'test' && entry.items.some(
-        (item) => item.model === 'video' && !item.usedAt))) {
+        (item) => item.model === 'video' && !rules.consentSpent(record, entry, item)))) {
     throw new rules.SetupError('model.image_first', 'Confirm the test image before the video.', {}, 2);
   }
   if (!selected.items.length && selected.withheld.some(({ reason }) => reason === 'not_ready')) modelNotReady(context);
   const consents = record.consents.filter(({ kind }) => kind === 'test');
   const reason = !consents.length ? 'none_recorded'
-    : consents.every(({ items }) => items.every(({ usedAt }) => usedAt)) ? 'used_up' : 'changed';
+    : consents.every((entry) => entry.items.every((item) => rules.consentSpent(record, entry, item))) ? 'used_up' : 'changed';
   throw new rules.SetupError('consent.required', 'Agree to the exact test before starting it.', { reasons: [reason] }, 2);
 }
 
@@ -909,7 +909,7 @@ function testView(record, now, observed = 'not_responding') {
   const { model, test } = latest;
   const consent = record.consents.find(({ id }) => id === test.consentId);
   const nextTest = model === 'image' && test.state === 'succeeded'
-    && consent.items.some((item) => item.model === 'video' && !item.usedAt) ? 'video' : null;
+    && consent.items.some((item) => item.model === 'video' && !rules.consentSpent(record, consent, item)) ? 'video' : null;
   const result = test.result ?? record.models[model].confirmation?.result;
   return { testId: test.id, model, state: test.state, engine: observed,
     elapsedSeconds: Math.max(0, Math.floor((+now - Date.parse(test.startedAt)) / 1000)),

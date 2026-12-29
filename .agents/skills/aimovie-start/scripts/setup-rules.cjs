@@ -582,16 +582,23 @@ function changedFields(kind, agreed, current) {
     : agreed[field] !== current[field]);
 }
 
+// An agreement given before the latest attempt of a model must not start a repeat of it.
+function consentSpent(record, consent, item) {
+  if (item.usedAt) return true;
+  const latest = consent.kind === 'test' ? record.models[item.model].test : null;
+  return Boolean(latest && Date.parse(consent.at) <= Date.parse(latest.startedAt));
+}
+
 function matchConsent(record, kind, items, { satisfied = () => false } = {}) {
   const key = consentFields[kind][0];
   const candidates = record.consents.filter((consent) => consent.kind === kind).reverse();
   let usedUp = false;
   let closest = null;
   for (const consent of candidates) {
-    const unused = consent.items.filter((entry) => !entry.usedAt);
+    const unused = consent.items.filter((entry) => !consentSpent(record, consent, entry));
     const active = unused.filter((entry) => !satisfied(entry));
     if (items.length && items.every((item) => consent.items.some((entry) =>
-      entry.usedAt && changedFields(kind, entry, item).length === 0))) usedUp = true;
+      consentSpent(record, consent, entry) && changedFields(kind, entry, item).length === 0))) usedUp = true;
     const pool = [...active];
     const changes = [];
     for (const item of items) {
@@ -676,7 +683,7 @@ function downloadSpace(items) {
   });
 }
 
-Object.assign(module.exports, { storeOffer, acceptOffer, matchConsent, videoDownloadsAllowed,
+Object.assign(module.exports, { storeOffer, acceptOffer, consentSpent, matchConsent, videoDownloadsAllowed,
   downloadSelection, downloadSpace, changedFields });
 
 function activeTest(record) {

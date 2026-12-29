@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup-rules.cjs", ".agents/sk
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T38 — Ignore test agreements older than the latest attempt
@@ -78,9 +78,9 @@ An agreement that is too old gives `used_up`.
 
 ## Checklist
 
-- [ ] Write failing rule and command tests: two agreements, one failed attempt, a second `test start` — `tests/skills/setup-consent-rules.test.cjs`, `tests/skills/setup-test-start.test.cjs`
-- [ ] Filter test consents by the start of the latest attempt of that model — `scripts/setup-rules.cjs`
-- [ ] Give `nextTest` the same rule — `scripts/setup.cjs`
+- [x] Write failing rule and command tests: two agreements, one failed attempt, a second `test start` — `tests/skills/setup-consent-rules.test.cjs`, `tests/skills/setup-test-start.test.cjs`
+- [x] Filter test consents by the start of the latest attempt of that model — `scripts/setup-rules.cjs`
+- [x] Give `nextTest` the same rule — `scripts/setup.cjs`
 
 ## Edge cases
 
@@ -92,8 +92,8 @@ An agreement that is too old gives `used_up`.
 
 ## Definition of Done
 
-- [ ] Tests in setup-consent-rules.test.cjs and setup-test-start.test.cjs show that a second start after a failure sends no generation
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Tests in setup-consent-rules.test.cjs and setup-test-start.test.cjs show that a second start after a failure sends no generation
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

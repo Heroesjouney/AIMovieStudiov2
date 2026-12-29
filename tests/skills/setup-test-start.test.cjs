@@ -181,3 +181,43 @@ test('nothing is sent when too little of the limit remains for an answer', async
   await assert.rejects(f.app.testStart({ ...f.options, inspect, readLimit: 500, startLimit: 1000 }), { code: 'test.failed' });
   assert.equal(f.studio.count(image), 0);
 });
+
+test('an unused older agreement never repeats a failed test', async (t) => {
+  const f = await fixture(t);
+  await agreed(f, 'image');
+  await agreed(f, 'image');
+  f.studio.respond(image, () => ({ job_id: 'job', status: 'failed', error_message: 'node refused' }));
+  await assert.rejects(f.app.testStart(f.options), { code: 'test.failed' });
+  await assert.rejects(f.app.testStart(f.options), (error) => {
+    assert.equal(error.code, 'consent.required');
+    assert.deepEqual(error.details.reasons, ['used_up']);
+    return true;
+  });
+  assert.equal(f.studio.count(image), 1);
+  f.studio.respond(image, () => accepted);
+  await agreed(f, 'image');
+  assert.equal((await f.app.testStart(f.options)).state, 'running');
+});
+
+test('the next test is not announced when the agreement is older than the last video attempt', async (t) => {
+  const f = await fixture(t);
+  f.studio.respond(image, () => accepted);
+  const offer = await f.app.testOffer(undefined, f.options);
+  await f.app.saveConsent({ offerId: offer.offerId, words: 'Run both' }, f.directory);
+  await f.app.testStart(f.options);
+  const succeed = (videoAttempt) => rules.updateRecord((record) => {
+    const { image: tested, video } = record.models;
+    Object.assign(tested.test, { state: 'succeeded', endedAt: new Date().toISOString() });
+    if (!videoAttempt) return;
+    record.consents.push({ id: 'consent-00000000-0000-4000-8000-000000000009', kind: 'test', words: 'Yes',
+      at: tested.test.startedAt, items: [{ model: 'video', studioModelId: 'ltx_video_2_3', usedAt: tested.test.startedAt }] });
+    video.test = { id: 'test-00000000-0000-4000-8000-000000000009', state: 'failed',
+      consentId: 'consent-00000000-0000-4000-8000-000000000009',
+      startedAt: new Date(Date.parse(tested.test.startedAt) - 1).toISOString(), endedAt: tested.test.startedAt };
+    record.consents[0].at = new Date(Date.parse(tested.test.startedAt) - 1).toISOString();
+  }, f.directory);
+  await succeed(false);
+  assert.equal((await f.app.testStatus(f.options)).nextTest, 'video');
+  await succeed(true);
+  assert.equal((await f.app.testStatus(f.options)).nextTest, null);
+});

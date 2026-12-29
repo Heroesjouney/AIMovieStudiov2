@@ -67,3 +67,26 @@ test('space accounts for each disk, including the reserve over already received 
     { path: '/b', free: 111, needed: 110, missing: 0 },
   ]);
 });
+
+test('a test agreement counts only when it is newer than the latest attempt of the same model', () => {
+  const at = (minute) => '2026-12-28T10:0' + minute + ':00.000Z';
+  const image = { model: 'image', studioModelId: 'z_image' };
+  const video = { model: 'video', studioModelId: 'ltx_video_2_3' };
+  const agreed = (minute, items) => {
+    const record = setupRecord();
+    const offer = rules.storeOffer(record, 'test', items, at(minute));
+    rules.acceptOffer(record, offer.id, 'Yes', at(minute));
+    return record;
+  };
+  const attempt = (record, model, minute) => { record.models[model].test = { startedAt: at(minute), state: 'failed' }; };
+  for (const [minute, reason] of [[1, 'used_up'], [2, 'used_up'], [3, undefined]]) {
+    const record = agreed(minute, [image]);
+    attempt(record, 'image', 2);
+    const match = rules.matchConsent(record, 'test', [image]);
+    assert.equal(match.reason, reason, 'agreed at minute ' + minute);
+    assert.equal(Boolean(match.consent), !reason);
+  }
+  const both = agreed(1, [image, video]);
+  attempt(both, 'image', 2);
+  assert.ok(rules.matchConsent(both, 'test', [video]).consent, 'only attempts of the video count for the video');
+});
