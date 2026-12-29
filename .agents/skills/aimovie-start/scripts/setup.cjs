@@ -87,6 +87,7 @@ const comfyUpdate = 'https://docs.comfy.org/installation/update_comfyui';
 const modelFolders = {
   unet: { api: 'diffusion_models', names: ['diffusion_models', 'unet'] },
   clip: { api: 'text_encoders', names: ['text_encoders', 'clip'] },
+  text_encoders: { api: 'text_encoders', names: ['text_encoders', 'clip'] },
 };
 
 function engineFolderState(record, observed) {

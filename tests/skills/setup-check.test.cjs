@@ -189,3 +189,22 @@ test('a file list that the engine did not return proves nothing but is still nam
     return true;
   });
 });
+
+test('the video text encoder is found in the older clip folder', async (t) => {
+  const { check } = load();
+  const all = readSources();
+  const spec = all.models.find(({ id }) => id === 'video');
+  const encoder = spec.files.find(({ folder }) => folder === 'text_encoders');
+  const engine = await startFakeEngine({ files: { text_encoders: [encoder.name] } });
+  t.after(engine.stop);
+  const models = join(engine.cwd, 'models');
+  for (const folder of ['clip', 'text_encoders', 'checkpoints']) await fs.mkdir(join(models, folder), { recursive: true });
+  await fs.writeFile(join(models, 'clip', encoder.name), 'small');
+  const files = spec.files.map((file) => file === encoder ? { ...file, size: 5 } : file);
+  const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: models } });
+  t.after(studio.stop);
+  const report = await check('video', { directory: studio.progressDir, studio: { origin: studio.url },
+    sources: { ...all, models: all.models.map((model) => model === spec ? { ...spec, files } : model) },
+    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } });
+  assert.equal(report.models.video.files.find(({ name }) => name === encoder.name).state, 'not_compared');
+});

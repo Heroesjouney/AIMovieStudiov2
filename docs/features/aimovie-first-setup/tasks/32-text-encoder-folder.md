@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", "tests/skills/set
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T32 — Find the video text encoder in the older clip folder
@@ -77,8 +77,8 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Write failing tests: Gemma only in `clip`, and a layout where only `clip` exists — `tests/skills/setup-check.test.cjs`, `tests/skills/setup-download.test.cjs`
-- [ ] Add the `text_encoders` pair — `scripts/setup.cjs`
+- [x] Write failing tests: Gemma only in `clip`, and a layout where only `clip` exists — `tests/skills/setup-check.test.cjs`, `tests/skills/setup-download.test.cjs`
+- [x] Add the `text_encoders` pair — `scripts/setup.cjs`
 
 ## Edge cases
 
@@ -90,8 +90,8 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] Tests in setup-check.test.cjs and setup-download.test.cjs find Gemma in clip and offer clip as the destination when it is the only folder
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Tests in setup-check.test.cjs and setup-download.test.cjs find Gemma in clip and offer clip as the destination when it is the only folder
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

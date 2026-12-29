@@ -166,3 +166,29 @@ test('a stale models setting never sends files past the folders of the running e
   }, studio.progressDir);
   assert.ok(inside(await downloadList('video', options), own), 'a stale checkpoints folder comes later too');
 });
+
+test('the video text encoder goes to the older clip folder only when it is the one that exists', async (t) => {
+  const { downloadList } = load();
+  const engine = await startFakeEngine();
+  t.after(engine.stop);
+  const models = join(await fs.realpath(engine.cwd), 'models');
+  for (const folder of ['clip', 'checkpoints']) await fs.mkdir(join(models, folder), { recursive: true });
+  const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: models } });
+  t.after(studio.stop);
+  await rules.updateRecord((record) => {
+    record.models.image.confirmation = { at: new Date().toISOString(), studioModelId: 'z_image', provenBy: 'tool',
+      testId: 'test-00000000-0000-4000-8000-000000000001',
+      result: { path: '/assets/generated/x.png', sha256: 'a'.repeat(64) } };
+  }, studio.progressDir);
+  const { name } = rules.readSources().models[1].files.find(({ folder }) => folder === 'text_encoders');
+  const destination = async () => (await downloadList('video', { directory: studio.progressDir,
+    studio: { origin: studio.url }, storage: async () => ({ path: '/', free: 1e12 }),
+    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) },
+  })).items.find((item) => item.name === name).destination;
+  assert.equal(await destination(), join(models, 'clip', name));
+  await fs.mkdir(join(models, 'text_encoders'));
+  assert.equal(await destination(), join(models, 'text_encoders', name));
+  await fs.rmdir(join(models, 'text_encoders'));
+  await fs.symlink(join(models, 'clip'), join(models, 'text_encoders'), 'junction');
+  assert.equal(await destination(), join(models, 'clip', name));
+});
