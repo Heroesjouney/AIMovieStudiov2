@@ -22,7 +22,10 @@ import {
   type AssetResponse,
   type VideoTake,
   type DriverInfo,
+  ApiError,
 } from "@/lib/api";
+import { toast } from "@/lib/feedback";
+import { useDialog } from "@/lib/useDialog";
 import {
   Camera, Loader2, Film, Video, Mic, Image as ImageIcon,
   Plus, Send, Check, X, AlertCircle, Play,
@@ -561,7 +564,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
     setAudioLoading(true);
     listAudioFiles(projectId)
       .then((res) => setAudioFiles(res.files || []))
-      .catch((err) => console.error("Failed to load audio:", err))
+      .catch((err) => { loadedPickersRef.current.delete("audio"); toast.error("Couldn’t load audio", err); })
       .finally(() => setAudioLoading(false));
   }, [activePicker, projectId]);
 
@@ -572,7 +575,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
     setUploadedVideosLoading(true);
     listVideoAssets(projectId)
       .then((res) => setUploadedVideos(res.videos || []))
-      .catch((err) => console.error("Failed to load video assets:", err))
+      .catch((err) => { loadedPickersRef.current.delete("refVideo"); toast.error("Couldn’t load videos", err); })
       .finally(() => setUploadedVideosLoading(false));
   }, [activePicker, projectId]);
 
@@ -584,7 +587,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
     setUploadedImagesLoading(true);
     listImageAssets(projectId)
       .then((res) => setUploadedImages(res.images || []))
-      .catch((err) => console.error("Failed to load image assets:", err))
+      .catch((err) => { loadedPickersRef.current.delete("images"); toast.error("Couldn’t load images", err); })
       .finally(() => setUploadedImagesLoading(false));
   }, [activePicker, projectId]);
 
@@ -608,7 +611,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
 
     console.log(`[CameraDirector] resuming poll for video job ${job.job_id} (${job.is_long_take ? "long take" : "regular"})`);
     setGenerating(true);
-    setStatus("Resuming video status check...");
+    setStatus("Resuming video status check…");
     startElapsedTimer();
 
     const generation = ++pollGenerationRef.current;
@@ -860,7 +863,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
 
     const totalSegments = validKeyframes - 1;
     const totalDuration = totalSegments * segmentDuration;
-    setStatus(`Starting long take: ${totalSegments} segments × ${segmentDuration}s = ${totalDuration}s...`);
+    setStatus(`Starting long take: ${totalSegments} segments × ${segmentDuration}s = ${totalDuration}s…`);
     setLongTakeProgress({ current: 0, total: totalSegments });
 
     try {
@@ -991,12 +994,12 @@ export function CameraDirector({ projectId }: { projectId: string }) {
             setActiveVideoJob(null);
             return;
           } else if (st.status === "stitching") {
-            setStatus("Stitching segments...");
+            setStatus("Stitching segments…");
           } else if (st.status === "preparing") {
             const t2i = st.t2i_progress;
             setStatus(t2i
               ? `Generating keyframe images... (${t2i.current}/${t2i.total})`
-              : "Preparing keyframe images...");
+              : "Preparing keyframe images…");
           } else {
             setStatus(`Generating segment ${st.progress.current}/${st.progress.total}...`);
           }
@@ -1065,7 +1068,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
     pollRef.current = null;
     setGenerating(true);
     setError(null);
-    setStatus("Submitting video generation...");
+    setStatus("Submitting video generation…");
 
     // Save prompt to history
     if (prompt.trim()) {
@@ -1162,7 +1165,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
       });
 
       if (!isCurrent()) return;
-      setStatus("Generating video...");
+      setStatus("Generating video…");
 
       // Sequential polling (same pattern as Long Take): the status endpoint
       // persists the take inside the poll when it completes, so overlapping
@@ -1281,7 +1284,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
       const fresh = await fetchShots(projectId);
       useStudioStore.getState().setShots(fresh);
     } catch (err) {
-      console.error("Failed to select take:", err);
+      toast.error("Couldn’t switch takes", err);
     }
   };
 
@@ -1294,8 +1297,8 @@ export function CameraDirector({ projectId }: { projectId: string }) {
     } catch (err) {
       console.error("Failed to delete take:", err);
       const msg = err instanceof Error ? err.message : "Failed to delete take";
-      if (msg.includes("404")) {
-        setError("Shot or take not found — server may have reloaded. Refreshing shots...");
+      if (err instanceof ApiError && err.status === 404) {
+        setError("Shot or take not found — server may have reloaded. Refreshing shots…");
         const fresh = await fetchShots(projectId);
         useStudioStore.getState().setShots(fresh);
       } else {
@@ -1399,7 +1402,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                       {selectedShot.video_takes.length} take{selectedShot.video_takes.length > 1 ? "s" : ""}
                     </span>
                   ) : (
-                    <span className="text-xs text-studio-muted/50">No takes yet</span>
+                    <span className="text-xs text-studio-muted">No takes yet</span>
                   )}
                 </div>
               </>
@@ -1414,7 +1417,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
           <div className="mb-4 p-2.5 bg-studio-panel/60 rounded-lg border border-studio-border/70">
             <div className="flex items-center gap-1.5 mb-2">
               <Route className="w-3.5 h-3.5 text-studio-accent" />
-              <span className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider">
                 Continuity Chain
               </span>
             </div>
@@ -1426,10 +1429,10 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                     <img src={continuitySource.last_frame_path} alt="" className="w-full h-full object-cover" />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[10px] text-studio-text truncate max-w-[140px]">
+                    <span className="text-[11px] text-studio-text truncate max-w-[140px]">
                       {continuitySource.name || "Previous shot"}
                     </span>
-                    <span className={"text-[9px] " + (chainWillApply ? "text-studio-success" : "text-studio-muted/60")}>
+                    <span className={"text-[10px] " + (chainWillApply ? "text-studio-success" : "text-studio-muted/60")}>
                       {chainWillApply ? "→ anchors first frame" : firstFramePath ? "first frame set" : skipContinuity ? "skipped" : "chain ready"}
                     </span>
                   </div>
@@ -1442,8 +1445,8 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                     <img src={sceneEstablishingFrame} alt="" className="w-full h-full object-cover" />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[10px] text-studio-text">Establishing frame</span>
-                    <span className="text-[9px] text-studio-muted/60">scene identity lock</span>
+                    <span className="text-[11px] text-studio-text">Establishing frame</span>
+                    <span className="text-[10px] text-studio-muted">scene identity lock</span>
                   </div>
                 </div>
               )}
@@ -1475,16 +1478,16 @@ export function CameraDirector({ projectId }: { projectId: string }) {
         </div>
 
         {/* Mode description */}
-        <p className="text-[11px] text-studio-muted/60 mb-3 text-center">
+        <p className="text-[11px] text-studio-muted mb-3 text-center">
           {MODE_TABS.find((m) => m.id === mode)?.desc}
         </p>
 
         {/* ===== Model Selector ===== */}
         <div className="mb-3">
-          <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+          <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
             Video Model
           </label>
-          <select
+          <select aria-label="Video Model"
             value={selectedModelId}
             onChange={(e) => setSelectedModelId(e.target.value)}
             className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
@@ -1497,23 +1500,23 @@ export function CameraDirector({ projectId }: { projectId: string }) {
           </select>
           {/* Model capability badges */}
           <div className="flex flex-wrap gap-1.5 mt-2">
-            <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">
+            <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">
               Max {caps.maxDuration}s
             </span>
             {caps.supportsNegativePrompt && (
-              <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">Neg Prompt</span>
+              <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">Neg Prompt</span>
             )}
             {caps.supportsCameraControl && (
-              <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">Camera Ctrl</span>
+              <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">Camera Ctrl</span>
             )}
             {caps.supportsReferenceVideo && (
-              <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">Ref Video</span>
+              <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">Ref Video</span>
             )}
             {caps.supportsReferenceAudio && (
-              <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">Ref Audio</span>
+              <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">Ref Audio</span>
             )}
             {caps.supportsPromptEnhance && (
-              <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">Prompt Enhance</span>
+              <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">Prompt Enhance</span>
             )}
           </div>
         </div>
@@ -1521,7 +1524,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
         {/* ===== Reference Slots (mode-dependent, hidden in Long Take mode) ===== */}
         {mode !== "t2v" && !longTakeMode && (
           <div className="mb-3 space-y-1.5">
-            <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+            <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
               {mode === "i2v" ? "Frames" : mode === "ia2v" ? "Image + Audio" : "References"}
             </label>
 
@@ -1536,7 +1539,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                     value={firstFramePath}
                     onPick={() => setActivePicker("firstFrame")}
                     onClear={() => setFirstFramePath(null)}
-                    placeholder="Pick character/scene image..."
+                    placeholder="Pick character/scene image…"
                   />
                 )}
                 {caps.supportsReferenceAudio && (
@@ -1547,7 +1550,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                     value={refAudioPath}
                     onPick={() => setActivePicker("audio")}
                     onClear={() => setRefAudioPath(null)}
-                    placeholder="Pick audio for lip-sync / dialogue..."
+                    placeholder="Pick audio for lip-sync / dialogue…"
                   />
                 )}
                 {caps.supportsPromptEnhance && (
@@ -1583,7 +1586,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                       // last-frame chain — re-enable last-frame auto-fill.
                       lastFrameAutoRef.current = null;
                     }}
-                    placeholder="Pick frame, asset, or image..."
+                    placeholder="Pick frame, asset, or image…"
                   />
                 )}
                 {caps.supportsLastFrame && (
@@ -1594,7 +1597,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                     value={lastFramePath}
                     onPick={() => setActivePicker("lastFrame")}
                     onClear={() => setLastFramePath(null)}
-                    placeholder="Pick end frame for interpolation..."
+                    placeholder="Pick end frame for interpolation…"
                   />
                 )}
               </>
@@ -1609,7 +1612,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                 value={firstFramePath}
                 onPick={() => setActivePicker("firstFrame")}
                 onClear={() => setFirstFramePath(null)}
-                placeholder="Pick first frame (optional)..."
+                placeholder="Pick first frame (optional)…"
               />
             )}
             {mode === "r2v" && caps.supportsReferenceImages && (
@@ -1651,7 +1654,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                     value={refVideoPath}
                     onPick={() => setActivePicker("refVideo")}
                     onClear={() => setRefVideoPath(null)}
-                    placeholder="Pick video for motion transfer..."
+                    placeholder="Pick video for motion transfer…"
                   />
                 )}
                 {caps.supportsReferenceAudio && (
@@ -1662,7 +1665,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                     value={refAudioPath}
                     onPick={() => setActivePicker("audio")}
                     onClear={() => setRefAudioPath(null)}
-                    placeholder="Pick audio for voice/music lock..."
+                    placeholder="Pick audio for voice/music lock…"
                   />
                 )}
               </>
@@ -1673,7 +1676,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
         {/* ===== Prompt ===== */}
         <div className="mb-3">
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">
+            <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider">
               {longTakeMode ? "Global Scene Prompt" : "Prompt"}
             </label>
             <div className="flex items-center gap-2">
@@ -1681,7 +1684,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                 <div className="relative">
                   <button
                     onClick={() => setShowPromptHistory(!showPromptHistory)}
-                    className="text-[10px] text-studio-muted hover:text-studio-accent transition-colors flex items-center gap-1"
+                    className="text-[11px] text-studio-muted hover:text-studio-accent transition-colors flex items-center gap-1"
                   >
                     <Clock className="w-3 h-3" />
                     History
@@ -1702,7 +1705,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                   )}
                 </div>
               )}
-              <span className={`text-[10px] ${prompt.length > 500 ? "text-studio-danger" : "text-studio-muted/50"}`}>
+              <span className={`text-[11px] ${prompt.length > 500 ? "text-studio-danger" : "text-studio-muted/50"}`}>
                 {prompt.length} chars
               </span>
             </div>
@@ -1712,7 +1715,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={longTakeMode
               ? "Scene context: setting, mood, visual style... (per-keyframe action goes in keyframe prompts below)"
-              : "Describe the video motion, scene, and action..."}
+              : "Describe the video motion, scene, and action…"}
             rows={6}
             className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-2 text-xs text-studio-text focus:outline-none focus:border-studio-accent resize-y min-h-[120px]"
           />
@@ -1722,7 +1725,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
               <select
                 value={artStyle}
                 onChange={(e) => setArtStyle(e.target.value)}
-                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[10px] text-studio-text focus:border-studio-accent focus:outline-none"
+                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[11px] text-studio-text focus:border-studio-accent focus:outline-none"
               >
                 {STYLE_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
               </select>
@@ -1731,7 +1734,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
               <select
                 value={framing}
                 onChange={(e) => setFraming(e.target.value)}
-                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[10px] text-studio-text focus:border-studio-accent focus:outline-none"
+                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[11px] text-studio-text focus:border-studio-accent focus:outline-none"
               >
                 {FRAMING_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
               </select>
@@ -1740,7 +1743,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
               <select
                 value={lens}
                 onChange={(e) => setLens(e.target.value)}
-                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[10px] text-studio-text focus:border-studio-accent focus:outline-none"
+                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[11px] text-studio-text focus:border-studio-accent focus:outline-none"
               >
                 {LENS_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
               </select>
@@ -1749,7 +1752,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
               <select
                 value={lighting}
                 onChange={(e) => setLighting(e.target.value)}
-                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[10px] text-studio-text focus:border-studio-accent focus:outline-none"
+                className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[11px] text-studio-text focus:border-studio-accent focus:outline-none"
               >
                 {LIGHTING_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
               </select>
@@ -1757,21 +1760,21 @@ export function CameraDirector({ projectId }: { projectId: string }) {
             <select
               value={composition}
               onChange={(e) => setComposition(e.target.value)}
-              className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[10px] text-studio-text focus:border-studio-accent focus:outline-none"
+              className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[11px] text-studio-text focus:border-studio-accent focus:outline-none"
             >
               {COMPOSITION_OPTIONS.map((opt) => <option key={opt.label} value={opt.value}>{opt.label}</option>)}
             </select>
             <select
               value={cameraMovement}
               onChange={(e) => setCameraMovement(e.target.value)}
-              className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[10px] text-studio-text focus:border-studio-accent focus:outline-none"
+              className="bg-studio-panel border border-studio-border rounded-lg px-2 py-1 text-[11px] text-studio-text focus:border-studio-accent focus:outline-none"
             >
               {CAMERA_MOVEMENTS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
           </div>
           {/* Camera movement hint preview */}
           {cameraHint && (
-            <p className="text-[11px] text-studio-muted/50 mt-1.5 italic">
+            <p className="text-[11px] text-studio-muted mt-1.5 italic">
               Camera: {cameraHint}
             </p>
           )}
@@ -1782,11 +1785,11 @@ export function CameraDirector({ projectId }: { projectId: string }) {
           {/* Duration with presets — hidden in Long Take mode (segment duration replaces it) */}
           {!longTakeMode && (
           <div className="col-span-2">
-            <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+            <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
               Duration <span className="opacity-50">max {caps.maxDuration}s</span>
             </label>
             <div className="flex items-center gap-3">
-              <input
+              <input aria-label="Duration max s"
                 type="range"
                 min={1}
                 max={caps.maxDuration}
@@ -1802,7 +1805,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                 <button
                   key={p}
                   onClick={() => setDuration(p)}
-                  className={`px-2 py-0.5 text-[10px] rounded-md transition-all ${
+                  className={`px-2 py-0.5 text-[11px] rounded-md transition-all ${
                     duration === p
                       ? "bg-studio-accent/20 text-studio-accent border border-studio-accent/40"
                       : "bg-studio-panel border border-studio-border text-studio-muted hover:text-studio-text"
@@ -1836,7 +1839,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                 <Route className="w-3.5 h-3.5" />
                 Long Take Mode
                 {longTakeMode && (
-                  <span className="ml-auto text-[10px] opacity-70">
+                  <span className="ml-auto text-[11px] opacity-70">
                     {(() => {
                       const valid = keyframePaths.filter((kp, i) => kp || (keyframePrompts[i] || "").trim()).length;
                       return valid > 0
@@ -1854,11 +1857,11 @@ export function CameraDirector({ projectId }: { projectId: string }) {
             <div className="col-span-2 space-y-2">
               {/* Segment duration */}
               <div>
-                <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">
+                <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">
                   Segment Duration <span className="opacity-50">per keyframe pair</span>
                 </label>
                 <div className="flex items-center gap-3">
-                  <input
+                  <input aria-label="Segment Duration per keyframe pair"
                     type="range"
                     min={1}
                     max={caps.maxDuration}
@@ -1873,7 +1876,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
 
               {/* Keyframe cards — T2V is prompt-only, I2V/R2V allows image+prompt */}
               <div>
-                <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+                <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
                   Keyframes ({keyframePaths.length}) — ordered: start → end
                   <span className="normal-case font-normal opacity-60 ml-1">
                     {mode === "t2v" ? "· prompt per keyframe, images auto-generated" : "· image, prompt, or both per keyframe"}
@@ -1892,7 +1895,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                         ) : mode === "t2v" ? (
                           <div className="w-full h-20 flex flex-col items-center justify-center gap-1 rounded-lg border border-studio-border bg-studio-panel/50">
                             <Type className="w-4 h-4 text-studio-muted/60" />
-                            <span className="text-[9px] text-studio-muted/60">Prompt-defined</span>
+                            <span className="text-[10px] text-studio-muted">Prompt-defined</span>
                           </div>
                         ) : (
                           <button
@@ -1903,10 +1906,10 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                             className="w-full h-20 flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-studio-border text-studio-muted hover:text-studio-accent hover:border-studio-accent/40 transition-all"
                           >
                             <ImageIcon className="w-4 h-4" />
-                            <span className="text-[9px]">Add image</span>
+                            <span className="text-[10px]">Add image</span>
                           </button>
                         )}
-                        <span className="absolute top-0.5 left-0.5 text-[9px] bg-studio-bg/80 text-studio-text px-1 rounded">
+                        <span className="absolute top-0.5 left-0.5 text-[10px] bg-studio-bg/80 text-studio-text px-1 rounded">
                           {idx === 0 ? "Start" : idx === keyframePaths.length - 1 ? "End" : `KF${idx}`}
                         </span>
                         {kp && (
@@ -1945,7 +1948,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                         placeholder={idx === 0
                           ? "Starting state (optional)"
                           : `Action by ${idx === keyframePaths.length - 1 ? "end" : `KF${idx}`}`}
-                        className={`w-full bg-studio-panel border rounded-md px-1.5 py-1 text-[10px] text-studio-text focus:outline-none focus:border-studio-accent placeholder:text-studio-muted/40 ${
+                        className={`w-full bg-studio-panel border rounded-md px-1.5 py-1 text-[11px] text-studio-text focus:outline-none focus:border-studio-accent placeholder:text-studio-muted/40 ${
                           mode === "t2v" ? "border-studio-accent/30" : "border-studio-border"
                         }`}
                       />
@@ -1970,7 +1973,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
               {sceneEstablishingFrame && keyframePaths.length > 0 && !keyframePaths[0] && !skipContinuity && (
                 <div className="flex items-center gap-2 px-2.5 py-1.5 bg-studio-accent/5 rounded-lg border border-studio-accent/20">
                   <img src={sceneEstablishingFrame} alt="" className="w-8 h-6 rounded object-cover border border-studio-border shrink-0" />
-                  <span className="text-[10px] text-studio-muted">
+                  <span className="text-[11px] text-studio-muted">
                     First keyframe will use the scene's establishing frame for continuity
                   </span>
                 </div>
@@ -1994,10 +1997,10 @@ export function CameraDirector({ projectId }: { projectId: string }) {
             </div>
           )}
           <div>
-            <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+            <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
               Resolution
             </label>
-            <select
+            <select aria-label="Resolution"
               value={resolutionQuality}
               onChange={(e) => setResolutionQuality(e.target.value)}
               className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
@@ -2010,7 +2013,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
 
           {/* Aspect ratio */}
           <div className="col-span-2">
-            <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+            <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
               Aspect Ratio
             </label>
             <div className="flex gap-1.5">
@@ -2032,8 +2035,8 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                       className={`rounded-[2px] border-2 ${isActive ? "border-studio-accent" : "border-current"}`}
                       style={{ width: ar.w, height: ar.h }}
                     />
-                    <span className="text-[10px] font-medium leading-none">{ar.label}</span>
-                    <span className="text-[9px] leading-none opacity-60">{ar.sub}</span>
+                    <span className="text-[11px] font-medium leading-none">{ar.label}</span>
+                    <span className="text-[10px] leading-none opacity-60">{ar.sub}</span>
                   </button>
                 );
               })}
@@ -2045,7 +2048,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
         <div className="mb-3">
           <button
             onClick={() => setShowAdvanced(!showAdvanced)}
-            className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
+            className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
           >
             <Settings className="w-3 h-3" />
             Advanced Settings
@@ -2056,13 +2059,13 @@ export function CameraDirector({ projectId }: { projectId: string }) {
               {/* Negative Prompt */}
               {caps.supportsNegativePrompt && (
                 <div>
-                  <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+                  <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
                     Negative Prompt <span className="opacity-50">(optional)</span>
                   </label>
-                  <input
+                  <input aria-label="Negative Prompt (optional)"
                     value={negativePrompt}
                     onChange={(e) => setNegativePrompt(e.target.value)}
-                    placeholder="What to avoid in the generation..."
+                    placeholder="What to avoid in the generation…"
                     className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
                   />
                 </div>
@@ -2070,11 +2073,11 @@ export function CameraDirector({ projectId }: { projectId: string }) {
 
               {/* Seed */}
               <div>
-                <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+                <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
                   Seed <span className="opacity-50">(optional)</span>
                 </label>
                 <div className="flex gap-1.5">
-                  <input
+                  <input aria-label="Seed (optional)"
                     value={seed}
                     onChange={(e) => setSeed(e.target.value.replace(/[^0-9]/g, ""))}
                     placeholder="Random"
@@ -2123,7 +2126,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
               {/* LoRAs */}
               {videoDrivers.find((d: any) => d.driver_id === selectedModelId)?.supports_loras && (
                 <div>
-                  <label className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+                  <label className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                     <Layers className="w-3 h-3" />
                     LoRAs
                   </label>
@@ -2157,12 +2160,12 @@ export function CameraDirector({ projectId }: { projectId: string }) {
             {generating ? (
               <span className="flex items-center gap-1.5">
                 {status}
-                <span className="text-[10px] opacity-70">({Math.floor(elapsedSeconds / 60)}:{(elapsedSeconds % 60).toString().padStart(2, "0")})</span>
+                <span className="text-[11px] opacity-70">({Math.floor(elapsedSeconds / 60)}:{(elapsedSeconds % 60).toString().padStart(2, "0")})</span>
               </span>
             ) : (
               <span className="flex items-center gap-1.5">
                 {longTakeMode ? "Generate Long Take" : "Generate Take"}
-                <kbd className="hidden sm:inline text-[9px] px-1 py-0.5 rounded bg-white/10 border border-white/20">Ctrl+↵</kbd>
+                <kbd className="hidden sm:inline text-[10px] px-1 py-0.5 rounded bg-white/10 border border-white/20">Ctrl+↵</kbd>
               </span>
             )}
           </button>
@@ -2217,7 +2220,7 @@ export function CameraDirector({ projectId }: { projectId: string }) {
                         setFirstFramePath(freestyleResult.lastFramePath!);
                         setPrompt("");
                         setFreestyleResult(null);
-                        setStatus("Continuing from last frame...");
+                        setStatus("Continuing from last frame…");
                       }}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-studio-accent/20 hover:bg-studio-accent/30 text-studio-accent rounded-lg text-xs font-medium transition-colors"
                     >
@@ -2375,13 +2378,13 @@ function RefSlot({
       <div className="flex-1 min-w-0">
         <p className="text-[11px] font-medium text-studio-text">{label}</p>
         {value ? (
-          <p className="text-[10px] text-studio-muted truncate mt-0.5">{value.split("/").pop()}</p>
+          <p className="text-[11px] text-studio-muted truncate mt-0.5">{value.split("/").pop()}</p>
         ) : (
-          <p className="text-[10px] text-studio-muted/50 mt-0.5">{placeholder}</p>
+          <p className="text-[11px] text-studio-muted mt-0.5">{placeholder}</p>
         )}
       </div>
       {value ? (
-        <button
+        <button aria-label="Close"
           onClick={onClear}
           className="p-1 rounded-md hover:bg-studio-danger/10 text-studio-muted hover:text-studio-danger transition-all shrink-0"
         >
@@ -2442,19 +2445,26 @@ const RefPickerModal = memo(function RefPickerModal({
         "long-take-keyframe": "Pick Keyframe Image",
       }[pickerType] || "Pick Reference";
 
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
+
   return (
     <div
       className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="bg-studio-panel border border-studio-border rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
+        ref={dialogRef}
+        aria-label={title}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        className="outline-none bg-studio-panel border border-studio-border rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-studio-border">
           <h3 className="text-sm font-semibold">{title}</h3>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-text"
           >
@@ -2472,7 +2482,7 @@ const RefPickerModal = memo(function RefPickerModal({
                   Storyboard Frames ({sameSceneFrames.length})
                 </p>
                 {sameSceneFrames.length === 0 ? (
-                  <p className="text-xs text-studio-muted/50 py-2">No frames available</p>
+                  <p className="text-xs text-studio-muted py-2">No frames available</p>
                 ) : (
                   <div className="grid grid-cols-3 gap-3">
                     {sameSceneFrames.map((shot) => (
@@ -2517,7 +2527,7 @@ const RefPickerModal = memo(function RefPickerModal({
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
                           <p className="absolute bottom-1 left-2 right-2 text-xs text-white truncate">{asset.name}</p>
-                          <span className="absolute top-1 left-1 text-[9px] uppercase bg-black/60 text-white px-1 rounded">{asset.type}</span>
+                          <span className="absolute top-1 left-1 text-[10px] uppercase bg-black/60 text-white px-1 rounded">{asset.type}</span>
                         </button>
                       );
                     })}
@@ -2536,7 +2546,7 @@ const RefPickerModal = memo(function RefPickerModal({
                   </div>
                 )}
                 {!uploadedImagesLoading && uploadedImages.length === 0 && (
-                  <p className="text-xs text-studio-muted/50 py-2">No uploaded images</p>
+                  <p className="text-xs text-studio-muted py-2">No uploaded images</p>
                 )}
                 {!uploadedImagesLoading && uploadedImages.length > 0 && (
                   <div className="grid grid-cols-3 gap-3">
@@ -2692,6 +2702,7 @@ function TakeCard({
   onContinue?: () => void;
 }) {
   const [showPreview, setShowPreview] = useState(false);
+  const previewRef = useDialog<HTMLDivElement>(() => setShowPreview(false), showPreview);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   return (
@@ -2712,7 +2723,7 @@ function TakeCard({
           {take.selected && (
             <div className="absolute top-2 right-2 bg-studio-accent rounded-full px-2 py-0.5 flex items-center gap-1 shadow-lg">
               <Check className="w-3 h-3 text-white" />
-              <span className="text-[10px] font-bold text-white uppercase tracking-wide">Active</span>
+              <span className="text-[11px] font-bold text-white uppercase tracking-wide">Active</span>
             </div>
           )}
           {/* Play icon overlay on hover */}
@@ -2726,7 +2737,7 @@ function TakeCard({
         <div className="p-2.5 bg-studio-panel space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-studio-text">Take {take.id.slice(0, 8)}</span>
-            <span className="text-[10px] font-medium text-studio-muted bg-studio-bg px-1.5 py-0.5 rounded">
+            <span className="text-[11px] font-medium text-studio-muted bg-studio-bg px-1.5 py-0.5 rounded">
               {take.model_id}
             </span>
           </div>
@@ -2783,12 +2794,17 @@ function TakeCard({
           onClick={() => setShowPreview(false)}
         >
           <div
-            className="relative max-w-3xl w-full bg-studio-panel rounded-2xl overflow-hidden border border-studio-border"
+            ref={previewRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview of take ${take.id}`}
+            tabIndex={-1}
+            className="outline-none relative max-w-3xl w-full bg-studio-panel rounded-2xl overflow-hidden border border-studio-border"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between p-3 border-b border-studio-border">
               <span className="text-sm font-medium text-studio-text">Take {take.id} · {take.model_id}</span>
-              <button
+              <button aria-label="Close"
                 onClick={() => setShowPreview(false)}
                 className="text-studio-muted hover:text-studio-text"
               >

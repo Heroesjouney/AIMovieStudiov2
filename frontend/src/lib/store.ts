@@ -37,6 +37,9 @@ interface StudioState {
   selectedSceneId: string | null;
   activeInspector: "generate" | "shot" | "camera" | "audio" | "library";
   timelineDockOpen: boolean;
+  /** True while the timeline editor is open and has loaded the saved timeline. */
+  timelineReady: boolean;
+  setTimelineReady: (ready: boolean) => void;
   sidebarMode: "default" | "timeline" | "camera";
   loading: boolean;
   /** Previs → Camera Director handoff: a video path waiting to be applied as
@@ -162,6 +165,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   selectedSceneId: null,
   activeInspector: "generate",
   timelineDockOpen: false,
+  timelineReady: false,
   sidebarMode: "default",
   loading: false,
   pendingRefVideoPath: null,
@@ -222,6 +226,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setSelectedShotId: (id) => set({ selectedShotId: id }),
   setSelectedSceneId: (id) => set({ selectedSceneId: id }),
   setActiveInspector: (inspector) => set({ activeInspector: inspector }),
+  setTimelineReady: (ready) => set({ timelineReady: ready }),
   setTimelineDockOpen: (open) => set({ timelineDockOpen: open }),
   setSidebarMode: (mode) => set({ sidebarMode: mode }),
   setLoading: (loading) => set({ loading }),

@@ -1,7 +1,7 @@
 "use client";
 
 import { X, Download } from "lucide-react";
-import { useEffect } from "react";
+import { useDialog } from "@/lib/useDialog";
 
 interface LightboxProps {
   src: string;
@@ -10,20 +10,19 @@ interface LightboxProps {
 }
 
 export function Lightbox({ src, alt = "Full size", onClose }: LightboxProps) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  const ref = useDialog<HTMLDivElement>(onClose);
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt}
+      tabIndex={-1}
+      className="outline-none fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4"
       onClick={onClose}
     >
-      <button
+      <button aria-label="Close"
         onClick={onClose}
         className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors"
       >

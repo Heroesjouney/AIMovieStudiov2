@@ -9,6 +9,7 @@ import {
   previewScreenplay, importScreenplay, uploadScreenplay,
   type ScreenplayPreview,
 } from "@/lib/api";
+import { useDialog } from "@/lib/useDialog";
 import { fetchShots, fetchScenes } from "@/lib/api";
 import { useStudioStore } from "@/lib/store";
 
@@ -113,9 +114,11 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
     });
   };
 
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="w-[800px] max-h-[85vh] bg-studio-panel border border-studio-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Import screenplay" tabIndex={-1} className="outline-none w-full max-w-[800px] max-h-[85vh] bg-studio-panel border border-studio-border rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-studio-border shrink-0">
           <div className="flex items-center gap-2">
@@ -124,10 +127,10 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
             </div>
             <div>
               <h2 className="text-sm font-semibold text-studio-text">Import Screenplay</h2>
-              <p className="text-[10px] text-studio-muted">Fountain (.fountain, .txt) or Final Draft (.fdx)</p>
+              <p className="text-[11px] text-studio-muted">Fountain (.fountain, .txt) or Final Draft (.fdx)</p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg text-studio-muted hover:text-studio-text hover:bg-studio-panelHover transition-colors"
           >
@@ -139,6 +142,9 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Upload area */}
           <div
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
             onClick={() => fileRef.current?.click()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -155,6 +161,7 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                e.target.value = "";
                 if (file) handleFileUpload(file);
               }}
             />
@@ -166,10 +173,10 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
 
           {/* Or paste text */}
           <div className="space-y-1">
-            <label className="text-[10px] text-studio-muted/50 uppercase tracking-wider">
+            <label className="text-[11px] text-studio-muted uppercase tracking-wider">
               Or paste screenplay text
             </label>
-            <textarea
+            <textarea aria-label="Or paste screenplay text"
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
@@ -219,7 +226,7 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
                     <p className="text-sm font-semibold text-studio-text">{preview.title}</p>
                   )}
                   {preview.author && (
-                    <p className="text-[10px] text-studio-muted">by {preview.author}</p>
+                    <p className="text-[11px] text-studio-muted">by {preview.author}</p>
                   )}
                 </div>
               )}
@@ -255,7 +262,7 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
                         <span className="text-xs font-medium text-studio-text flex-1 truncate">
                           {scene.name}
                         </span>
-                        <span className="text-[10px] text-studio-muted">
+                        <span className="text-[11px] text-studio-muted">
                           {sceneShots.length} shots
                         </span>
                       </button>
@@ -264,24 +271,24 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
                           {/* Scene metadata */}
                           <div className="flex flex-wrap gap-1.5 pt-1.5">
                             {scene.int_ext && (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
                                 {scene.int_ext}
                               </span>
                             )}
                             {scene.location && (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
                                 {scene.location}
                               </span>
                             )}
                             {scene.time_of_day && (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
                                 {scene.time_of_day}
                               </span>
                             )}
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
                               mood: {scene.mood}
                             </span>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-studio-panel text-studio-muted">
                               light: {scene.lighting}
                             </span>
                           </div>
@@ -289,18 +296,18 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
                           {sceneShots.map((shot, shIdx) => (
                             <div key={shIdx} className="pl-4 py-1 border-l border-studio-border/30">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-[9px] px-1 py-0.5 rounded bg-studio-accent/10 text-studio-accent font-mono">
+                                <span className="text-[10px] px-1 py-0.5 rounded bg-studio-accent/10 text-studio-accent font-mono">
                                   {shot.shot_type}
                                 </span>
                                 <span className="text-xs text-studio-text">{shot.name}</span>
                               </div>
                               {shot.action && (
-                                <p className="text-[10px] text-studio-muted mt-0.5 line-clamp-2">
+                                <p className="text-[11px] text-studio-muted mt-0.5 line-clamp-2">
                                   {shot.action}
                                 </p>
                               )}
                               {shot.dialogue && (
-                                <p className="text-[10px] text-studio-muted/70 mt-0.5 italic line-clamp-2">
+                                <p className="text-[11px] text-studio-muted mt-0.5 italic line-clamp-2">
                                   {shot.dialogue}
                                 </p>
                               )}
@@ -318,7 +325,7 @@ export function ScreenplayImportModal({ projectId, onClose }: ScreenplayImportMo
 
         {/* Footer */}
         <div className="flex items-center justify-between px-5 py-3 border-t border-studio-border shrink-0">
-          <p className="text-[10px] text-studio-muted">
+          <p className="text-[11px] text-studio-muted">
             {preview
               ? "Review the preview, then import to create scenes and shots."
               : "Upload or paste a Fountain screenplay to preview."}

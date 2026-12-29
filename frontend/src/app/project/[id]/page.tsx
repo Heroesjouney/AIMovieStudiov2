@@ -3,15 +3,16 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams } from "next/navigation";
 import { useStudioStore } from "@/lib/store";
-import { getDrivers, fetchAssets, fetchShots, fetchScenes } from "@/lib/api";
+import { getDrivers, fetchAssets, fetchShots, fetchScenes, getProject } from "@/lib/api";
 import { AssetLibrary } from "@/components/library/MediaLibrary";
 import { ShotComposer } from "@/components/shots/ShotComposer";
 import { InspectorPanel } from "@/components/studio/InspectorPanel";
 import { TimelineEditor } from "@/components/timeline/TimelineEditor";
 import { PrevisStage } from "@/components/previs/PrevisStage";
 import { UserMenu } from "@/components/UserMenu";
-import { Film, Image, Loader2, PanelLeftClose, PanelLeftOpen, Sparkles, Video, ChevronDown, ChevronUp, Settings, Upload, Move3d } from "lucide-react";
+import { Film, Image, Loader2, PanelLeftClose, PanelLeftOpen, Sparkles, Video, ChevronDown, ChevronUp, Settings, Upload, Move3d, AlertTriangle } from "lucide-react";
 import Link from "next/link";
+import { errorText } from "@/lib/feedback";
 import { useAuth } from "@/lib/useAuth";
 import { useRouter } from "next/navigation";
 import { SettingsPanel } from "@/components/shared/SettingsPanel";
@@ -31,7 +32,13 @@ export default function ProjectWorkspacePage() {
   } = useStudioStore();
 
   const [loaded, setLoaded] = useState(false);
-  const [connected, setConnected] = useState(true);
+  // loadError: the workspace never opened. online: the server still answers now.
+  // They are separate so a dropped connection doesn't tear down unsaved work.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [online, setOnline] = useState(true);
+  const [projectName, setProjectName] = useState("");
+  const connected = !loadError;
   const [showSettings, setShowSettings] = useState(false);
   const [showScreenplayImport, setShowScreenplayImport] = useState(false);
   const [assetPanelCollapsed, setAssetPanelCollapsed] = useState(false);
@@ -143,46 +150,74 @@ export default function ProjectWorkspacePage() {
     // Keep timeline.projectId in sync with the URL so components that read
     // from the store (e.g. PrevisInspector) use the correct project.
     setTimelineProjectId(projectId);
+    let cancelled = false;
+    setLoaded(false);
+    setLoadError(null);
     const init = async () => {
       try {
-        const [drivers, assets, shots, scenes] = await Promise.all([
+        const [project, drivers, assets, shots, scenes] = await Promise.all([
+          getProject(projectId),
           getDrivers(),
           fetchAssets(projectId),
           fetchShots(projectId),
           fetchScenes(projectId),
         ]);
+        if (cancelled) return;
+        setProjectName(project.name);
         setDrivers(drivers.image, drivers.video, drivers.audio);
         setAssets(assets);
         setShots(shots);
         setScenes(scenes);
-        setConnected(true);
+        setOnline(true);
       } catch (e) {
+        if (cancelled) return;
         console.error("Failed to load project data:", e);
-        setConnected(false);
+        setLoadError(errorText(e));
+        setOnline(false);
       }
       setLoaded(true);
     };
     init();
-  }, [projectId]);
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, loadAttempt]);
+
+  // Keep the status in the header true after the page has loaded.
+  useEffect(() => {
+    if (!loaded || loadError) return;
+    let cancelled = false;
+    const check = async () => {
+      if (document.hidden) return;
+      try { await getProject(projectId); if (!cancelled) setOnline(true); }
+      catch { if (!cancelled) setOnline(false); }
+    };
+    const timer = window.setInterval(check, online ? 15000 : 4000);
+    window.addEventListener("focus", check);
+    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener("focus", check); };
+  }, [loaded, loadError, online, projectId]);
+
+  useEffect(() => {
+    if (projectName) document.title = `${projectName} · AI Movie Studio 2`;
+  }, [projectName]);
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden">
       {/* Header */}
       <header className="h-14 bg-studio-panel/80 backdrop-blur-md border-b border-studio-border flex items-center px-4 shrink-0">
         {/* Logo + project name */}
-        <Link href="/" className="flex items-center gap-2.5 group">
+        <Link href="/projects" title="All projects" className="flex min-w-0 items-center gap-2.5 group">
           <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-studio-accent/10 border border-studio-accent/20 group-hover:bg-studio-accent/20 transition-colors">
             <Film className="w-4 h-4 text-studio-accent" />
           </div>
-          <span className="text-sm font-semibold">{projectId}</span>
+          <h1 className="truncate text-sm font-semibold">{projectName || (loaded ? projectId : "Loading…")}</h1>
         </Link>
 
         {/* Right side */}
         <div className="ml-auto flex items-center gap-3">
           {/* Connection status */}
-          <div className="flex items-center gap-1.5 text-xs">
-            <div className={`w-2 h-2 rounded-full ${connected ? "bg-studio-success" : "bg-studio-danger"} ${connected ? "animate-pulse" : ""}`} />
-            <span className="text-studio-muted hidden sm:inline">{connected ? "Connected" : "Offline"}</span>
+          <div role="status" className="flex items-center gap-1.5 text-xs">
+            <div aria-hidden className={`w-2 h-2 rounded-full ${!loaded ? "bg-studio-warning" : online ? "bg-studio-success" : "bg-studio-danger"}`} />
+            <span className={online ? "text-studio-muted" : "font-medium text-red-400"}>{!loaded ? "Connecting…" : online ? "Connected" : "Offline"}</span>
           </div>
 
           <div className="w-px h-5 bg-studio-border" />
@@ -246,7 +281,7 @@ export default function ProjectWorkspacePage() {
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* Far-left pane: Asset Library (collapsible, near scenes) */}
         {!loaded || !connected ? null : (
-          <aside className={`bg-studio-panel/50 border-r border-studio-border overflow-hidden shrink-0 transition-all duration-200 ${assetPanelCollapsed ? "w-10" : "w-56"}`}>
+          <aside className={`bg-studio-panel/50 border-r border-studio-border overflow-hidden shrink-0 transition-all duration-200 ${assetPanelCollapsed ? "w-10" : "w-64"}`}>
             {assetPanelCollapsed ? (
               <div className="flex flex-col items-center pt-3 gap-3">
                 <button
@@ -261,7 +296,7 @@ export default function ProjectWorkspacePage() {
             ) : (
               <div className="h-full flex flex-col">
                 <div className="flex items-center justify-between px-3 pt-2 pb-1">
-                  <span className="text-[10px] text-studio-muted/50 uppercase tracking-wider">Assets</span>
+                  <h2 className="text-xs font-semibold text-studio-muted uppercase tracking-wider">Library</h2>
                   <button
                     onClick={() => setAssetPanelCollapsed(true)}
                     className="p-1 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors"
@@ -294,8 +329,8 @@ export default function ProjectWorkspacePage() {
               </div>
             ) : (
               <div className="h-full flex flex-col">
-                <div className="flex items-center justify-between px-2 pt-2 pb-1 bg-studio-panel/50 border-b border-studio-border shrink-0">
-                  <span className="text-[10px] text-studio-muted/50 uppercase tracking-wider">Inspector</span>
+                <div className="flex items-center justify-between px-3 pt-2 pb-1 bg-studio-panel/50 border-b border-studio-border shrink-0">
+                  <h2 className="text-xs font-semibold text-studio-muted uppercase tracking-wider">Inspector</h2>
                   <button
                     onClick={() => setInspectorCollapsed(true)}
                     className="p-1 rounded-lg hover:bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors"
@@ -317,15 +352,19 @@ export default function ProjectWorkspacePage() {
           {!loaded ? (
             <div className="flex flex-col items-center justify-center h-full gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-studio-accent" />
-              <p className="text-sm text-studio-muted">Loading workspace...</p>
+              <p className="text-sm text-studio-muted">Loading workspace…</p>
             </div>
           ) : !connected ? (
             <div className="flex flex-col items-center justify-center h-full gap-3">
               <div className="w-12 h-12 rounded-full bg-studio-danger/10 flex items-center justify-center">
-                <span className="text-2xl">⚠</span>
+                <AlertTriangle aria-hidden className="w-5 h-5 text-red-400" />
               </div>
-              <p className="text-sm text-studio-muted">Cannot connect to backend server</p>
-              <p className="text-xs text-studio-muted/50">Make sure the FastAPI server is running on port 8001</p>
+              <p className="text-sm font-medium">Couldn’t open the project</p>
+              <p role="alert" className="max-w-md px-4 text-center text-xs text-studio-muted break-words">{loadError}</p>
+              <div className="mt-2 flex gap-2">
+                <button onClick={() => setLoadAttempt((n) => n + 1)} className="rounded-lg bg-studio-accent px-4 py-2 text-xs font-medium text-white hover:bg-studio-accentDim">Try Again</button>
+                <Link href="/projects" className="rounded-lg border border-studio-border px-4 py-2 text-xs font-medium hover:bg-studio-panelHover">All Projects</Link>
+              </div>
             </div>
           ) : (
             <>
@@ -341,7 +380,7 @@ export default function ProjectWorkspacePage() {
               {/* Storyboard collapsed — thumbnail strip */}
               {storyboardCollapsed && (
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-studio-panel/50 border-b border-studio-border shrink-0 overflow-x-auto">
-                  <span className="text-[10px] text-studio-muted/60 uppercase tracking-wider shrink-0">Shots</span>
+                  <span className="text-[11px] text-studio-muted uppercase tracking-wider shrink-0">Shots</span>
                   <div className="flex items-center gap-1 overflow-x-auto">
                     {[...shots].sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0)).map((shot, idx) => (
                       <button
@@ -362,21 +401,21 @@ export default function ProjectWorkspacePage() {
                           {shot.frame_image_path ? (
                             <img src={shot.frame_image_path} alt={shot.name} className="w-full h-full object-cover" />
                           ) : (
-                            <span className="text-[8px] text-studio-muted/40">No frame</span>
+                            <span className="text-[10px] text-studio-muted">No frame</span>
                           )}
                         </div>
-                        <div className="absolute top-0 left-0 px-0.5 text-[8px] font-bold bg-black/60 text-white rounded-br">
+                        <div className="absolute top-0 left-0 px-0.5 text-[10px] font-bold bg-black/60 text-white rounded-br">
                           {idx + 1}
                         </div>
                       </button>
                     ))}
                     {shots.length === 0 && (
-                      <span className="text-[10px] text-studio-muted/40">No shots yet</span>
+                      <span className="text-[11px] text-studio-muted">No shots yet</span>
                     )}
                   </div>
                   <button
                     onClick={() => setStoryboardCollapsed(false)}
-                    className="flex items-center gap-1 px-2 py-0.5 text-[10px] text-studio-muted hover:text-studio-accent rounded transition-colors shrink-0 ml-auto"
+                    className="flex items-center gap-1 px-2 py-0.5 text-[11px] text-studio-muted hover:text-studio-accent rounded transition-colors shrink-0 ml-auto"
                     title="Restore storyboard"
                   >
                     <ChevronDown className="w-3 h-3" />

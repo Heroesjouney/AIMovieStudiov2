@@ -63,7 +63,7 @@ export function LoRASelector({ selected, onChange, compact }: LoRASelectorProps)
 
   if (loading) {
     return (
-      <div className="flex items-center gap-1.5 text-[10px] text-studio-muted">
+      <div className="flex items-center gap-1.5 text-[11px] text-studio-muted">
         <Loader2 className="w-3 h-3 animate-spin" />
         Loading LoRAs...
       </div>
@@ -95,7 +95,7 @@ export function LoRASelector({ selected, onChange, compact }: LoRASelectorProps)
                   className="w-16 h-1 accent-studio-accent cursor-pointer"
                   title={`Strength: ${lora.strength.toFixed(2)}`}
                 />
-                <span className="text-[10px] text-studio-muted w-8 text-right tabular-nums">
+                <span className="text-[11px] text-studio-muted w-8 text-right tabular-nums">
                   {lora.strength.toFixed(2)}
                 </span>
               </div>
@@ -144,7 +144,7 @@ export function LoRASelector({ selected, onChange, compact }: LoRASelectorProps)
             setError(null);
             try {
               await uploadLora(file);
-              setUploadMsg(`Uploaded ${file.name} — refreshing list...`);
+              setUploadMsg(`Uploaded ${file.name} — refreshing list…`);
               await loadLoras();
             } catch (err) {
               setError(err instanceof Error ? err.message : "Upload failed");
@@ -164,7 +164,7 @@ export function LoRASelector({ selected, onChange, compact }: LoRASelectorProps)
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search LoRAs..."
+                  placeholder="Search LoRAs…"
                   className="w-full pl-7 pr-2 py-1 text-[11px] bg-studio-bg border border-studio-border rounded-md focus:border-studio-accent focus:outline-none"
                   autoFocus
                 />
@@ -173,14 +173,14 @@ export function LoRASelector({ selected, onChange, compact }: LoRASelectorProps)
             {/* List */}
             <div className="overflow-y-auto flex-1">
               {available.length === 0 ? (
-                <div className="px-3 py-3 text-[10px] text-studio-muted text-center space-y-1">
+                <div className="px-3 py-3 text-[11px] text-studio-muted text-center space-y-1">
                   <p>No LoRAs found.</p>
                   <p className="text-studio-muted/60">
                     Set your ComfyUI <span className="text-studio-accent">Models Directory</span> in Settings (gear icon) so the app can find your LoRAs.
                   </p>
                 </div>
               ) : filtered.length === 0 ? (
-                <p className="px-3 py-2 text-[10px] text-studio-muted text-center">
+                <p className="px-3 py-2 text-[11px] text-studio-muted text-center">
                   No LoRAs match &quot;{search}&quot;
                 </p>
               ) : (
@@ -201,7 +201,7 @@ export function LoRASelector({ selected, onChange, compact }: LoRASelectorProps)
                         <Layers className="w-2.5 h-2.5 text-studio-accent/60 shrink-0" />
                         <span className="truncate">{lora.name}</span>
                         {isSelected && (
-                          <span className="text-[9px] text-studio-muted ml-auto shrink-0">Added</span>
+                          <span className="text-[10px] text-studio-muted ml-auto shrink-0">Added</span>
                         )}
                       </div>
                     </button>
@@ -214,15 +214,15 @@ export function LoRASelector({ selected, onChange, compact }: LoRASelectorProps)
       </div>
 
       {uploadMsg && (
-        <p className="text-[10px] text-studio-success">{uploadMsg}</p>
+        <p className="text-[11px] text-studio-success">{uploadMsg}</p>
       )}
 
       {error && (
-        <p className="text-[10px] text-studio-danger">{error}</p>
+        <p className="text-[11px] text-studio-danger">{error}</p>
       )}
 
       {selected.length === 0 && !error && available.length > 0 && !compact && (
-        <p className="text-[10px] text-studio-muted/50">
+        <p className="text-[11px] text-studio-muted">
           Select LoRAs to apply style or character modifications to your generations.
         </p>
       )}

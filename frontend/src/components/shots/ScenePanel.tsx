@@ -8,6 +8,8 @@ import {
   updateSceneReferenceRetention, syncSceneRecipeToShots,
   fetchShots, type SceneResponse,
 } from "@/lib/api";
+import { toast } from "@/lib/feedback";
+import { useDialog } from "@/lib/useDialog";
 import { Plus, Trash2, Film, Sun, Moon, Sunrise, Sunset, Building2, X, Layers, PanelLeftClose, PanelLeftOpen, Clapperboard, Copy, Check, Maximize2, RefreshCw } from "lucide-react";
 
 const TIME_OF_DAY_ICONS: Record<string, any> = {
@@ -57,17 +59,9 @@ export function ScenePanel({ projectId }: { projectId: string }) {
     setScenes(data);
   };
 
-  useEffect(() => { refresh(); }, [projectId]);
+  useEffect(() => { refresh().catch((err) => toast.error("Couldn’t load scenes", err)); }, [projectId]);
 
-  // Close enlarged breakdown overlay on Escape
-  useEffect(() => {
-    if (!enlargedBreakdown) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEnlargedBreakdown(null);
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [enlargedBreakdown]);
+  const breakdownRef = useDialog<HTMLDivElement>(() => setEnlargedBreakdown(null), !!enlargedBreakdown);
 
   const handleCopyBreakdownShot = async (sceneId: string, shotIdx: number, text: string) => {
     const key = `${sceneId}:${shotIdx}`;
@@ -76,7 +70,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
       setCopiedShotKey(key);
       setTimeout(() => setCopiedShotKey((k) => (k === key ? null : k)), 1500);
     } catch (err) {
-      console.error("Failed to copy breakdown text:", err);
+      toast.error("Couldn’t copy the text", err);
     }
   };
 
@@ -87,7 +81,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
       await updateSceneReferenceRetention(projectId, sceneId, assetId, retention);
       await refresh();
     } catch (err) {
-      console.error("Failed to update retention:", err);
+      toast.error("Couldn’t update the reference", err);
     }
   };
 
@@ -99,19 +93,28 @@ export function ScenePanel({ projectId }: { projectId: string }) {
       const freshShots = await fetchShots(projectId);
       setShots(freshShots);
     } catch (err) {
-      console.error("Failed to sync recipe to shots:", err);
+      toast.error("Couldn’t apply the recipe to the shots", err);
     } finally {
       setSyncingSceneId(null);
     }
   };
 
+  const [creating, setCreating] = useState(false);
+
   const handleCreate = async () => {
-    if (!newName.trim()) return;
-    await createScene(projectId, newName, newDesc);
-    setNewName("");
-    setNewDesc("");
-    setShowCreate(false);
-    await refresh();
+    if (!newName.trim() || creating) return;
+    setCreating(true);
+    try {
+      await createScene(projectId, newName, newDesc);
+      setNewName("");
+      setNewDesc("");
+      setShowCreate(false);
+      await refresh();
+    } catch (err) {
+      toast.error("Couldn’t create the scene", err);
+    } finally {
+      setCreating(false);
+    }
   };
 
   const handleDeleteClick = (sceneId: string) => {
@@ -124,14 +127,18 @@ export function ScenePanel({ projectId }: { projectId: string }) {
       setDeleteArmed(true);
       return;
     }
-    await deleteScene(projectId, sceneId);
-    setDeleteConfirm(null);
-    setDeleteArmed(false);
-    if (selectedSceneId === sceneId) setSelectedSceneId(null);
-    await refresh();
-    // Refresh shots so the storyboard grid removes deleted shots
-    const updatedShots = await fetchShots(projectId);
-    setShots(updatedShots);
+    try {
+      await deleteScene(projectId, sceneId);
+      setDeleteConfirm(null);
+      setDeleteArmed(false);
+      if (selectedSceneId === sceneId) setSelectedSceneId(null);
+      await refresh();
+      // Refresh shots so the storyboard grid removes deleted shots
+      const updatedShots = await fetchShots(projectId);
+      setShots(updatedShots);
+    } catch (err) {
+      toast.error("Couldn’t delete the scene", err);
+    }
   };
 
   const handleDeleteCancel = () => {
@@ -154,7 +161,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
       // Clear the storyboard
       setShots([]);
     } catch (err) {
-      console.error("Failed to delete all scenes:", err);
+      toast.error("Couldn’t delete the scenes", err);
     } finally {
       setBulkDeleting(false);
     }
@@ -174,7 +181,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
       await removeSceneReferenceAsset(projectId, selectedScene.id, assetId);
       await refresh();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to remove recipe asset");
+      toast.error("Couldn’t remove the asset from the scene", err);
     }
   };
 
@@ -219,7 +226,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
         <div className="flex flex-col items-center gap-2 pt-2">
           <Film className="w-4 h-4 text-studio-muted/50" />
           {scenes.length > 0 && (
-            <span className="text-[9px] text-studio-muted/50 vertical-text">{scenes.length}</span>
+            <span className="text-[10px] text-studio-muted vertical-text">{scenes.length}</span>
           )}
         </div>
       ) : (
@@ -231,7 +238,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
             <Trash2 className="w-4 h-4 text-studio-danger shrink-0 mt-0.5" />
             <div>
               <p className="text-[11px] font-semibold text-studio-danger">Delete all {scenes.length} scenes?</p>
-              <p className="text-[10px] text-studio-muted mt-0.5 leading-relaxed">
+              <p className="text-[11px] text-studio-muted mt-0.5 leading-relaxed">
                 This permanently deletes every scene, all shots, storyboard frames, and video files in this project. This cannot be undone.
               </p>
             </div>
@@ -240,17 +247,17 @@ export function ScenePanel({ projectId }: { projectId: string }) {
             <button
               onClick={handleBulkDelete}
               disabled={bulkDeleting}
-              className={`flex-1 px-2 py-1.5 text-[10px] font-medium rounded-lg transition-all disabled:opacity-50 ${
+              className={`flex-1 px-2 py-1.5 text-[11px] font-medium rounded-lg transition-all disabled:opacity-50 ${
                 bulkDeleteArmed
                   ? "bg-studio-danger text-white hover:bg-red-600"
                   : "bg-studio-danger/20 text-studio-danger hover:bg-studio-danger/30 border border-studio-danger/40"
               }`}
             >
-              {bulkDeleting ? "Deleting..." : bulkDeleteArmed ? "Click again to confirm deletion" : "Delete all scenes & shots"}
+              {bulkDeleting ? "Deleting…" : bulkDeleteArmed ? "Click again to confirm deletion" : "Delete all scenes & shots"}
             </button>
             <button
               onClick={handleBulkDeleteCancel}
-              className="px-2 py-1.5 text-[10px] font-medium rounded-lg bg-studio-panel hover:bg-studio-panelHover text-studio-muted border border-studio-border transition-all"
+              className="px-2 py-1.5 text-[11px] font-medium rounded-lg bg-studio-panel hover:bg-studio-panelHover text-studio-muted border border-studio-border transition-all"
             >
               Cancel
             </button>
@@ -263,14 +270,14 @@ export function ScenePanel({ projectId }: { projectId: string }) {
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="Scene name..."
+            placeholder="Scene name…"
             className="w-full bg-studio-bg border border-studio-border rounded-lg p-2 text-xs mb-2 focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none"
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
           />
           <textarea
             value={newDesc}
             onChange={(e) => setNewDesc(e.target.value)}
-            placeholder="Description..."
+            placeholder="Description…"
             rows={2}
             className="w-full bg-studio-bg border border-studio-border rounded-lg p-2 text-xs mb-2 focus:border-studio-accent focus:ring-2 focus:ring-studio-accent/20 focus:outline-none resize-none"
           />
@@ -304,12 +311,12 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium truncate">{scene.name}</p>
-                    <p className="text-[10px] text-studio-muted truncate">{scene.mood} · {scene.time_of_day}</p>
+                    <p className="text-[11px] text-studio-muted truncate">{scene.mood} · {scene.time_of_day}</p>
                     {scene.defaults?.hero_cast_id && (
-                      <p className="text-[10px] text-studio-accent/70 mt-0.5">Hero set</p>
+                      <p className="text-[11px] text-studio-accent/70 mt-0.5">Hero set</p>
                     )}
                     {breakdownCount > 0 && (
-                      <p className="text-[10px] text-studio-muted/70 mt-0.5 flex items-center gap-1">
+                      <p className="text-[11px] text-studio-muted mt-0.5 flex items-center gap-1">
                         <Clapperboard className="w-2.5 h-2.5" />
                         {breakdownCount} script shot{breakdownCount === 1 ? "" : "s"}
                       </p>
@@ -330,7 +337,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                     <Trash2 className="w-4 h-4 text-studio-danger shrink-0 mt-0.5" />
                     <div>
                       <p className="text-[11px] font-semibold text-studio-danger">Delete "{scene.name}"?</p>
-                      <p className="text-[10px] text-studio-muted mt-0.5 leading-relaxed">
+                      <p className="text-[11px] text-studio-muted mt-0.5 leading-relaxed">
                         This will permanently delete the scene, all its shots, storyboard frames, and video files. This cannot be undone.
                       </p>
                     </div>
@@ -338,7 +345,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => handleDeleteConfirm(scene.id)}
-                      className={`flex-1 px-2 py-1.5 text-[10px] font-medium rounded-lg transition-all ${
+                      className={`flex-1 px-2 py-1.5 text-[11px] font-medium rounded-lg transition-all ${
                         deleteArmed
                           ? "bg-studio-danger text-white hover:bg-red-600"
                           : "bg-studio-danger/20 text-studio-danger hover:bg-studio-danger/30 border border-studio-danger/40"
@@ -348,7 +355,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                     </button>
                     <button
                       onClick={handleDeleteCancel}
-                      className="px-2 py-1.5 text-[10px] font-medium rounded-lg bg-studio-panel hover:bg-studio-panelHover text-studio-muted border border-studio-border transition-all"
+                      className="px-2 py-1.5 text-[11px] font-medium rounded-lg bg-studio-panel hover:bg-studio-panelHover text-studio-muted border border-studio-border transition-all"
                     >
                       Cancel
                     </button>
@@ -360,7 +367,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                 <div className="mt-1 ml-2 p-3 bg-studio-panel rounded-xl border border-studio-border/50 animate-fade-in space-y-3">
                   {/* Recipe Assets - drag and drop */}
                   <div>
-                    <label className="text-[10px] text-studio-muted uppercase tracking-wider flex items-center gap-1 mb-1.5">
+                    <label className="text-[11px] text-studio-muted uppercase tracking-wider flex items-center gap-1 mb-1.5">
                       <Layers className="w-3 h-3" /> Recipe Assets
                     </label>
                     <div
@@ -369,6 +376,10 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                       onDrop={(e) => {
                         e.preventDefault();
                         setDragOverRecipe(false);
+                        if (e.dataTransfer.files.length) {
+                          toast.info("Add the image to the Library first", "Then drag it from there onto the scene.");
+                          return;
+                        }
                         try {
                           const data = JSON.parse(e.dataTransfer.getData("application/json"));
                           if (data.id && !recipeAssetIds.has(data.id)) {
@@ -377,9 +388,11 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                               asset_type: data.type,
                               asset_name: data.name,
                               image_path: data.primary_image || null,
-                            }).then(refresh);
+                            }).then(refresh).catch((err) => toast.error(`Couldn’t add “${data.name}” to the scene`, err));
                           }
-                        } catch {}
+                        } catch {
+                          // Something other than a library asset was dropped: nothing to add.
+                        }
                       }}
                       className={`min-h-[60px] rounded-lg border-2 border-dashed p-2 transition-all ${
                         dragOverRecipe
@@ -393,17 +406,17 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                             {(scene.reference_assets || []).map((ref) => {
                               const retention = ref.retention || "fully_preserved";
                               return (
-                                <div key={ref.asset_id} className="group flex flex-col bg-studio-bg rounded-lg border border-studio-border text-[10px] overflow-hidden">
+                                <div key={ref.asset_id} className="group flex flex-col bg-studio-bg rounded-lg border border-studio-border text-[11px] overflow-hidden">
                                   <div className="flex items-center gap-1 px-1.5 py-1">
                                     {ref.image_path && <img src={ref.image_path} alt="" className="w-6 h-6 rounded object-cover shrink-0" />}
                                     <span className="truncate flex-1">{ref.asset_name}</span>
-                                    <span className="text-[8px] text-studio-muted capitalize shrink-0">{ref.asset_type}</span>
+                                    <span className="text-[10px] text-studio-muted capitalize shrink-0">{ref.asset_type}</span>
                                   </div>
                                   <div className="flex items-center gap-1 px-1.5 pb-1">
                                     <select
                                       value={retention}
                                       onChange={(e) => handleRetentionChange(scene.id, ref.asset_id, e.target.value)}
-                                      className="text-[9px] px-1.5 py-1 bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors border border-studio-border rounded cursor-pointer focus:outline-none flex-1 min-w-0"
+                                      className="text-[10px] px-1.5 py-1 bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors border border-studio-border rounded cursor-pointer focus:outline-none flex-1 min-w-0"
                                       title="How closely the AI should follow this reference"
                                     >
                                       <option value="fully_preserved">Full keep</option>
@@ -427,17 +440,17 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                           <button
                             onClick={() => handleSyncRecipe(scene.id)}
                             disabled={syncingSceneId === scene.id}
-                            className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-medium rounded-lg bg-studio-accent/10 border border-studio-accent/30 text-studio-accent hover:bg-studio-accent/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-full justify-center"
+                            className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded-lg bg-studio-accent/10 border border-studio-accent/30 text-studio-accent hover:bg-studio-accent/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-full justify-center"
                             title="Update all existing shots in this scene with the current recipe (including retention levels)"
                           >
                             <RefreshCw className={`w-3 h-3 ${syncingSceneId === scene.id ? "animate-spin" : ""}`} />
-                            {syncingSceneId === scene.id ? "Syncing..." : "Sync recipe to shots"}
+                            {syncingSceneId === scene.id ? "Syncing…" : "Sync recipe to shots"}
                           </button>
                         </div>
                       ) : (
                         <div className="flex flex-col items-center justify-center py-3 text-center">
                           <Layers className={`w-5 h-5 mb-1 ${dragOverRecipe ? "text-studio-accent" : "text-studio-muted/40"}`} />
-                          <p className={`text-[10px] ${dragOverRecipe ? "text-studio-accent" : "text-studio-muted"}`}>
+                          <p className={`text-[11px] ${dragOverRecipe ? "text-studio-accent" : "text-studio-muted"}`}>
                             {dragOverRecipe ? "Drop to add to recipe" : "Drag assets here to build the recipe"}
                           </p>
                         </div>
@@ -446,7 +459,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   </div>
 
                   <div>
-                    <label className="text-[10px] text-studio-muted uppercase tracking-wider mb-1 block">Time of Day</label>
+                    <label className="text-[11px] text-studio-muted uppercase tracking-wider mb-1 block">Time of Day</label>
                     <div className="flex flex-wrap gap-1">
                       {TIMES.map((t) => {
                         const TimeIcon = TIME_OF_DAY_ICONS[t] || Sun;
@@ -454,7 +467,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                           <button
                             key={t}
                             onClick={() => updateScene(projectId, scene.id, { time_of_day: t }).then(refresh)}
-                            className={`flex items-center gap-1 px-2 py-1 text-[10px] rounded-lg border transition-all ${
+                            className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded-lg border transition-all ${
                               scene.time_of_day === t
                                 ? "border-studio-accent bg-studio-accent/15 text-studio-accent"
                                 : "border-studio-border text-studio-muted hover:text-studio-text hover:border-studio-accent/40"
@@ -468,13 +481,13 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] text-studio-muted uppercase tracking-wider mb-1 block">Mood</label>
+                    <label className="text-[11px] text-studio-muted uppercase tracking-wider mb-1 block">Mood</label>
                     <div className="flex flex-wrap gap-1">
                       {MOODS.map((m) => (
                         <button
                           key={m}
                           onClick={() => updateScene(projectId, scene.id, { mood: m }).then(refresh)}
-                          className={`px-2 py-1 text-[10px] rounded-lg border transition-all capitalize ${
+                          className={`px-2 py-1 text-[11px] rounded-lg border transition-all capitalize ${
                             scene.mood === m
                               ? "border-studio-accent bg-studio-accent/15 text-studio-accent"
                               : "border-studio-border text-studio-muted hover:text-studio-text hover:border-studio-accent/40"
@@ -486,13 +499,13 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] text-studio-muted uppercase tracking-wider mb-1 block">Lighting</label>
+                    <label className="text-[11px] text-studio-muted uppercase tracking-wider mb-1 block">Lighting</label>
                     <div className="flex flex-wrap gap-1">
                       {LIGHTINGS.map((l) => (
                         <button
                           key={l.value}
                           onClick={() => updateScene(projectId, scene.id, { lighting: l.value }).then(refresh)}
-                          className={`px-2 py-1 text-[10px] rounded-lg border transition-all ${
+                          className={`px-2 py-1 text-[11px] rounded-lg border transition-all ${
                             scene.lighting === l.value
                               ? "border-studio-accent bg-studio-accent/15 text-studio-accent"
                               : "border-studio-border text-studio-muted hover:text-studio-text hover:border-studio-accent/40"
@@ -508,7 +521,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   {(scene.script_breakdown?.length ?? 0) > 0 && (
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-[10px] text-studio-muted uppercase tracking-wider flex items-center gap-1">
+                        <label className="text-[11px] text-studio-muted uppercase tracking-wider flex items-center gap-1">
                           <Clapperboard className="w-3 h-3" /> Screenplay Breakdown
                         </label>
                         <button
@@ -519,7 +532,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                           <Maximize2 className="w-3 h-3" />
                         </button>
                       </div>
-                      <p className="text-[9px] text-studio-muted/60 mb-2 leading-relaxed">
+                      <p className="text-[10px] text-studio-muted mb-2 leading-relaxed">
                         Reference from the imported script. Copy any shot's text into a new shot's description.
                       </p>
                       <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
@@ -539,10 +552,10 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                           return (
                             <div key={bdIdx} className="group/bd rounded-lg bg-studio-bg border border-studio-border p-2.5 font-mono">
                               <div className="flex items-center gap-1.5 mb-1.5">
-                                <span className="text-[8px] px-1 py-0.5 rounded bg-studio-accent/10 text-studio-accent uppercase tracking-wide shrink-0">
+                                <span className="text-[10px] px-1 py-0.5 rounded bg-studio-accent/10 text-studio-accent uppercase tracking-wide shrink-0">
                                   {bd.shot_type.replace(/_/g, " ")}
                                 </span>
-                                <span className="text-[10px] font-bold text-studio-text uppercase tracking-wide truncate flex-1">{bd.name}</span>
+                                <span className="text-[11px] font-bold text-studio-text uppercase tracking-wide truncate flex-1">{bd.name}</span>
                                 <button
                                   onClick={() => handleCopyBreakdownShot(scene.id, bdIdx, copyText)}
                                   className="p-0.5 rounded hover:bg-studio-panelHover text-studio-muted hover:text-studio-accent transition-colors shrink-0"
@@ -555,31 +568,31 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                               {(bd.action_lines?.length ?? 0) > 0 ? (
                                 <div className="space-y-1 mb-1.5">
                                   {bd.action_lines!.map((line, li) => (
-                                    <p key={li} className="text-[10px] text-studio-text/90 leading-relaxed">{line}</p>
+                                    <p key={li} className="text-[11px] text-studio-text/90 leading-relaxed">{line}</p>
                                   ))}
                                 </div>
                               ) : bd.action && (
-                                <p className="text-[10px] text-studio-text/90 leading-relaxed mb-1.5">{bd.action}</p>
+                                <p className="text-[11px] text-studio-text/90 leading-relaxed mb-1.5">{bd.action}</p>
                               )}
                               {/* Dialogue blocks — screenplay indented format */}
                               {blocks.length > 0 ? (
                                 <div className="space-y-1.5">
                                   {blocks.map((b, bi) => (
                                     <div key={bi}>
-                                      <p className="text-[10px] font-bold text-studio-text uppercase tracking-wide pl-8">{b.character}</p>
+                                      <p className="text-[11px] font-bold text-studio-text uppercase tracking-wide pl-8">{b.character}</p>
                                       {b.parenthetical && (
-                                        <p className="text-[9px] text-studio-muted italic pl-6 -mt-0.5">({b.parenthetical})</p>
+                                        <p className="text-[10px] text-studio-muted italic pl-6 -mt-0.5">({b.parenthetical})</p>
                                       )}
-                                      <p className="text-[10px] text-studio-text/80 leading-relaxed pl-5 pr-2">{b.text}</p>
+                                      <p className="text-[11px] text-studio-text/80 leading-relaxed pl-5 pr-2">{b.text}</p>
                                     </div>
                                   ))}
                                 </div>
                               ) : bd.dialogue && (
-                                <p className="text-[10px] text-studio-text/80 leading-relaxed whitespace-pre-line">{bd.dialogue}</p>
+                                <p className="text-[11px] text-studio-text/80 leading-relaxed whitespace-pre-line">{bd.dialogue}</p>
                               )}
                               {/* Transition — uppercase, right-aligned */}
                               {bd.transition && (
-                                <p className="text-[10px] font-bold text-studio-text uppercase tracking-wide text-right mt-1.5">{bd.transition}</p>
+                                <p className="text-[11px] font-bold text-studio-text uppercase tracking-wide text-right mt-1.5">{bd.transition}</p>
                               )}
                             </div>
                           );
@@ -598,7 +611,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
               <Film className="w-6 h-6 text-studio-muted/50" />
             </div>
             <p className="text-xs text-studio-muted">No scenes yet</p>
-            <p className="text-xs text-studio-muted/50 mt-1">Create a scene to group shots</p>
+            <p className="text-xs text-studio-muted mt-1">Create a scene to group shots</p>
           </div>
         )}
         </div>
@@ -615,7 +628,12 @@ export function ScenePanel({ projectId }: { projectId: string }) {
             onClick={() => setEnlargedBreakdown(null)}
           >
             <div
-              className="bg-studio-panel border border-studio-border rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl"
+              ref={breakdownRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Screenplay breakdown: ${scene.name}`}
+              tabIndex={-1}
+              className="outline-none bg-studio-panel border border-studio-border rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
@@ -624,7 +642,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   <Clapperboard className="w-4 h-4 text-studio-accent" />
                   <div>
                     <h3 className="text-sm font-semibold text-studio-text">{scene.name}</h3>
-                    <p className="text-[10px] text-studio-muted">Screenplay Breakdown · {scene.script_breakdown.length} shots</p>
+                    <p className="text-[11px] text-studio-muted">Screenplay Breakdown · {scene.script_breakdown.length} shots</p>
                   </div>
                 </div>
                 <button
@@ -653,7 +671,7 @@ export function ScenePanel({ projectId }: { projectId: string }) {
                   return (
                     <div key={bdIdx} className="group/bd rounded-xl bg-studio-bg border border-studio-border p-4">
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-studio-accent/10 text-studio-accent uppercase tracking-wide shrink-0">
+                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-studio-accent/10 text-studio-accent uppercase tracking-wide shrink-0">
                           {bd.shot_type.replace(/_/g, " ")}
                         </span>
                         <span className="text-sm font-bold text-studio-text uppercase tracking-wide truncate flex-1">{bd.name}</span>

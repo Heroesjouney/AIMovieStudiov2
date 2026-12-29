@@ -40,7 +40,7 @@ export function ModelSelector({
         <select
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={`w-full bg-studio-panel border border-studio-border rounded-lg ${compact ? "px-2 py-1 text-[10px]" : "px-2.5 py-1.5 text-xs"} focus:border-studio-accent focus:outline-none appearance-none cursor-pointer`}
+          className={`w-full bg-studio-panel border border-studio-border rounded-lg ${compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-1.5 text-xs"} focus:border-studio-accent focus:outline-none appearance-none cursor-pointer`}
         >
           {storyboardDrivers.length > 0 && (
             <optgroup label={groupLabels?.storyboard || "Storyboard Models"}>
@@ -67,14 +67,14 @@ export function ModelSelector({
       </div>
       {showBadges && current && (
         <div className="flex flex-wrap gap-1 mt-1">
-          <span className="px-1.5 py-0.5 text-[9px] rounded-full bg-studio-border/50 text-studio-muted">
+          <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">
             {current.category === "cloud" ? "Cloud" : "Local"}
           </span>
           {current.requires_api_key && (
-            <span className="px-1.5 py-0.5 text-[9px] rounded-full bg-studio-border/50 text-studio-muted">API Key</span>
+            <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">API Key</span>
           )}
           {current.supported_features?.includes("image_to_image") && (
-            <span className="px-1.5 py-0.5 text-[9px] rounded-full bg-studio-border/50 text-studio-muted">Img2Img</span>
+            <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">Img2Img</span>
           )}
         </div>
       )}

@@ -71,7 +71,7 @@ export function AuthModal({ mode: initialMode, onClose, onSuccess }: AuthModalPr
               </p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             className="text-studio-muted hover:text-white transition-colors p-1"
             onClick={onClose}
           >

@@ -66,15 +66,15 @@ function TransformEditor({ proxy }: { proxy: NonNullable<ReturnType<typeof usePr
       {/* Header */}
       <div className="flex items-center gap-1.5">
         <SlidersHorizontal className="w-3 h-3 text-studio-accent" />
-        <span className="text-[9px] text-studio-muted/60 uppercase tracking-wider font-semibold truncate">{proxy.label}</span>
-        <span className="text-[8px] text-studio-muted/40 uppercase ml-auto">{proxy.kind}</span>
+        <span className="text-[10px] text-studio-muted uppercase tracking-wider font-semibold truncate">{proxy.label}</span>
+        <span className="text-[10px] text-studio-muted uppercase ml-auto">{proxy.kind}</span>
       </div>
 
       {/* Transform rows */}
       {axes.map((axis) => (
         <div key={axis.key} className="flex flex-col gap-1">
           <div className="flex items-center gap-1">
-            <span className="text-[8px] text-studio-muted/60 uppercase tracking-wider w-6">{axis.label}</span>
+            <span className="text-[10px] text-studio-muted uppercase tracking-wider w-6">{axis.label}</span>
             <div className="flex-1 grid grid-cols-3 gap-1">
               {comps.map((c, i) => (
                 <TransformInput
@@ -97,14 +97,14 @@ function TransformEditor({ proxy }: { proxy: NonNullable<ReturnType<typeof usePr
 
       {/* Color picker */}
       <div className="flex items-center gap-1.5 pt-0.5">
-        <span className="text-[8px] text-studio-muted/60 uppercase tracking-wider w-6">Color</span>
+        <span className="text-[10px] text-studio-muted uppercase tracking-wider w-6">Color</span>
         <input
           type="color"
           value={proxy.color}
           onChange={(e) => updateProxy(proxy.id, { color: e.target.value })}
           className="w-5 h-5 rounded cursor-pointer bg-transparent border border-studio-border"
         />
-        <span className="text-[9px] text-studio-muted/40 font-mono">{proxy.color}</span>
+        <span className="text-[10px] text-studio-muted font-mono">{proxy.color}</span>
       </div>
     </div>
   );
@@ -131,7 +131,7 @@ function TransformInput({
   return (
     <div className="relative flex items-center">
       <span
-        className="absolute left-1 text-[7px] font-bold pointer-events-none"
+        className="absolute left-1 text-[10px] font-bold pointer-events-none"
         style={{ color: axisColor }}
       >
         {label}
@@ -149,7 +149,7 @@ function TransformInput({
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
-        className="w-full pl-3.5 pr-0.5 py-1 bg-studio-bg border border-studio-border rounded text-[10px] text-studio-text text-right tabular-nums focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors"
+        className="w-full pl-3.5 pr-0.5 py-1 bg-studio-bg border border-studio-border rounded text-[11px] text-studio-text text-right tabular-nums focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors"
       />
     </div>
   );
@@ -177,22 +177,22 @@ function CameraSettings() {
     <div className="p-2.5 flex flex-col gap-2.5">
       <div className="flex items-center gap-1.5">
         <Camera className="w-3 h-3 text-studio-accent" />
-        <span className="text-[9px] text-studio-muted/60 uppercase tracking-wider font-semibold">Shot Camera</span>
+        <span className="text-[10px] text-studio-muted uppercase tracking-wider font-semibold">Shot Camera</span>
       </div>
 
       {/* Focal length — dropdown grouped by lens type */}
       <div className="flex flex-col gap-1">
-        <label className="text-[8px] text-studio-muted/60 uppercase tracking-wider">
+        <label className="text-[10px] text-studio-muted uppercase tracking-wider">
           Focal Length{focalAnimated && <span className="text-studio-accent ml-1 normal-case">(animated)</span>}
         </label>
-        <select
+        <select aria-label="Focal Length"
           value={focalLength}
           onChange={(e) => {
             const f = parseInt(e.target.value, 10) as FocalLength;
             setFocalLength(f);
             if (focalAnimated) addChannelKeyframe("focal", currentFrameRounded, f);
           }}
-          className="w-full px-2 py-1.5 bg-studio-bg border border-studio-border rounded text-[10px] text-studio-text focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors cursor-pointer"
+          className="w-full px-2 py-1.5 bg-studio-bg border border-studio-border rounded text-[11px] text-studio-text focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors cursor-pointer"
         >
           {LENS_GROUPS.map((group) => (
             <optgroup key={group.label} label={group.label}>
@@ -206,11 +206,11 @@ function CameraSettings() {
 
       {/* Aspect ratio — dropdown */}
       <div className="flex flex-col gap-1">
-        <label className="text-[8px] text-studio-muted/60 uppercase tracking-wider">Aspect Ratio</label>
-        <select
+        <label className="text-[10px] text-studio-muted uppercase tracking-wider">Aspect Ratio</label>
+        <select aria-label="Aspect Ratio"
           value={aspectRatio}
           onChange={(e) => setAspectRatio(e.target.value as typeof aspectRatio)}
-          className="w-full px-2 py-1.5 bg-studio-bg border border-studio-border rounded text-[10px] text-studio-text focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors cursor-pointer"
+          className="w-full px-2 py-1.5 bg-studio-bg border border-studio-border rounded text-[11px] text-studio-text focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors cursor-pointer"
         >
           {ASPECT_RATIOS.map((a) => (
             <option key={a.id} value={a.id}>{a.label} ({a.w}:{a.h})</option>
@@ -220,11 +220,11 @@ function CameraSettings() {
 
       {/* Render resolution — dropdown */}
       <div className="flex flex-col gap-1">
-        <label className="text-[8px] text-studio-muted/60 uppercase tracking-wider">Render Resolution</label>
-        <select
+        <label className="text-[10px] text-studio-muted uppercase tracking-wider">Render Resolution</label>
+        <select aria-label="Render Resolution"
           value={renderResolution}
           onChange={(e) => setRenderResolution(e.target.value as RenderResolution)}
-          className="w-full px-2 py-1.5 bg-studio-bg border border-studio-border rounded text-[10px] text-studio-text focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors cursor-pointer"
+          className="w-full px-2 py-1.5 bg-studio-bg border border-studio-border rounded text-[11px] text-studio-text focus:outline-none focus:border-studio-accent/50 hover:border-studio-borderHover transition-colors cursor-pointer"
         >
           {RENDER_RESOLUTIONS.map((r) => (
             <option key={r.id} value={r.id}>{r.label} ({r.height}p)</option>
@@ -234,7 +234,7 @@ function CameraSettings() {
 
       {/* Action axis (180° line) */}
       <div className="flex flex-col gap-1">
-        <span className="text-[8px] text-studio-muted/60 uppercase tracking-wider">Action Axis (180° Line)</span>
+        <span className="text-[10px] text-studio-muted uppercase tracking-wider">Action Axis (180° Line)</span>
         <div className="flex items-center gap-2">
           <input
             type="range"
@@ -245,14 +245,14 @@ function CameraSettings() {
             onChange={(e) => setActionAxisAngle(parseInt(e.target.value, 10))}
             className="flex-1 accent-studio-accent"
           />
-          <span className="text-[10px] text-studio-muted tabular-nums w-8 text-right">{actionAxisAngle}°</span>
+          <span className="text-[11px] text-studio-muted tabular-nums w-8 text-right">{actionAxisAngle}°</span>
         </div>
       </div>
 
       {/* Depth pass toggle */}
       <button
         onClick={() => setDepthMode(!depthMode)}
-        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] font-medium transition-colors ${
+        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-medium transition-colors ${
           depthMode
             ? "bg-studio-warning/20 text-studio-warning border border-studio-warning/30"
             : "bg-studio-panelHover text-studio-muted hover:text-studio-text border border-transparent"
@@ -260,15 +260,15 @@ function CameraSettings() {
       >
         <Layers className="w-3 h-3" />
         Depth Pass
-        <span className="ml-auto text-[8px] opacity-60">{depthMode ? "ON" : "OFF"}</span>
+        <span className="ml-auto text-[10px] opacity-60">{depthMode ? "ON" : "OFF"}</span>
       </button>
 
       {/* Depth range slider — only visible when depth pass is ON */}
       {depthMode && (
         <div className="flex flex-col gap-1 pl-1 border-l-2 border-studio-warning/30">
           <div className="flex items-center justify-between">
-            <span className="text-[8px] text-studio-muted/60 uppercase tracking-wider">Depth Range</span>
-            <span className="text-[10px] text-studio-warning tabular-nums">{depthRange}m</span>
+            <span className="text-[10px] text-studio-muted uppercase tracking-wider">Depth Range</span>
+            <span className="text-[11px] text-studio-warning tabular-nums">{depthRange}m</span>
           </div>
           <input
             type="range"
@@ -279,7 +279,7 @@ function CameraSettings() {
             onChange={(e) => setDepthRange(parseInt(e.target.value, 10))}
             className="w-full accent-studio-warning"
           />
-          <p className="text-[8px] text-studio-muted/40 leading-relaxed">
+          <p className="text-[10px] text-studio-muted leading-relaxed">
             White = at camera · Black = {depthRange}m away. Adjust so your scene fills the gradient.
           </p>
         </div>
@@ -375,7 +375,7 @@ function PromptAndGenerate({ viewfinderCanvasRef }: { viewfinderCanvasRef: React
     <div className="p-2.5 flex flex-col gap-2">
       <div className="flex items-center gap-1.5">
         <Film className="w-3 h-3 text-studio-accent" />
-        <span className="text-[9px] text-studio-muted/60 uppercase tracking-wider font-semibold">Render Previs</span>
+        <span className="text-[10px] text-studio-muted uppercase tracking-wider font-semibold">Render Previs</span>
       </div>
 
       <button
@@ -384,7 +384,7 @@ function PromptAndGenerate({ viewfinderCanvasRef }: { viewfinderCanvasRef: React
         className="w-full px-3 py-2 bg-studio-accent hover:bg-studio-accentHover disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-lg transition-colors"
       >
         {isRecording ? (
-          <><Circle className="w-3 h-3 fill-red-500 text-red-500 animate-pulse" /> Recording...</>
+          <><Circle className="w-3 h-3 fill-red-500 text-red-500 animate-pulse" /> Recording…</>
         ) : isSaving ? (
           <><Save className="w-3 h-3 animate-spin" /> Rendering MP4...</>
         ) : (
@@ -394,20 +394,20 @@ function PromptAndGenerate({ viewfinderCanvasRef }: { viewfinderCanvasRef: React
 
       {/* Status */}
       {isSaving && (
-        <div className="flex items-center gap-1.5 text-[10px] text-studio-muted bg-studio-bg/60 border border-studio-border rounded-lg px-2 py-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] text-studio-muted bg-studio-bg/60 border border-studio-border rounded-lg px-2 py-1.5">
           <Save className="w-3 h-3 animate-spin text-studio-accent shrink-0" />
           <span>Rendering to MP4...</span>
         </div>
       )}
       {error && (
-        <div className="flex items-start gap-1.5 text-[10px] text-studio-danger bg-studio-bg/60 border border-studio-danger/40 rounded-lg px-2 py-1.5">
+        <div className="flex items-start gap-1.5 text-[11px] text-studio-danger bg-studio-bg/60 border border-studio-danger/40 rounded-lg px-2 py-1.5">
           <AlertCircle className="w-3 h-3 mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {savedPrevisUrl && !isSaving && (
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 text-[10px] text-studio-success bg-studio-bg/60 border border-studio-success/40 rounded-lg px-2 py-1.5">
+          <div className="flex items-center gap-1.5 text-[11px] text-studio-success bg-studio-bg/60 border border-studio-success/40 rounded-lg px-2 py-1.5">
             <CheckCircle2 className="w-3 h-3 shrink-0" />
             <span className="truncate flex-1">MP4 saved to library</span>
             <a
@@ -421,7 +421,7 @@ function PromptAndGenerate({ viewfinderCanvasRef }: { viewfinderCanvasRef: React
           </div>
           <button
             onClick={handleSendToCameraDirector}
-            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 bg-studio-accent/15 hover:bg-studio-accent/25 border border-studio-accent/40 text-studio-accent rounded-lg text-[10px] font-semibold transition-colors"
+            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 bg-studio-accent/15 hover:bg-studio-accent/25 border border-studio-accent/40 text-studio-accent rounded-lg text-[11px] font-semibold transition-colors"
           >
             <Camera className="w-3 h-3" />
             Use in Camera Director

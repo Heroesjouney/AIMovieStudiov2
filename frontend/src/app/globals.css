@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: dark;
   --studio-bg: #0a0a0f;
   --studio-panel: #13131a;
   --studio-border: #1e1e2e;
@@ -82,10 +83,29 @@ html, body {
   background-clip: text;
 }
 
-/* Focus ring */
-.focus-ring:focus-visible {
-  outline: 2px solid #6366f1;
-  outline-offset: 2px;
+/* Focus ring: visible for keyboard users on every control. Wins over the
+   outline-none utilities, which only suit mouse focus. */
+:where(a, button, input, select, textarea, summary, [role="button"], [tabindex]):focus-visible {
+  outline: 2px solid #818cf8 !important;
+  outline-offset: 1px;
+}
+[role="dialog"]:focus-visible,
+[role="alertdialog"]:focus-visible {
+  outline: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* A stopped spinner looks frozen, so it keeps turning, slowly. */
+  .animate-spin {
+    animation-duration: 3s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 /* Custom range slider */
@@ -95,7 +115,6 @@ input[type="range"] {
   height: 4px;
   background: #1e1e2e;
   border-radius: 2px;
-  outline: none;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -123,15 +142,23 @@ input[type="range"]::-moz-range-thumb {
 select {
   -webkit-appearance: none;
   appearance: none;
-  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2371717a%22%20stroke-width%3D%222%22%3E%3Cpath%20d%3D%22M6%209l6%206%206-6%22%2F%3E%3C%2Fsvg%3E");
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2212%22%20height%3D%2212%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23a1a1aa%22%20stroke-width%3D%222%22%3E%3Cpath%20d%3D%22M6%209l6%206%206-6%22%2F%3E%3C%2Fsvg%3E");
   background-repeat: no-repeat;
   background-position: right 8px center;
   padding-right: 28px !important;
 }
+select option {
+  background-color: #13131a;
+  color: #e4e4e7;
+}
+button:disabled {
+  cursor: not-allowed;
+}
 
 /* Smooth transitions on interactive elements */
 button, a, input, textarea, select {
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  touch-action: manipulation;
 }
 
 /* Disable text selection on UI chrome */

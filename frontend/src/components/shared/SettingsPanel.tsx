@@ -12,6 +12,8 @@ import {
   getDrivers,
   type ApiKeyInfo, type CustomWorkflow, type LoRAInfo, type ComfyConfig, type WorkflowModelRef, type ModelCheckResult,
 } from "@/lib/api";
+import { confirmDialog } from "@/lib/feedback";
+import { useDialog } from "@/lib/useDialog";
 import { useStudioStore } from "@/lib/store";
 import {
   X, Key, Upload, Loader2, Check, ExternalLink, Trash2,
@@ -45,7 +47,7 @@ function CollapsibleSection({
         <Icon className="w-4 h-4 text-studio-accent shrink-0" />
         <span className="text-sm font-semibold flex-1 text-left">{title}</span>
         {badge && (
-          <span className="text-[10px] text-studio-muted bg-studio-border/40 px-2 py-0.5 rounded-full">{badge}</span>
+          <span className="text-[11px] text-studio-muted bg-studio-border/40 px-2 py-0.5 rounded-full">{badge}</span>
         )}
         <ChevronDown className={`w-4 h-4 text-studio-muted transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -360,17 +362,17 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
     setLoraMsg(null);
     try {
       await uploadLora(file, overwrite);
-      setLoraMsg(`Uploaded ${file.name} — refreshing list...`);
+      setLoraMsg(`Uploaded ${file.name} — refreshing list…`);
       await loadLoras();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Upload failed";
       if (msg.includes("already exists")) {
         setLoraError(msg);
-        if (window.confirm(`A LoRA named '${file.name}' already exists. Overwrite it?`)) {
+        if (await confirmDialog({ title: `Replace “${file.name}”?`, body: "A LoRA with this name already exists. The old file will be overwritten.", confirmLabel: "Replace File", danger: true })) {
           setLoraError(null);
           try {
             await uploadLora(file, true);
-            setLoraMsg(`Overwrote ${file.name} — refreshing list...`);
+            setLoraMsg(`Overwrote ${file.name} — refreshing list…`);
             await loadLoras();
           } catch (err2) {
             setLoraError(err2 instanceof Error ? err2.message : "Overwrite failed");
@@ -390,17 +392,17 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
     setModelMsg(null);
     try {
       await uploadModel(file, overwrite);
-      setModelMsg(`Uploaded ${file.name} — refreshing list...`);
+      setModelMsg(`Uploaded ${file.name} — refreshing list…`);
       await loadModels();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Upload failed";
       if (msg.includes("already exists")) {
         setModelError(msg);
-        if (window.confirm(`A model named '${file.name}' already exists. Overwrite it?`)) {
+        if (await confirmDialog({ title: `Replace “${file.name}”?`, body: "A model with this name already exists. The old file will be overwritten.", confirmLabel: "Replace File", danger: true })) {
           setModelError(null);
           try {
             await uploadModel(file, true);
-            setModelMsg(`Overwrote ${file.name} — refreshing list...`);
+            setModelMsg(`Overwrote ${file.name} — refreshing list…`);
             await loadModels();
           } catch (err2) {
             setModelError(err2 instanceof Error ? err2.message : "Overwrite failed");
@@ -414,10 +416,17 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
     }
   };
 
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
       <div
-        className="bg-studio-panel border border-studio-border rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto"
+        ref={dialogRef}
+        aria-label="Settings"
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        className="outline-none overscroll-contain bg-studio-panel border border-studio-border rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -426,7 +435,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             <Settings className="w-5 h-5 text-studio-accent" />
             <h2 className="text-base font-semibold">Settings</h2>
           </div>
-          <button
+          <button aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-studio-border text-studio-muted hover:text-studio-text transition-colors"
           >
@@ -449,8 +458,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             ) : (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">Server URL</label>
-                  <input
+                  <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">Server URL</label>
+                  <input aria-label="Server URL"
                     value={comfyUrl}
                     onChange={(e) => setComfyUrl(e.target.value)}
                     placeholder="http://127.0.0.1:8188"
@@ -458,10 +467,10 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
                     Auth Token <span className="normal-case opacity-50">(optional — for cloud instances)</span>
                   </label>
-                  <input
+                  <input aria-label="Auth Token (optional — for cloud instances)"
                     value={comfyAuth}
                     onChange={(e) => setComfyAuth(e.target.value)}
                     type="password"
@@ -470,21 +479,21 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
+                  <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
                     Models Directory <span className="normal-case opacity-50">(local installs — path to ComfyUI/models)</span>
                     {comfyModelsDirAutoDetected && (
-                      <span className="ml-1.5 px-1.5 py-0.5 text-[9px] rounded-full bg-yellow-500/20 text-yellow-400 normal-case font-medium">
+                      <span className="ml-1.5 px-1.5 py-0.5 text-[10px] rounded-full bg-yellow-500/20 text-yellow-400 normal-case font-medium">
                         Auto-detected
                       </span>
                     )}
                   </label>
-                  <input
+                  <input aria-label="Models Directory (local installs — path to ComfyUI/models)"
                     value={comfyModelsDir}
                     onChange={(e) => { setComfyModelsDir(e.target.value); setComfyModelsDirAutoDetected(false); }}
                     placeholder="D:\AI_Master\ComfyUI\models"
                     className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none font-mono"
                   />
-                  <p className="text-[10px] text-studio-muted/60 mt-1">
+                  <p className="text-[11px] text-studio-muted mt-1">
                     Set this to your ComfyUI <code className="text-studio-accent">models</code> folder so LoRA and model uploads go to the right place. Leave empty for remote/cloud servers.
                     {comfyModelsDirAutoDetected && (
                       <span className="text-yellow-400/80"> We found this path automatically — click Save to confirm, or change it if needed.</span>
@@ -495,13 +504,13 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 {/* Extra model directories (under Models Directory) */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider">
+                    <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider">
                       Extra Model Directories <span className="normal-case opacity-50">(optional)</span>
                     </label>
                     <button
                       type="button"
                       onClick={() => setComfyExtraModelDirs([...comfyExtraModelDirs, ""])}
-                      className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium rounded bg-studio-accent/20 hover:bg-studio-accent/30 text-studio-accent transition-colors"
+                      className="flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-medium rounded bg-studio-accent/20 hover:bg-studio-accent/30 text-studio-accent transition-colors"
                       title="Add another model directory"
                     >
                       <Plus className="w-3 h-3" />
@@ -509,7 +518,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     </button>
                   </div>
                   {comfyExtraModelDirs.length === 0 ? (
-                    <p className="text-[10px] text-studio-muted/50">
+                    <p className="text-[11px] text-studio-muted">
                       Add extra directories to scan for model files (e.g. a shared models folder on another drive).
                     </p>
                   ) : (
@@ -542,16 +551,16 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
                 <div className="grid grid-cols-1 gap-2">
                   <div>
-                    <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
+                    <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">
                       LoRAs Directory <span className="normal-case opacity-50">(optional override)</span>
                     </label>
-                    <input
+                    <input aria-label="LoRAs Directory (optional override)"
                       value={comfyLorasDir}
                       onChange={(e) => setComfyLorasDir(e.target.value)}
                       placeholder="{models_dir}/loras"
                       className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none font-mono"
                     />
-                    <p className="text-[10px] text-studio-muted/60 mt-1">
+                    <p className="text-[11px] text-studio-muted mt-1">
                       Optional: override the LoRAs folder if your setup uses a non-standard path. Leave empty to use <code className="text-studio-accent">models_dir/loras</code>.
                     </p>
                   </div>
@@ -576,8 +585,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     {savingComfy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
                     Save
                   </button>
-                  {comfyMsg && <p className="text-[10px] text-green-500">{comfyMsg}</p>}
-                  {comfyError && <p className="text-[10px] text-studio-danger">{comfyError}</p>}
+                  {comfyMsg && <p className="text-[11px] text-green-500">{comfyMsg}</p>}
+                  {comfyError && <p className="text-[11px] text-studio-danger">{comfyError}</p>}
                 </div>
               </div>
             )}
@@ -603,24 +612,24 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-medium">{info.label}</span>
                           {info.is_set ? (
-                            <span className="flex items-center gap-1 text-[9px] text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded-full">
+                            <span className="flex items-center gap-1 text-[10px] text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded-full">
                               <Check className="w-2.5 h-2.5" />
                               Connected
                             </span>
                           ) : (
-                            <span className="text-[9px] text-studio-muted bg-studio-border/50 px-1.5 py-0.5 rounded-full">
+                            <span className="text-[10px] text-studio-muted bg-studio-border/50 px-1.5 py-0.5 rounded-full">
                               Not set
                             </span>
                           )}
                         </div>
-                        <p className="text-[10px] text-studio-muted mt-0.5">{info.description}</p>
+                        <p className="text-[11px] text-studio-muted mt-0.5">{info.description}</p>
                       </div>
                       {info.url && (
                         <a
                           href={info.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center gap-1 text-[10px] text-studio-accent hover:underline shrink-0"
+                          className="flex items-center gap-1 text-[11px] text-studio-accent hover:underline shrink-0"
                         >
                           Get key <ExternalLink className="w-2.5 h-2.5" />
                         </a>
@@ -629,12 +638,12 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
                     {info.is_set && !editingKey && (
                       <div className="flex items-center gap-2 mt-2">
-                        <code className="text-[10px] text-studio-muted bg-studio-panel px-2 py-1 rounded font-mono">
+                        <code className="text-[11px] text-studio-muted bg-studio-panel px-2 py-1 rounded font-mono">
                           {info.masked_value}
                         </code>
                         <button
                           onClick={() => handleDeleteKey(keyName)}
-                          className="flex items-center gap-1 text-[10px] text-studio-danger hover:text-red-400 transition-colors ml-auto"
+                          className="flex items-center gap-1 text-[11px] text-studio-danger hover:text-red-400 transition-colors ml-auto"
                         >
                           <Trash2 className="w-3 h-3" />
                           Remove
@@ -684,7 +693,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     {info.is_set && editingKey !== keyName && (
                       <button
                         onClick={() => { setEditingKey(keyName); setKeyValue(""); setKeyMsg(null); setKeyError(null); }}
-                        className="flex items-center gap-1 text-[10px] text-studio-accent hover:underline mt-2"
+                        className="flex items-center gap-1 text-[11px] text-studio-accent hover:underline mt-2"
                       >
                         Update key
                       </button>
@@ -694,8 +703,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               </div>
             )}
 
-            {keyMsg && <p className="text-[10px] text-green-500 mt-2">{keyMsg}</p>}
-            {keyError && <p className="text-[10px] text-studio-danger mt-2">{keyError}</p>}
+            {keyMsg && <p className="text-[11px] text-green-500 mt-2">{keyMsg}</p>}
+            {keyError && <p className="text-[11px] text-studio-danger mt-2">{keyError}</p>}
           </CollapsibleSection>
 
           {/* ComfyUI Models */}
@@ -733,8 +742,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               />
             </div>
 
-            {modelMsg && <p className="text-[10px] text-green-500 mb-2">{modelMsg}</p>}
-            {modelError && <p className="text-[10px] text-studio-danger mb-2">{modelError}</p>}
+            {modelMsg && <p className="text-[11px] text-green-500 mb-2">{modelMsg}</p>}
+            {modelError && <p className="text-[11px] text-studio-danger mb-2">{modelError}</p>}
 
             {showModels && (
               <div className="max-h-48 overflow-y-auto bg-studio-bg rounded-lg border border-studio-border">
@@ -744,7 +753,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     Loading models...
                   </div>
                 ) : models.length === 0 ? (
-                  <p className="p-3 text-[10px] text-studio-muted text-center">
+                  <p className="p-3 text-[11px] text-studio-muted text-center">
                     No models found. Is ComfyUI running?
                   </p>
                 ) : (
@@ -797,8 +806,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               />
             </div>
 
-            {loraMsg && <p className="text-[10px] text-green-500 mb-2">{loraMsg}</p>}
-            {loraError && <p className="text-[10px] text-studio-danger mb-2">{loraError}</p>}
+            {loraMsg && <p className="text-[11px] text-green-500 mb-2">{loraMsg}</p>}
+            {loraError && <p className="text-[11px] text-studio-danger mb-2">{loraError}</p>}
 
             {showLoras && (
               <div className="max-h-48 overflow-y-auto bg-studio-bg rounded-lg border border-studio-border">
@@ -808,7 +817,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     Loading LoRAs...
                   </div>
                 ) : loras.length === 0 ? (
-                  <p className="p-3 text-[10px] text-studio-muted text-center">
+                  <p className="p-3 text-[11px] text-studio-muted text-center">
                     No LoRAs found. Is ComfyUI running?
                   </p>
                 ) : (
@@ -832,8 +841,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               Build a workflow in ComfyUI, export it as JSON (API format), then upload it here. It will appear as a new model in the dropdowns — no code changes needed.
             </p>
 
-            {wfMsg && <p className="text-[10px] text-green-500 mb-2">{wfMsg}</p>}
-            {wfError && <p className="text-[10px] text-studio-danger mb-2">{wfError}</p>}
+            {wfMsg && <p className="text-[11px] text-green-500 mb-2">{wfMsg}</p>}
+            {wfError && <p className="text-[11px] text-studio-danger mb-2">{wfError}</p>}
 
             {/* Existing workflows */}
             {loadingWorkflows ? (
@@ -848,7 +857,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     <FileJson className="w-3.5 h-3.5 text-studio-accent/60 shrink-0" />
                     <div className="flex-1 min-w-0">
                       <div className="text-xs font-medium truncate">{wf.display_name}</div>
-                      <div className="text-[10px] text-studio-muted">
+                      <div className="text-[11px] text-studio-muted">
                         {wf.category} · {wf.driver_id} · {wf.supported_features.join(", ")}
                       </div>
                     </div>
@@ -863,7 +872,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 ))}
               </div>
             ) : (
-              <p className="text-[10px] text-studio-muted mb-3">No custom workflows registered yet.</p>
+              <p className="text-[11px] text-studio-muted mb-3">No custom workflows registered yet.</p>
             )}
 
             {/* Add workflow form */}
@@ -871,8 +880,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               <div className="p-3 bg-studio-bg rounded-lg border border-studio-border space-y-3">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">Display Name</label>
-                    <input
+                    <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">Display Name</label>
+                    <input aria-label="Display Name"
                       value={wfName}
                       onChange={(e) => setWfName(e.target.value)}
                       placeholder="My Custom Model"
@@ -880,8 +889,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">Driver ID</label>
-                    <input
+                    <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">Driver ID</label>
+                    <input aria-label="Driver ID"
                       value={wfId}
                       onChange={(e) => setWfId(e.target.value.replace(/[^a-zA-Z0-9_]/g, "_").toLowerCase())}
                       placeholder="my_custom_model"
@@ -890,8 +899,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                   </div>
                 </div>
                 <div>
-                  <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">Category</label>
-                  <select
+                  <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1 block">Category</label>
+                  <select aria-label="Category"
                     value={wfCategory}
                     onChange={(e) => setWfCategory(e.target.value)}
                     className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none"
@@ -903,10 +912,10 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">Workflow JSON</label>
+                    <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider">Workflow JSON</label>
                     <button
                       onClick={() => wfFileRef.current?.click()}
-                      className="flex items-center gap-1 text-[10px] text-studio-accent hover:underline"
+                      className="flex items-center gap-1 text-[11px] text-studio-accent hover:underline"
                     >
                       <Upload className="w-3 h-3" />
                       Load from file
@@ -927,24 +936,24 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                     value={wfJson}
                     onChange={(e) => setWfJson(e.target.value)}
                     placeholder='Paste ComfyUI workflow JSON here (API format)...'
-                    className="w-full h-32 bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-[10px] font-mono focus:border-studio-accent focus:outline-none resize-y"
+                    className="w-full h-32 bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-[11px] font-mono focus:border-studio-accent focus:outline-none resize-y"
                   />
                 </div>
 
                 {/* Required Models */}
                 {analyzingModels && (
-                  <div className="flex items-center gap-2 text-[10px] text-studio-muted">
+                  <div className="flex items-center gap-2 text-[11px] text-studio-muted">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     Analyzing workflow for required models...
                   </div>
                 )}
                 {!analyzingModels && requiredModels.length > 0 && (
                   <div>
-                    <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block flex items-center gap-1">
+                    <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block flex items-center gap-1">
                       <AlertCircle className="w-3 h-3 text-studio-accent" />
                       Required Models ({requiredModels.length})
                     </label>
-                    <p className="text-[10px] text-studio-muted mb-2">
+                    <p className="text-[11px] text-studio-muted mb-2">
                       These models are referenced in the workflow. Models already in ComfyUI are marked as found. Upload the missing ones before using this driver.
                     </p>
                     <div className="space-y-1.5">
@@ -955,17 +964,17 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                           <div key={`${model.subdirectory}-${model.filename}-${idx}`} className={`flex items-center gap-2 p-2 rounded-lg border ${found ? "bg-green-500/5 border-green-500/20" : "bg-studio-panel border-studio-border"}`}>
                             <Box className={`w-3 h-3 shrink-0 ${found ? "text-green-500" : "text-studio-accent/60"}`} />
                             <div className="flex-1 min-w-0">
-                              <div className="text-[10px] font-medium truncate">{model.filename}</div>
-                              <div className="text-[9px] text-studio-muted">{model.label} · {model.subdirectory}/</div>
+                              <div className="text-[11px] font-medium truncate">{model.filename}</div>
+                              <div className="text-[10px] text-studio-muted">{model.label} · {model.subdirectory}/</div>
                             </div>
                             {found && (
-                              <span className="flex items-center gap-1 text-[9px] text-green-500 shrink-0">
+                              <span className="flex items-center gap-1 text-[10px] text-green-500 shrink-0">
                                 <Check className="w-2.5 h-2.5" />
                                 In ComfyUI
                               </span>
                             )}
                             {modelUploadMsgs[idx] && (
-                              <span className={`text-[9px] shrink-0 ${modelUploadMsgs[idx].startsWith("Failed") ? "text-studio-danger" : "text-green-500"}`}>
+                              <span className={`text-[10px] shrink-0 ${modelUploadMsgs[idx].startsWith("Failed") ? "text-studio-danger" : "text-green-500"}`}>
                                 {modelUploadMsgs[idx]}
                               </span>
                             )}
@@ -974,7 +983,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                                 <button
                                   onClick={() => modelUploadRefs.current[idx]?.click()}
                                   disabled={uploadingModelIdx !== null}
-                                  className="flex items-center gap-1 px-2 py-1 bg-studio-bg border border-studio-border hover:border-studio-accent/50 text-studio-muted hover:text-studio-text text-[9px] rounded-lg transition-all disabled:opacity-40 shrink-0"
+                                  className="flex items-center gap-1 px-2 py-1 bg-studio-bg border border-studio-border hover:border-studio-accent/50 text-studio-muted hover:text-studio-text text-[10px] rounded-lg transition-all disabled:opacity-40 shrink-0"
                                 >
                                   {uploadingModelIdx === idx ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Upload className="w-2.5 h-2.5" />}
                                   Upload
@@ -999,7 +1008,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                   </div>
                 )}
                 {!analyzingModels && wfJson.trim() && requiredModels.length === 0 && (
-                  <p className="text-[10px] text-studio-muted flex items-center gap-1">
+                  <p className="text-[11px] text-studio-muted flex items-center gap-1">
                     <Check className="w-3 h-3 text-green-500" />
                     No model references found in workflow JSON.
                   </p>

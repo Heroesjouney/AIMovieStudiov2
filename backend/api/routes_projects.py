@@ -33,9 +33,38 @@ class ProjectResponse(BaseModel):
     shot_count: int
 
 
+# Cyrillic letters in project ids. Without this every such name became "untitled".
+_CYRILLIC = {
+    "а": "a", "б": "b", "в": "v", "г": "h", "ґ": "g", "д": "d", "е": "e", "є": "ie",
+    "ж": "zh", "з": "z", "и": "y", "і": "i", "ї": "i", "й": "i", "к": "k", "л": "l",
+    "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+    "ф": "f", "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch", "ь": "",
+    "ю": "iu", "я": "ia", "ё": "e", "ъ": "", "ы": "y", "э": "e", "'": "", "’": "", "ʼ": "",
+}
+
+
 def _slugify(name: str) -> str:
-    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", name.strip()).strip("_").lower()
+    latin = name.strip().lower()
+    if re.search(r"[\u0400-\u04ff]", latin):
+        latin = "".join(_CYRILLIC.get(ch, ch) for ch in latin)
+    slug = re.sub(r"[^a-z0-9_-]+", "_", latin).strip("_")
     return slug or "untitled"
+
+
+def _free_project_id(name: str) -> str:
+    """Pick an id for a new project.
+
+    Different names can shorten to the same id, so those get a numeric suffix.
+    The same name twice is still refused.
+    """
+    base = _slugify(name)
+    candidate, n = base, 2
+    while _project_dir(candidate).exists():
+        taken_by = _read_project_meta(_project_dir(candidate)).get("name", candidate)
+        if taken_by.strip().lower() == name.strip().lower():
+            raise HTTPException(status_code=409, detail=f"A project named “{taken_by}” already exists. Choose another name.")
+        candidate, n = f"{base}_{n}", n + 1
+    return candidate
 
 
 def _project_dir(project_id: str) -> Path:
@@ -119,11 +148,8 @@ async def list_projects():
 @router.post("/", response_model=ProjectResponse)
 async def create_project(body: ProjectCreate):
     """Create a new project directory in the Vault."""
-    project_id = _slugify(body.name)
-
+    project_id = _free_project_id(body.name)
     project_dir = _project_dir(project_id)
-    if project_dir.exists():
-        raise HTTPException(status_code=409, detail=f"Project '{project_id}' already exists")
 
     project_dir.mkdir(parents=True, exist_ok=True)
     (project_dir / "assets").mkdir(exist_ok=True)

@@ -3,6 +3,8 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useStudioStore } from "@/lib/store";
 import { generateImage, checkGenerationStatus, saveGeneratedToAsset, fetchAssets } from "@/lib/api";
+import { toast } from "@/lib/feedback";
+import { Lightbox } from "@/components/shared/Lightbox";
 import { LoRASelector, type LoRASelection } from "@/components/shared/LoRASelector";
 import { StepsCfgControl } from "@/components/shared/StepsCfgControl";
 import { MegapixelsControl } from "@/components/shared/MegapixelsControl";
@@ -137,7 +139,9 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     try {
       const fresh = await fetchAssets(projectId);
       setAssets(fresh);
-    } catch {}
+    } catch (err) {
+      toast.error("Couldn’t refresh the library", err);
+    }
   }, [projectId, setAssets]);
 
   const stopElapsedTimer = () => {
@@ -161,7 +165,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     if (!job) return;
 
     setGenerating(true);
-    setStatus("Resuming image status check...");
+    setStatus("Resuming image status check…");
     startElapsedTimer();
 
     const generation = ++pollGenerationRef.current;
@@ -190,7 +194,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
           setActiveImageJob(null);
           return;
         } else {
-          setStatus(statusResp.status === "in_queue" ? "In queue..." : "Processing...");
+          setStatus(statusResp.status === "in_queue" ? "In queue…" : "Processing…");
         }
       } catch (err) {
         if (!isCurrent()) return;
@@ -230,7 +234,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
     setError(null);
     setResultImages([]);
     setSavedIndices(new Set());
-    setStatus("Submitting...");
+    setStatus("Submitting…");
 
     // Save prompt to history
     setPromptHistory((prev) => {
@@ -303,7 +307,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
             setActiveImageJob(null);
             return;
           } else {
-            setStatus(statusResp.status === "in_queue" ? "In queue..." : "Processing...");
+            setStatus(statusResp.status === "in_queue" ? "In queue…" : "Processing…");
           }
         } catch (pollErr) {
           if (!isCurrent()) return;
@@ -406,7 +410,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
 
       {/* Model selector */}
       <div className="mb-3">
-        <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+        <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
           Model
           <span className="normal-case opacity-50 ml-1.5">
             {currentDriver?.category === "cloud" ? (
@@ -417,7 +421,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
           </span>
         </label>
         <div className="relative">
-          <select
+          <select aria-label="Model"
             value={selectedImageDriver}
             onChange={(e) => setSelectedImageDriver(e.target.value)}
             className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none appearance-none cursor-pointer"
@@ -445,14 +449,14 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
         </div>
         {/* Model info badges */}
         <div className="flex flex-wrap gap-1.5 mt-1.5">
-          <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">
+          <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">
             {currentDriver?.category === "cloud" ? "Cloud" : "Local"}
           </span>
           {currentDriver?.requires_api_key && (
-            <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">API Key</span>
+            <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">API Key</span>
           )}
           {currentDriver?.supported_features?.includes("image_to_image") && (
-            <span className="px-2 py-0.5 text-[10px] rounded-full bg-studio-border/50 text-studio-muted">Img2Img</span>
+            <span className="px-2 py-0.5 text-[11px] rounded-full bg-studio-border/50 text-studio-muted">Img2Img</span>
           )}
         </div>
         {imageDrivers.length === 0 && (
@@ -468,13 +472,13 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
               <img src={selectedAsset.primary_image} alt="ref" className="w-10 h-10 object-cover rounded-md shrink-0" />
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">Reference Asset</p>
+              <p className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider">Reference Asset</p>
               <p className="text-xs font-medium mt-0.5 truncate">{selectedAsset.name}</p>
             </div>
           </div>
           {selectedAsset.generation_prompt && (
             <div className="mt-1.5 pt-1.5 border-t border-studio-border/50">
-              <p className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-0.5">Original Prompt</p>
+              <p className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-0.5">Original Prompt</p>
               <p className="text-[11px] text-studio-text/70 leading-relaxed">{selectedAsset.generation_prompt}</p>
             </div>
           )}
@@ -484,13 +488,13 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       {/* Prompt */}
       <div className="mb-3">
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider">Prompt</label>
+          <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider">Prompt</label>
           <div className="flex items-center gap-2">
             {promptHistory.length > 0 && (
               <div className="relative">
                 <button
                   onClick={() => setShowPromptHistory(!showPromptHistory)}
-                  className="text-[10px] text-studio-muted hover:text-studio-accent transition-colors flex items-center gap-1"
+                  className="text-[11px] text-studio-muted hover:text-studio-accent transition-colors flex items-center gap-1"
                 >
                   <Clock className="w-3 h-3" />
                   History
@@ -511,17 +515,18 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
                 )}
               </div>
             )}
-            <span className={`text-[10px] ${prompt.length > 500 ? "text-studio-danger" : "text-studio-muted/50"}`}>
+            <span className={`text-[11px] ${prompt.length > 500 ? "text-studio-danger" : "text-studio-muted/50"}`}>
               {prompt.length} chars
             </span>
           </div>
         </div>
         <textarea
+          aria-label="Prompt"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           rows={3}
           className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-2 text-xs text-studio-text focus:border-studio-accent focus:outline-none resize-none"
-          placeholder="Describe the asset to generate..."
+          placeholder="Describe the asset to generate…"
         />
         {/* Prompt presets (type-aware) */}
         {activePresets.length > 0 && (
@@ -530,7 +535,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
               <button
                 key={preset.id}
                 onClick={() => setPrompt(preset.text)}
-                className="px-2 py-1 text-[10px] rounded-md bg-studio-panel border border-studio-border text-studio-muted hover:text-studio-accent hover:border-studio-accent/50 transition-all"
+                className="px-2 py-1 text-[11px] rounded-md bg-studio-panel border border-studio-border text-studio-muted hover:text-studio-accent hover:border-studio-accent/50 transition-all"
               >
                 {preset.label}
               </button>
@@ -542,19 +547,19 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       {/* Asset save options */}
       <div className="flex gap-3 mb-3">
         <div className="flex-1">
-          <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+          <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
             Save as <span className="normal-case opacity-50">(optional)</span>
           </label>
-          <input
+          <input aria-label="Save as (optional)"
             value={assetName}
             onChange={(e) => setAssetName(e.target.value)}
             className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none"
-            placeholder="Asset name..."
+            placeholder="Asset name…"
           />
         </div>
         <div>
-          <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">Type</label>
-          <select
+          <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">Type</label>
+          <select aria-label="Type"
             value={assetType}
             onChange={(e) => setAssetType(e.target.value)}
             className="bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none"
@@ -568,17 +573,17 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
 
       {/* Aspect ratio presets */}
       <div className="mb-3">
-        <label className="text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
+        <label className="text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5 block">
           Aspect Ratio
         </label>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {ASPECT_PRESETS.map((ar) => {
             const isActive = width === ar.w && height === ar.h;
             return (
               <button
                 key={ar.id}
                 onClick={() => { setWidth(ar.w); setHeight(ar.h); }}
-                className={`px-2 py-1 text-[10px] font-medium rounded-md transition-all border ${
+                className={`px-2 py-1 text-[11px] font-medium rounded-md transition-all border ${
                   isActive
                     ? "bg-studio-accent/20 text-studio-accent border-studio-accent/40"
                     : "bg-studio-panel border-studio-border text-studio-muted hover:text-studio-text"
@@ -595,7 +600,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       <div className="mb-3">
         <button
           onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
+          className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider hover:text-studio-text transition-colors"
         >
           <Settings className="w-3 h-3" />
           Advanced Settings
@@ -606,8 +611,8 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
             {/* Dimensions */}
             <div className="flex gap-3">
               <div className="flex-1">
-                <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">Width</label>
-                <input
+                <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">Width</label>
+                <input aria-label="Width"
                   type="number"
                   value={width}
                   onChange={(e) => setWidth(Number(e.target.value))}
@@ -615,8 +620,8 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
                 />
               </div>
               <div className="flex-1">
-                <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1">Height</label>
-                <input
+                <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1">Height</label>
+                <input aria-label="Height"
                   type="number"
                   value={height}
                   onChange={(e) => setHeight(Number(e.target.value))}
@@ -627,24 +632,24 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
 
             {/* Negative Prompt */}
             <div>
-              <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                 Negative Prompt <span className="normal-case opacity-50">(optional)</span>
               </label>
-              <input
+              <input aria-label="Negative Prompt (optional)"
                 value={negativePrompt}
                 onChange={(e) => setNegativePrompt(e.target.value)}
                 className="w-full bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs text-studio-text focus:border-studio-accent focus:outline-none"
-                placeholder="background, scenery, environment..."
+                placeholder="background, scenery, environment…"
               />
             </div>
 
             {/* Seed */}
             <div>
-              <label className="block text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+              <label className="block text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                 Seed <span className="opacity-50">(optional)</span>
               </label>
               <div className="flex gap-1.5">
-                <input
+                <input aria-label="Seed (optional)"
                   value={seed}
                   onChange={(e) => setSeed(e.target.value.replace(/[^0-9]/g, ""))}
                   className="flex-1 bg-studio-panel border border-studio-border rounded-lg px-2.5 py-1.5 text-xs focus:border-studio-accent focus:outline-none"
@@ -678,7 +683,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
             {/* LoRAs */}
             {currentDriver?.supports_loras && (
               <div>
-                <label className="flex items-center gap-1.5 text-[10px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
+                <label className="flex items-center gap-1.5 text-[11px] font-semibold text-studio-muted uppercase tracking-wider mb-1.5">
                   <Layers className="w-3 h-3" />
                   LoRAs
                 </label>
@@ -706,12 +711,12 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
           {generating ? (
             <span className="flex items-center gap-1.5">
               {status}
-              <span className="text-[10px] opacity-70">({Math.floor(elapsedSeconds / 60)}:{(elapsedSeconds % 60).toString().padStart(2, "0")})</span>
+              <span className="text-[11px] opacity-70">({Math.floor(elapsedSeconds / 60)}:{(elapsedSeconds % 60).toString().padStart(2, "0")})</span>
             </span>
           ) : (
             <span className="flex items-center gap-1.5">
               Generate
-              <kbd className="hidden sm:inline text-[9px] px-1 py-0.5 rounded bg-white/10 border border-white/20">Ctrl+↵</kbd>
+              <kbd className="hidden sm:inline text-[10px] px-1 py-0.5 rounded bg-white/10 border border-white/20">Ctrl+↵</kbd>
             </span>
           )}
         </button>
@@ -759,7 +764,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
                   <button
                     onClick={() => handleSaveOne(i, url)}
                     disabled={savingIndex !== null || savedIndices.has(i)}
-                    className="px-2 py-1 bg-black/70 backdrop-blur-sm text-white text-[10px] rounded-md opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-60 flex items-center gap-1"
+                    className="px-2 py-1 bg-black/70 backdrop-blur-sm text-white text-[11px] rounded-md opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-60 flex items-center gap-1"
                   >
                     {savedIndices.has(i) ? <Check className="w-2.5 h-2.5 text-green-400" /> : <Save className="w-2.5 h-2.5" />}
                     {savedIndices.has(i) ? "Saved" : "Save"}
@@ -767,7 +772,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
                   <a
                     href={url}
                     download
-                    className="px-2 py-1 bg-black/70 backdrop-blur-sm text-white text-[10px] rounded-md opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="px-2 py-1 bg-black/70 backdrop-blur-sm text-white text-[11px] rounded-md opacity-0 group-hover:opacity-100 transition-opacity"
                   >
                     <Download className="w-2.5 h-2.5" />
                   </a>
@@ -779,34 +784,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
       )}
 
       {/* Lightbox */}
-      {lightboxUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
-          onClick={() => setLightboxUrl(null)}
-        >
-          <button
-            onClick={() => setLightboxUrl(null)}
-            className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-          <img
-            src={lightboxUrl}
-            alt="Full size"
-            className="max-w-full max-h-full object-contain rounded-lg"
-            onClick={(e) => e.stopPropagation()}
-          />
-          <a
-            href={lightboxUrl}
-            download
-            onClick={(e) => e.stopPropagation()}
-            className="absolute bottom-4 right-4 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors flex items-center gap-2 text-xs"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download
-          </a>
-        </div>
-      )}
+      {lightboxUrl && <Lightbox src={lightboxUrl} onClose={() => setLightboxUrl(null)} />}
     </div>
   );
 }

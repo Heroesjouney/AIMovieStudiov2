@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStudioStore } from "@/lib/store";
+import { errorText, toast } from "@/lib/feedback";
+import { checkMediaFile } from "@/lib/uploads";
 import {
   getTimeline, saveTimeline,
   startTimelineRender, getTimelineRenderStatus,
@@ -161,7 +163,9 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
   const [showPropertiesPanel, setShowPropertiesPanel] = useState(false);
 
   // Auto-save indicator
-  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   // Render state
   const [renderStatus, setRenderStatus] = useState<"idle" | "pending" | "processing" | "completed" | "failed">("idle");
@@ -213,6 +217,8 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
   const hasLoadedTimelineRef = useRef(false);
   const skipNextSaveRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
+  // The edit that hasn't reached the server yet, if any.
+  const unsavedRef = useRef<{ projectId: string; timeline: any } | null>(null);
   const imagePlaybackTimerRef = useRef<number | null>(null);
   const dragLastClientXRef = useRef<number | null>(null);
   const dragLastClientYRef = useRef<number | null>(null);
@@ -245,6 +251,8 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
   useEffect(() => {
     let cancelled = false;
     hasLoadedTimelineRef.current = false;
+    setLoadError(null);
+    const { setTimelineReady } = useStudioStore.getState();
     const run = async () => {
       try {
         const loaded = await getTimeline(projectId);
@@ -252,17 +260,51 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
         skipNextSaveRef.current = true;
         hydrateTimeline(loaded as any);
         hasLoadedTimelineRef.current = true;
+        setTimelineReady(true);
       } catch (e) {
-        console.error(e);
-        hasLoadedTimelineRef.current = true;
+        // Leave the timeline marked as not loaded: autosaving now would
+        // overwrite the saved timeline with an empty one.
+        if (!cancelled) setLoadError(errorText(e));
       }
     };
 
     void run();
     return () => {
       cancelled = true;
+      setTimelineReady(false);
     };
-  }, [hydrateTimeline, projectId]);
+  }, [hydrateTimeline, projectId, loadAttempt]);
+
+  const flushSave = useCallback(async () => {
+    const pending = unsavedRef.current;
+    if (!pending) return;
+    setAutoSaveState("saving");
+    try {
+      await saveTimeline(pending.projectId, pending.timeline);
+      if (unsavedRef.current !== pending) return; // a newer edit is waiting
+      unsavedRef.current = null;
+      setAutoSaveState("saved");
+      window.setTimeout(() => setAutoSaveState((s) => (s === "saved" ? "idle" : s)), 1500);
+    } catch (e) {
+      console.error("Timeline autosave failed:", e);
+      if (unsavedRef.current === pending) setAutoSaveState("error");
+      throw e;
+    }
+  }, []);
+
+  // Closing the dock must not drop an edit that is still waiting to be saved.
+  useEffect(() => () => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    if (unsavedRef.current) {
+      flushSave().catch((e) => toast.error("Your last timeline changes weren’t saved", e));
+    }
+  }, [flushSave]);
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (unsavedRef.current) e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
 
   useEffect(() => {
     if (!hasLoadedTimelineRef.current) return;
@@ -277,15 +319,11 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
       saveTimerRef.current = null;
     }
 
+    unsavedRef.current = { projectId, timeline };
     setAutoSaveState("saving");
     saveTimerRef.current = window.setTimeout(() => {
-      void saveTimeline(projectId, timeline as any).then(() => {
-        setAutoSaveState("saved");
-        window.setTimeout(() => setAutoSaveState("idle"), 1500);
-      }).catch((e) => {
-        console.error(e);
-        setAutoSaveState("idle");
-      });
+      saveTimerRef.current = null;
+      flushSave().catch(() => {}); // the header shows the failure
     }, 600);
 
     return () => {
@@ -294,7 +332,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
         saveTimerRef.current = null;
       }
     };
-  }, [projectId, timeline]);
+  }, [projectId, timeline, flushSave]);
 
   // --- Render to MP4 ---
 
@@ -2567,6 +2605,21 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
     };
   }, [a1?.clips, audioTracks, clientXToTimelineSeconds, defaultClipSeconds, draggingClip, findAudioClipById, getDropIndex, moveAudioClipToTrack, pxPerSecond, stopPlayback, trimmingClip, updateTimelineClip, v1?.clips]);
 
+  if (loadError) {
+    return (
+      <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 bg-studio-bg p-6 text-center">
+        <p className="text-sm font-medium">Couldn’t load the timeline</p>
+        <p className="max-w-md text-xs text-studio-muted break-words">{loadError} Your saved timeline hasn’t been changed.</p>
+        <button
+          onClick={() => setLoadAttempt((n) => n + 1)}
+          className="mt-2 rounded-lg bg-studio-accent px-4 py-2 text-xs font-medium text-white hover:bg-studio-accentDim"
+        >
+          Try Again
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full min-h-0 flex flex-col bg-studio-bg">
       <div className="border-b border-studio-border bg-studio-panel px-4 py-2.5 flex items-center justify-between">
@@ -2576,11 +2629,17 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
           </div>
           <div className="flex flex-col">
             <span className="text-sm font-medium leading-tight">Timeline</span>
-            <span className="text-[10px] text-studio-muted leading-tight">{timeline.format ? `${timeline.format.width}x${timeline.format.height}` : ""} - {timeline.fps || 24} fps</span>
+            <span className="text-[11px] text-studio-muted leading-tight">{timeline.format ? `${timeline.format.width}x${timeline.format.height}` : ""} - {timeline.fps || 24} fps</span>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-xs text-studio-muted">
-          {autoSaveState === "saving" && (<span className="flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Saving...</span>)}
+        <div aria-live="polite" className="flex items-center gap-2 text-xs text-studio-muted">
+          {autoSaveState === "error" && (
+            <span className="flex items-center gap-2 text-red-400">
+              Changes not saved
+              <button onClick={() => void flushSave().catch(() => {})} className="font-medium underline hover:text-white">Try Again</button>
+            </span>
+          )}
+          {autoSaveState === "saving" && (<span className="flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Saving…</span>)}
           {autoSaveState === "saved" && <span className="text-green-400/80">All changes saved</span>}
         </div>
       </div>
@@ -2803,9 +2862,9 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
 
         <div className="flex-1 min-h-0 flex flex-col">
           <div className="flex-1 min-h-0 flex flex-col">
-            <div className="px-3 py-2 border-b border-studio-border bg-studio-panel flex items-center justify-between gap-3">
+            <div className="px-3 py-2 border-b border-studio-border bg-studio-panel flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               {/* Left: Edit tools */}
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {/* Undo/Redo */}
                 <button
                   className="inline-flex items-center justify-center h-7 w-7 rounded-md text-studio-muted hover:text-studio-text hover:bg-studio-border/50 transition-colors disabled:opacity-20 disabled:hover:bg-transparent disabled:hover:text-studio-muted"
@@ -2912,11 +2971,11 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                             </div>
                             <div className="flex flex-col">
                               <span className="text-studio-text font-medium leading-tight">{t.label}</span>
-                              <span className="text-[10px] text-studio-muted leading-tight">{t.desc}</span>
+                              <span className="text-[11px] text-studio-muted leading-tight">{t.desc}</span>
                             </div>
                           </div>
                         ))}
-                        <div className="px-3 py-1.5 text-[10px] text-studio-muted border-t border-studio-border/30">
+                        <div className="px-3 py-1.5 text-[11px] text-studio-muted border-t border-studio-border/30">
                           Drop on left half = transition in - right half = transition out
                         </div>
                       </div>
@@ -3028,7 +3087,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                   title="Render timeline to MP4"
                 >
                   {renderStatus === "processing" || renderStatus === "pending" ? (
-                    <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Rendering...</>
+                    <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Rendering…</>
                   ) : (
                     <><Clapperboard className="w-3.5 h-3.5" /> Render</>
                   )}
@@ -3044,13 +3103,17 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                   </a>
                 )}
                 {renderError && (
-                  <span
-                    className="text-[10px] text-red-400 max-w-[180px] truncate cursor-help"
-                    title={renderError}
-                    onClick={() => { try { navigator.clipboard.writeText(renderError); } catch {} }}
+                  <button
+                    role="alert"
+                    className="text-xs text-red-400 underline max-w-[220px] truncate"
+                    title="Show the full error"
+                    onClick={() => toast.error("Render failed", renderError, {
+                      label: "Copy Error",
+                      onClick: () => void navigator.clipboard.writeText(renderError).then(() => toast.success("Error copied"), (e) => toast.error("Couldn’t copy the error", e)),
+                    })}
                   >
-                    {renderError.slice(0, 80)}{renderError.length > 80 ? "..." : ""}
-                  </span>
+                    {renderError}
+                  </button>
                 )}
               </div>
             </div>
@@ -3069,13 +3132,19 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                   e.preventDefault();
                   const files = Array.from(e.dataTransfer.files);
                   for (const file of files) {
-                    const ext = file.name.split(".").pop()?.toLowerCase() || "";
-                    if (["mp4", "mov", "avi", "mkv", "webm"].includes(ext)) {
+                    const check = checkMediaFile(file, "video", "audio");
+                    if (!check.ok) {
+                      toast.error(`Can’t add “${file.name}”`, check.reason);
+                      continue;
+                    }
+                    toast.info(`Uploading “${file.name}”…`);
+                    if (check.kind === "video") {
                       try {
                         const result = await uploadVideoAsset(file, projectId);
                         const url = getVideoAssetUrl(result.video_url);
                         const duration = result.duration_seconds ?? null;
-                        const existingClips = timeline.videoTracks?.[0]?.clips ?? [];
+                        // Read the store: with several files, earlier ones are already on the track.
+                        const existingClips = useStudioStore.getState().timeline.videoTracks?.[0]?.clips ?? [];
                         const startTime = existingClips.reduce((max, c) => {
                           const d = typeof c.trimOutSeconds === "number" && c.trimOutSeconds > (c.trimInSeconds ?? 0)
                             ? c.trimOutSeconds - (c.trimInSeconds ?? 0)
@@ -3093,8 +3162,9 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                           startTime,
                           mediaDurationSeconds: typeof duration === "number" && duration > 0 ? duration : null,
                         });
-                      } catch (err) { console.error("Drag-drop upload failed:", err); }
-                    } else if (["mp3", "wav", "aac", "flac", "ogg", "m4a"].includes(ext)) {
+                      toast.success(`Added “${file.name}” to the timeline`);
+                      } catch (err) { toast.error(`Couldn’t upload “${file.name}”`, err); }
+                    } else {
                       try {
                         const result = await uploadAudioReference(projectId, file);
                         const url = getAudioUrl(result.filename);
@@ -3108,7 +3178,8 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                           trimOutSeconds: null,
                           mediaDurationSeconds: null,
                         });
-                      } catch (err) { console.error("Drag-drop audio upload failed:", err); }
+                      toast.success(`Added “${file.name}” to the timeline`);
+                      } catch (err) { toast.error(`Couldn’t upload “${file.name}”`, err); }
                     }
                   }
                 }}
@@ -3129,7 +3200,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                             style={{ width: 1, height: tick.major ? 14 : 6 }}
                           />
                           {tick.major && (
-                            <div className="text-[10px] text-studio-muted/80 mt-0.5 tabular-nums" style={{ transform: "translateX(2px)" }}>
+                            <div className="text-[11px] text-studio-muted mt-0.5 tabular-nums" style={{ transform: "translateX(2px)" }}>
                               {tick.label}
                             </div>
                           )}
@@ -3244,7 +3315,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                       <path d="M7 12 L0 0 L14 0 Z" fill="#6366f1" />
                     </svg>
                     {(isScrubbing || isPlayingSequence) && (
-                      <div className="absolute top-3 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-studio-accent text-white text-[9px] font-mono tabular-nums whitespace-nowrap pointer-events-none shadow-md z-30">
+                      <div className="absolute top-3 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-studio-accent text-white text-[10px] font-mono tabular-nums whitespace-nowrap pointer-events-none shadow-md z-30">
                         {formatSMPTE(playheadSeconds)}
                       </div>
                     )}
@@ -3260,7 +3331,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                       addMarker(time);
                     }}
                   >
-                    <div className="absolute left-0 top-0 h-full flex items-center justify-center text-[10px] text-studio-muted border-r border-studio-border" style={{ width: trackLabelWidth }}>
+                    <div className="absolute left-0 top-0 h-full flex items-center justify-center text-[11px] text-studio-muted border-r border-studio-border" style={{ width: trackLabelWidth }}>
                       Mk
                     </div>
                     <div className="absolute top-0 h-full" style={{ left: trackLabelWidth, width: totalSeconds * pxPerSecond }}>
@@ -3280,7 +3351,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                           title={`${m.label} (${formatTime(m.time)})\nDouble-click to delete`}
                         >
                           <div style={{ width: 0, height: 0, borderLeft: "5px solid transparent", borderRight: "5px solid transparent", borderTop: `8px solid ${m.color || "#f59e0b"}` }} />
-                          <div className={"text-[8px] text-studio-muted truncate max-w-[80px] " + (pxPerSecond >= 20 ? "block" : "hidden group-hover:block")}>{m.label}</div>
+                          <div className={"text-[10px] text-studio-muted truncate max-w-[80px] " + (pxPerSecond >= 20 ? "block" : "hidden group-hover:block")}>{m.label}</div>
                         </div>
                       ))}
                     </div>
@@ -3781,14 +3852,14 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                                   ) : (
                                     <div className="relative text-[11px] text-white truncate">{clip.name}</div>
                                   )}
-                                  <div className="relative text-[10px] text-studio-muted truncate">{formatTime(l.duration)}</div>
+                                  <div className="relative text-[11px] text-studio-muted truncate">{formatTime(l.duration)}</div>
                                 </>
                               )}
                             </div>
 
                             {isSelected && (
                               <div className="absolute bottom-0 left-0 right-0 h-4 bg-black/40 flex items-center justify-between px-1 pointer-events-none">
-                                <div className="text-[10px] text-white/80 flex items-center gap-1">
+                                <div className="text-[11px] text-white/80 flex items-center gap-1">
                                   In {formatTime(clip.trimInSeconds)} Out {typeof clip.trimOutSeconds === "number" ? formatTime(clip.trimOutSeconds) : "end"}
                                   {clip.speed && clip.speed !== 1 && (
                                     <span className="ml-1 text-purple-300 font-medium">{clip.speed}x</span>
@@ -3805,7 +3876,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                                       }}
                                       title="Unlink audio/video"
                                     >
-                                      <div className="text-[10px] text-white/80">Unlink</div>
+                                      <div className="text-[11px] text-white/80">Unlink</div>
                                     </button>
                                   )}
                                   <button
@@ -3953,7 +4024,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                                   }
                                 }}
                               >
-                                <span className="text-[7px] text-white font-bold uppercase tracking-tight">
+                                <span className="text-[10px] text-white font-bold uppercase tracking-tight">
                                   {clip.transitionIn.type === "dissolve" ? (
                                     <Blend className="w-3 h-3 text-white" />
                                   ) : clip.transitionIn.type === "wipe_left" ? (
@@ -4047,7 +4118,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                                   }
                                 }}
                               >
-                                <span className="text-[7px] text-white font-bold uppercase tracking-tight">
+                                <span className="text-[10px] text-white font-bold uppercase tracking-tight">
                                   {clip.transitionOut.type === "dissolve" ? (
                                     <Blend className="w-3 h-3 text-white" />
                                   ) : clip.transitionOut.type === "wipe_left" ? (
@@ -4136,7 +4207,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                           </div>
                           <div className={"flex items-center gap-1 " + (lockedTrackIds.includes(track.trackId) ? "opacity-40 pointer-events-none" : "")}>
                             <Volume2 className="w-3.5 h-3.5" />
-                            <div className="text-[10px] tabular-nums">{Math.round(volumeValue * 100)}%</div>
+                            <div className="text-[11px] tabular-nums">{Math.round(volumeValue * 100)}%</div>
                           </div>
                           <div className={"w-14 h-2 rounded bg-studio-border/80 relative overflow-hidden " + (lockedTrackIds.includes(track.trackId) ? "opacity-40 pointer-events-none" : "")}>
                             <div
@@ -4208,7 +4279,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                                 {ghostShowText && (
                                   <>
                                     <div className="text-[11px] text-white truncate">{draggingAudioClip?.name}</div>
-                                    <div className="text-[10px] text-studio-muted truncate">{formatTime(ghostDuration)}</div>
+                                    <div className="text-[11px] text-studio-muted truncate">{formatTime(ghostDuration)}</div>
                                   </>
                                 )}
                               </div>
@@ -4309,14 +4380,14 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                                       ) : (
                                         <div className="relative text-[11px] text-white truncate">{clip.name}</div>
                                       )}
-                                      <div className="relative text-[10px] text-studio-muted truncate">{formatTime(l.duration)}</div>
+                                      <div className="relative text-[11px] text-studio-muted truncate">{formatTime(l.duration)}</div>
                                     </>
                                   )}
                                 </div>
 
                                 {isSelected && (
                                   <div className="absolute bottom-0 left-0 right-0 h-4 bg-black/40 flex items-center justify-between px-1 pointer-events-none">
-                                    <div className="text-[10px] text-white/80 flex items-center gap-1">
+                                    <div className="text-[11px] text-white/80 flex items-center gap-1">
                                       In {formatTime(clip.trimInSeconds)} Out {typeof clip.trimOutSeconds === "number" ? formatTime(clip.trimOutSeconds) : "end"}
                                       {typeof clip.volume === "number" && clip.volume !== 1 && (
                                         <span className="ml-1 text-sky-300 font-medium">{Math.round(clip.volume * 100)}%</span>
@@ -4333,7 +4404,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                                           }}
                                           title="Unlink audio/video"
                                         >
-                                          <div className="text-[10px] text-white/80">Unlink</div>
+                                          <div className="text-[11px] text-white/80">Unlink</div>
                                         </button>
                                       )}
                                       <button
@@ -4668,7 +4739,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
               ].map(([key, desc]) => (
                 <div key={key} className="flex items-center justify-between py-1 border-b border-studio-border/30">
                   <span className="text-studio-muted">{desc}</span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-studio-bg border border-studio-border text-studio-accent font-mono text-[10px]">{key}</kbd>
+                  <kbd className="px-1.5 py-0.5 rounded bg-studio-bg border border-studio-border text-studio-accent font-mono text-[11px]">{key}</kbd>
                 </div>
               ))}
             </div>
@@ -4780,10 +4851,10 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
 
             {/* Section: Info */}
             <div className="space-y-2">
-              <div className="text-[10px] uppercase tracking-wider text-studio-muted font-medium">Info</div>
+              <div className="text-[11px] uppercase tracking-wider text-studio-muted font-medium">Info</div>
               <div>
                 <label className="text-studio-muted block mb-1">Name</label>
-                <input
+                <input aria-label="Name"
                   className="w-full bg-studio-bg border border-studio-border rounded px-2 py-1.5 text-white focus:border-studio-accent/50 focus:outline-none transition-colors"
                   value={selectedClip.name}
                   onChange={(e) => {
@@ -4802,7 +4873,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
 
             {/* Section: Time */}
             <div className="space-y-2">
-              <div className="text-[10px] uppercase tracking-wider text-studio-muted font-medium">Time</div>
+              <div className="text-[11px] uppercase tracking-wider text-studio-muted font-medium">Time</div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-studio-muted block mb-1">Start</label>
@@ -4831,11 +4902,11 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
 
             {/* Section: Playback */}
             <div className="space-y-2">
-              <div className="text-[10px] uppercase tracking-wider text-studio-muted font-medium">Playback</div>
+              <div className="text-[11px] uppercase tracking-wider text-studio-muted font-medium">Playback</div>
               {selectedTrackType === "video" && (
                 <div>
                   <label className="text-studio-muted block mb-1">Speed</label>
-                  <select
+                  <select aria-label="Speed"
                     className="w-full bg-studio-bg border border-studio-border rounded px-2 py-1.5 text-white focus:border-studio-accent/50 focus:outline-none transition-colors"
                     value={selectedClip.speed || 1}
                     onChange={(e) => {
@@ -4854,7 +4925,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
               <div>
                 <label className="text-studio-muted block mb-1">Volume</label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <input aria-label="Volume"
                     type="range"
                     min={0}
                     max={1}
@@ -4874,7 +4945,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                   <div>
                     <label className="text-studio-muted block mb-1">Fade In</label>
                     <div className="flex items-center gap-1">
-                      <input
+                      <input aria-label="Fade In"
                         type="number"
                         min={0}
                         step={0.1}
@@ -4888,7 +4959,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
                   <div>
                     <label className="text-studio-muted block mb-1">Fade Out</label>
                     <div className="flex items-center gap-1">
-                      <input
+                      <input aria-label="Fade Out"
                         type="number"
                         min={0}
                         step={0.1}
@@ -4906,7 +4977,7 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
             {/* Section: Transitions */}
             {(selectedClip.transitionIn || selectedClip.transitionOut) && (
               <div className="space-y-2">
-                <div className="text-[10px] uppercase tracking-wider text-studio-muted font-medium">Transitions</div>
+                <div className="text-[11px] uppercase tracking-wider text-studio-muted font-medium">Transitions</div>
                 {selectedClip.transitionIn && (
                   <div className="flex items-center justify-between bg-studio-bg border border-studio-border rounded px-2 py-1.5">
                     <div className="flex items-center gap-2">
@@ -4943,11 +5014,11 @@ export function TimelineEditor({ projectId = "default" }: TimelineEditorProps) {
             {/* Section: Linked Group */}
             {selectedClip.groupId && (
               <div className="space-y-2">
-                <div className="text-[10px] uppercase tracking-wider text-studio-muted font-medium">Linked Group</div>
+                <div className="text-[11px] uppercase tracking-wider text-studio-muted font-medium">Linked Group</div>
                 <div className="flex items-center justify-between bg-studio-bg border border-studio-border rounded px-2 py-1.5">
                   <span className="text-white font-mono">{selectedClip.groupId}</span>
                   <button
-                    className="text-red-400 hover:text-red-300 text-[10px] transition-colors"
+                    className="text-red-400 hover:text-red-300 text-[11px] transition-colors"
                     onClick={() => unlinkClipGroup(selectedClip.id)}
                   >
                     Unlink

@@ -7,6 +7,7 @@ import {
   Undo2, Redo2, Save, Check, Loader2, AlertCircle, RotateCcw,
 } from "lucide-react";
 import { usePrevisStore, type ProxyKind } from "@/lib/usePrevisStore";
+import { confirmDialog } from "@/lib/feedback";
 import { sampleTrajectory, CAMERA_CHANNELS, type CameraChannel } from "@/lib/previsTrajectory";
 import type { TrajectoryPreset } from "@/lib/previsTrajectory";
 
@@ -183,8 +184,8 @@ export function PrevisTransport({
         {/* Timecode — right-aligned */}
         <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums ml-auto pr-1">
           <span className="text-[11px] text-studio-text font-medium">{tcCurrent}</span>
-          <span className="text-[9px] text-studio-muted/50">/ {tcTotal}</span>
-          <span className="text-[9px] text-studio-muted/30 ml-1">{fps}fps</span>
+          <span className="text-[10px] text-studio-muted">/ {tcTotal}</span>
+          <span className="text-[10px] text-studio-muted ml-1">{fps}fps</span>
         </div>
       </div>
 
@@ -207,9 +208,9 @@ export function PrevisTransport({
       <div className="flex-1 overflow-y-auto min-h-0 border border-studio-border/50 rounded-md">
         {/* Track header bar */}
         <div className="sticky top-0 z-10 flex items-center bg-studio-panel/95 backdrop-blur-sm border-b border-studio-border/50 px-1.5 py-0.5">
-          <span className="text-[8px] text-studio-muted/50 uppercase tracking-wider w-28 shrink-0">Track</span>
-          <span className="text-[8px] text-studio-muted/50 uppercase tracking-wider flex-1">Keyframes</span>
-          <span className="text-[8px] text-studio-muted/30 uppercase tracking-wider w-8 text-right shrink-0">Keys</span>
+          <span className="text-[10px] text-studio-muted uppercase tracking-wider w-28 shrink-0">Track</span>
+          <span className="text-[10px] text-studio-muted uppercase tracking-wider flex-1">Keyframes</span>
+          <span className="text-[10px] text-studio-muted uppercase tracking-wider w-8 text-right shrink-0">Keys</span>
         </div>
 
         {/* Camera track */}
@@ -285,15 +286,15 @@ export function PrevisTransport({
       </div>
 
       {/* === Row 3: Templates + Duration + Set Key === */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
         {/* Templates */}
         <div className="flex items-center gap-1">
-          <span className="text-[8px] text-studio-muted/50 uppercase tracking-wider">Template</span>
+          <span className="text-[10px] text-studio-muted uppercase tracking-wider">Template</span>
           {TEMPLATES.map((p) => (
             <button
               key={p.id}
               onClick={() => applyPreset(p.id)}
-              className={`flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-medium transition-colors ${
+              className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors ${
                 trajectory.preset === p.id && p.id !== "custom"
                   ? "border-studio-accent bg-studio-accent text-white"
                   : p.id === "custom"
@@ -312,12 +313,12 @@ export function PrevisTransport({
 
         {/* Duration */}
         <div className="flex items-center gap-1">
-          <span className="text-[8px] text-studio-muted/50 uppercase tracking-wider hidden md:inline">Duration</span>
+          <span className="text-[10px] text-studio-muted uppercase tracking-wider hidden md:inline">Duration</span>
           {DURATIONS.map((d) => (
             <button
               key={d.frames}
               onClick={() => setDurationFrames(d.frames)}
-              className={`px-2 py-1 rounded border text-[10px] font-medium tabular-nums transition-colors ${
+              className={`px-2 py-1 rounded border text-[11px] font-medium tabular-nums transition-colors ${
                 durationFrames === d.frames
                   ? "border-studio-accent bg-studio-accent/20 text-studio-accent"
                   : "border-studio-border bg-studio-bg text-studio-muted hover:border-studio-accent/50 hover:bg-studio-border/40"
@@ -337,10 +338,10 @@ export function PrevisTransport({
               const secs = parseFloat(e.target.value);
               if (!isNaN(secs) && secs > 0) setDurationFrames(Math.round(secs * fps));
             }}
-            className="w-12 px-1.5 py-1 rounded border border-studio-border bg-studio-bg text-studio-text text-[10px] tabular-nums text-center focus:outline-none focus:border-studio-accent/50"
+            className="w-12 px-1.5 py-1 rounded border border-studio-border bg-studio-bg text-studio-text text-[11px] tabular-nums text-center focus:outline-none focus:border-studio-accent/50"
             title="Custom duration in seconds"
           />
-          <span className="text-[8px] text-studio-muted/50">s</span>
+          <span className="text-[10px] text-studio-muted">s</span>
         </div>
 
         <div className="w-px h-6 bg-studio-border mx-1" />
@@ -349,7 +350,7 @@ export function PrevisTransport({
         <button
           onClick={handleSetKeyframe}
           disabled={!cameraSelected && !selectedProxyId}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded border text-[10px] font-semibold transition-colors ${
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded border text-[11px] font-semibold transition-colors ${
             !cameraSelected && !selectedProxyId
               ? "border-studio-border bg-studio-bg text-studio-muted/30 cursor-not-allowed"
               : hasKeyAtCurrent
@@ -360,7 +361,7 @@ export function PrevisTransport({
         >
           <Plus className="w-3 h-3" />
           Set Key
-          <span className="text-[8px] opacity-60 tabular-nums">f{currentFrameRounded}</span>
+          <span className="text-[10px] opacity-60 tabular-nums">f{currentFrameRounded}</span>
         </button>
 
         {/* Delete current keyframe */}
@@ -379,8 +380,8 @@ export function PrevisTransport({
 
         {/* Reset entire scene — right-aligned, destructive, confirmed */}
         <button
-          onClick={() => {
-            if (window.confirm("Reset the entire previs scene? This clears all objects, keyframes, and camera animation. Undo with Ctrl+Z.")) {
+          onClick={async () => {
+            if (await confirmDialog({ title: "Reset the previs scene?", body: "All objects, keyframes and camera animation are cleared. You can undo this with Ctrl/⌘ Z.", confirmLabel: "Reset Scene", danger: true })) {
               resetScene();
             }
           }}
@@ -434,12 +435,12 @@ function TrackRow({
             className="text-studio-muted hover:text-studio-text shrink-0"
             title={isExpanded ? "Collapse channels" : "Expand channels"}
           >
-            <span className="text-[8px] inline-block transition-transform" style={{ transform: isExpanded ? "rotate(90deg)" : "none" }}>▶</span>
+            <span className="text-[10px] inline-block transition-transform" style={{ transform: isExpanded ? "rotate(90deg)" : "none" }}>▶</span>
           </button>
         )}
         <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
         {Icon && <Icon className="w-2.5 h-2.5 text-studio-muted shrink-0" />}
-        <span className={`text-[9px] truncate ${isActive ? "text-studio-text font-medium" : "text-studio-muted"}`}>
+        <span className={`text-[10px] truncate ${isActive ? "text-studio-text font-medium" : "text-studio-muted"}`}>
           {label}
         </span>
       </div>
@@ -447,7 +448,7 @@ function TrackRow({
       {/* Keyframe diamonds */}
       <div className="flex-1 relative h-4 min-w-0">
         {keyframes.length === 0 ? (
-          <span className="text-[8px] text-studio-muted/20 leading-4">—</span>
+          <span className="text-[10px] text-studio-muted leading-4">—</span>
         ) : (
           keyframes.map((f, i) => {
             const isCurrent = f === currentFrame;
@@ -486,7 +487,7 @@ function TrackRow({
       </div>
 
       {/* Key count */}
-      <span className="text-[8px] text-studio-muted/40 tabular-nums w-8 text-right shrink-0">
+      <span className="text-[10px] text-studio-muted tabular-nums w-8 text-right shrink-0">
         {keyCount}
       </span>
     </div>

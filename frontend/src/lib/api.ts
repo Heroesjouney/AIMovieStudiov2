@@ -6,6 +6,44 @@
 
 const API_BASE = "/api";
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+const UNREACHABLE = "The studio server isn’t responding. Check that it’s running, then try again.";
+
+async function errorMessage(resp: Response): Promise<string> {
+  const body = await resp.text().catch(() => "");
+  try {
+    const detail = JSON.parse(body)?.detail;
+    if (typeof detail === "string" && detail) return detail;
+    // FastAPI validation errors come as a list of { loc, msg }.
+    if (Array.isArray(detail) && detail.length > 0) {
+      return detail.map((d) => `${d?.loc?.[d.loc.length - 1] ?? "input"}: ${d?.msg ?? "invalid"}`).join("; ");
+    }
+  } catch {
+    // Not JSON: the proxy answers in plain text when the backend is down.
+    if (resp.status >= 500) return UNREACHABLE;
+  }
+  return `The server returned an error (HTTP ${resp.status}).`;
+}
+
+/** fetch() that turns every failure into an ApiError with a readable message. */
+async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  let resp: Response;
+  try {
+    resp = await fetch(input, init);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new ApiError(UNREACHABLE, 0);
+  }
+  if (!resp.ok) throw new ApiError(await errorMessage(resp), resp.status);
+  return resp;
+}
+
 // =============================================================================
 // Types
 // =============================================================================
@@ -170,7 +208,7 @@ export interface SceneResponse {
 
 // Drivers
 export async function getDrivers(): Promise<DriversList> {
-  const resp = await fetch(`${API_BASE}/generate/drivers`);
+  const resp = await apiFetch(`${API_BASE}/generate/drivers`);
   return resp.json();
 }
 
@@ -179,21 +217,17 @@ export interface LoRAInfo {
 }
 
 export async function fetchLoras(): Promise<{ loras: LoRAInfo[]; comfy_url: string }> {
-  const resp = await fetch(`${API_BASE}/generate/loras`);
+  const resp = await apiFetch(`${API_BASE}/generate/loras`);
   return resp.json();
 }
 
 export async function uploadLora(file: File, overwrite = false): Promise<{ name: string; size_bytes: number; path: string; overwritten?: boolean }> {
   const formData = new FormData();
   formData.append("file", file);
-  const resp = await fetch(`${API_BASE}/generate/loras/upload?overwrite=${overwrite}`, {
+  const resp = await apiFetch(`${API_BASE}/generate/loras/upload?overwrite=${overwrite}`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Upload failed" }));
-    throw new Error(err.detail || "Failed to upload LoRA");
-  }
   return resp.json();
 }
 
@@ -203,21 +237,17 @@ export interface ModelInfo {
 }
 
 export async function fetchModels(): Promise<{ models: ModelInfo[]; comfy_url: string }> {
-  const resp = await fetch(`${API_BASE}/generate/models`);
+  const resp = await apiFetch(`${API_BASE}/generate/models`);
   return resp.json();
 }
 
 export async function uploadModel(file: File, overwrite = false): Promise<{ name: string; size_bytes: number; path: string; overwritten?: boolean }> {
   const formData = new FormData();
   formData.append("file", file);
-  const resp = await fetch(`${API_BASE}/generate/models/upload?overwrite=${overwrite}`, {
+  const resp = await apiFetch(`${API_BASE}/generate/models/upload?overwrite=${overwrite}`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Upload failed" }));
-    throw new Error(err.detail || "Failed to upload model");
-  }
   return resp.json();
 }
 
@@ -231,31 +261,23 @@ export interface ApiKeyInfo {
 }
 
 export async function getApiKeys(): Promise<Record<string, ApiKeyInfo>> {
-  const resp = await fetch(`${API_BASE}/settings/api-keys`);
+  const resp = await apiFetch(`${API_BASE}/settings/api-keys`);
   return resp.json();
 }
 
 export async function saveApiKey(keyName: string, value: string): Promise<{ status: string }> {
-  const resp = await fetch(`${API_BASE}/settings/api-keys`, {
+  const resp = await apiFetch(`${API_BASE}/settings/api-keys`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key_name: keyName, value }),
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Save failed" }));
-    throw new Error(err.detail || "Failed to save API key");
-  }
   return resp.json();
 }
 
 export async function deleteApiKey(keyName: string): Promise<{ status: string }> {
-  const resp = await fetch(`${API_BASE}/settings/api-keys/${keyName}`, {
+  const resp = await apiFetch(`${API_BASE}/settings/api-keys/${keyName}`, {
     method: "DELETE",
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Delete failed" }));
-    throw new Error(err.detail || "Failed to delete API key");
-  }
   return resp.json();
 }
 
@@ -272,20 +294,16 @@ export interface ComfyConfig {
 }
 
 export async function getComfyConfig(): Promise<ComfyConfig> {
-  const resp = await fetch(`${API_BASE}/settings/comfy-config`);
+  const resp = await apiFetch(`${API_BASE}/settings/comfy-config`);
   return resp.json();
 }
 
 export async function saveComfyConfig(url: string, authToken: string, isRemote: boolean, modelsDir: string, lorasDir: string = "", checkpointsDir: string = "", extraModelDirs: string[] = []): Promise<{ status: string }> {
-  const resp = await fetch(`${API_BASE}/settings/comfy-config`, {
+  const resp = await apiFetch(`${API_BASE}/settings/comfy-config`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url, auth_token: authToken, is_remote: isRemote, models_dir: modelsDir, loras_dir: lorasDir, checkpoints_dir: checkpointsDir, extra_model_dirs: extraModelDirs }),
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Save failed" }));
-    throw new Error(err.detail || "Failed to save ComfyUI config");
-  }
   return resp.json();
 }
 
@@ -300,7 +318,7 @@ export interface CustomWorkflow {
 }
 
 export async function listWorkflows(): Promise<{ workflows: CustomWorkflow[] }> {
-  const resp = await fetch(`${API_BASE}/settings/workflows`);
+  const resp = await apiFetch(`${API_BASE}/settings/workflows`);
   return resp.json();
 }
 
@@ -311,7 +329,7 @@ export async function registerWorkflow(
   workflowJson: Record<string, any>,
   supportedFeatures?: string[],
 ): Promise<{ status: string; driver_id: string }> {
-  const resp = await fetch(`${API_BASE}/settings/workflows`, {
+  const resp = await apiFetch(`${API_BASE}/settings/workflows`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -322,21 +340,13 @@ export async function registerWorkflow(
       supported_features: supportedFeatures || ["text_to_image"],
     }),
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Registration failed" }));
-    throw new Error(err.detail || "Failed to register workflow");
-  }
   return resp.json();
 }
 
 export async function deleteWorkflow(driverId: string): Promise<{ status: string }> {
-  const resp = await fetch(`${API_BASE}/settings/workflows/${driverId}`, {
+  const resp = await apiFetch(`${API_BASE}/settings/workflows/${driverId}`, {
     method: "DELETE",
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Delete failed" }));
-    throw new Error(err.detail || "Failed to delete workflow");
-  }
   return resp.json();
 }
 
@@ -352,15 +362,11 @@ export interface WorkflowModelRef {
 export async function analyzeWorkflow(
   workflowJson: Record<string, any>,
 ): Promise<{ models: WorkflowModelRef[] }> {
-  const resp = await fetch(`${API_BASE}/settings/workflows/analyze`, {
+  const resp = await apiFetch(`${API_BASE}/settings/workflows/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workflow_json: workflowJson }),
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Analysis failed" }));
-    throw new Error(err.detail || "Failed to analyze workflow");
-  }
   return resp.json();
 }
 
@@ -373,15 +379,11 @@ export interface ModelCheckResult {
 export async function checkWorkflowModels(
   models: WorkflowModelRef[],
 ): Promise<{ results: ModelCheckResult[] }> {
-  const resp = await fetch(`${API_BASE}/settings/workflows/check-models`, {
+  const resp = await apiFetch(`${API_BASE}/settings/workflows/check-models`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ models }),
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Check failed" }));
-    throw new Error(err.detail || "Failed to check models");
-  }
   return resp.json();
 }
 
@@ -391,14 +393,10 @@ export async function uploadModelToSubdir(
 ): Promise<{ name: string; size_bytes: number; path: string; subdirectory: string }> {
   const formData = new FormData();
   formData.append("file", file);
-  const resp = await fetch(
+  const resp = await apiFetch(
     `${API_BASE}/generate/models/upload-to?subdirectory=${encodeURIComponent(subdirectory)}`,
     { method: "POST", body: formData },
   );
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Upload failed" }));
-    throw new Error(err.detail || "Failed to upload model");
-  }
   return resp.json();
 }
 
@@ -407,12 +405,12 @@ export async function fetchAssets(projectId: string, type?: string): Promise<Ass
   const url = type
     ? `${API_BASE}/assets/${projectId}?asset_type=${type}`
     : `${API_BASE}/assets/${projectId}`;
-  const resp = await fetch(url);
+  const resp = await apiFetch(url);
   return resp.json();
 }
 
 export async function createAsset(projectId: string, type: string, name: string, description?: string): Promise<AssetResponse> {
-  const resp = await fetch(`${API_BASE}/assets/`, {
+  const resp = await apiFetch(`${API_BASE}/assets/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ project_id: projectId, type, name, description }),
@@ -421,12 +419,11 @@ export async function createAsset(projectId: string, type: string, name: string,
 }
 
 export async function deleteAsset(projectId: string, assetId: string): Promise<void> {
-  const resp = await fetch(`${API_BASE}/assets/${projectId}/${assetId}`, { method: "DELETE" });
-  if (!resp.ok) throw new Error(`Failed to delete asset: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/assets/${projectId}/${assetId}`, { method: "DELETE" });
 }
 
 export async function updateAsset(projectId: string, assetId: string, updates: Record<string, any>): Promise<AssetResponse> {
-  const resp = await fetch(`${API_BASE}/assets/${projectId}/${assetId}`, {
+  const resp = await apiFetch(`${API_BASE}/assets/${projectId}/${assetId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(updates),
@@ -443,7 +440,7 @@ export async function saveGeneratedToAsset(
   description?: string,
   assetId?: string,
 ): Promise<AssetResponse> {
-  const resp = await fetch(`${API_BASE}/assets/save-generated`, {
+  const resp = await apiFetch(`${API_BASE}/assets/save-generated`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -466,7 +463,7 @@ export async function uploadAsset(projectId: string, name: string, type: string,
   formData.append("asset_type", type);
   formData.append("description", description || "");
   formData.append("file", file);
-  const resp = await fetch(`${API_BASE}/assets/upload`, {
+  const resp = await apiFetch(`${API_BASE}/assets/upload`, {
     method: "POST",
     body: formData,
   });
@@ -495,12 +492,12 @@ export async function generateImage(
   if (extraParams && Object.keys(extraParams).length > 0) {
     params.set("extra_params", JSON.stringify(extraParams));
   }
-  const resp = await fetch(`${API_BASE}/generate/image?${params}`, { method: "POST" });
+  const resp = await apiFetch(`${API_BASE}/generate/image?${params}`, { method: "POST" });
   return resp.json();
 }
 
 export async function checkGenerationStatus(jobId: string, modelId: string): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/generate/status/${jobId}?model_id=${modelId}`);
+  const resp = await apiFetch(`${API_BASE}/generate/status/${jobId}?model_id=${modelId}`);
   return resp.json();
 }
 
@@ -511,7 +508,7 @@ export async function generateAssetSheet(
   seed?: number,
   modelId?: string,
 ): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/generate/asset-sheet`, {
+  const resp = await apiFetch(`${API_BASE}/generate/asset-sheet`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -532,7 +529,7 @@ export async function generateTurnaroundSheet(
   prompt?: string,
   seed?: number,
 ): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/generate/turnaround-sheet`, {
+  const resp = await apiFetch(`${API_BASE}/generate/turnaround-sheet`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -550,7 +547,7 @@ export async function analyzeCharacter(
   projectId: string,
   assetId: string,
 ): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/generate/analyze-character`, {
+  const resp = await apiFetch(`${API_BASE}/generate/analyze-character`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -562,7 +559,7 @@ export async function analyzeCharacter(
 }
 
 export async function checkAnalysisStatus(jobId: string): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/generate/analyze-status/${jobId}`);
+  const resp = await apiFetch(`${API_BASE}/generate/analyze-status/${jobId}`);
   return resp.json();
 }
 
@@ -577,12 +574,12 @@ export async function fetchShots(projectId: string, sceneId?: string): Promise<S
   const url = sceneId
     ? `${API_BASE}/shots/${projectId}?scene_id=${sceneId}`
     : `${API_BASE}/shots/${projectId}`;
-  const resp = await fetch(url);
+  const resp = await apiFetch(url);
   return resp.json();
 }
 
 export async function createShot(projectId: string, name: string, description: string, sceneId?: string, shotType?: string, hidden?: boolean): Promise<ShotResponse> {
-  const resp = await fetch(`${API_BASE}/shots/`, {
+  const resp = await apiFetch(`${API_BASE}/shots/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ project_id: projectId, name, description, scene_id: sceneId, shot_type: shotType || "medium", hidden: hidden || false }),
@@ -591,11 +588,11 @@ export async function createShot(projectId: string, name: string, description: s
 }
 
 export async function deleteShot(projectId: string, shotId: string): Promise<void> {
-  await fetch(`${API_BASE}/shots/${projectId}/${shotId}`, { method: "DELETE" });
+  await apiFetch(`${API_BASE}/shots/${projectId}/${shotId}`, { method: "DELETE" });
 }
 
 export async function reorderShots(projectId: string, shotIds: string[]): Promise<void> {
-  await fetch(`${API_BASE}/shots/${projectId}/reorder`, {
+  await apiFetch(`${API_BASE}/shots/${projectId}/reorder`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(shotIds),
@@ -603,7 +600,7 @@ export async function reorderShots(projectId: string, shotIds: string[]): Promis
 }
 
 export async function updateShot(projectId: string, shotId: string, updates: any): Promise<ShotResponse> {
-  const resp = await fetch(`${API_BASE}/shots/${projectId}/${shotId}`, {
+  const resp = await apiFetch(`${API_BASE}/shots/${projectId}/${shotId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(updates),
@@ -630,7 +627,7 @@ export async function generateShotFrame(
   extraParams?: Record<string, any>,
   promptOverride?: string,
 ): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/shots/frame`, {
+  const resp = await apiFetch(`${API_BASE}/shots/frame`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -653,16 +650,11 @@ export async function generateShotFrame(
       prompt_override: promptOverride,
     }),
   });
-  if (!resp.ok) {
-    const error = await resp.json().catch(() => ({}));
-    throw new Error(typeof error.detail === "string" ? error.detail : `Shot frame generation failed (HTTP ${resp.status})`);
-  }
   return resp.json();
 }
 
 export async function checkShotFrameStatus(jobId: string, modelId: string): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/shots/status/${jobId}?model_id=${modelId}`);
-  if (!resp.ok) throw new Error(`Shot frame status check failed (HTTP ${resp.status})`);
+  const resp = await apiFetch(`${API_BASE}/shots/status/${jobId}?model_id=${modelId}`);
   return resp.json();
 }
 
@@ -694,7 +686,7 @@ export async function generateCameraAngles(
   basePrompt?: string,
   referenceImagePaths?: string[],
 ): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/shots/angles`, {
+  const resp = await apiFetch(`${API_BASE}/shots/angles`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -708,10 +700,6 @@ export async function generateCameraAngles(
       reference_image_paths: referenceImagePaths || [],
     }),
   });
-  if (!resp.ok) {
-    const error = await resp.json().catch(() => ({}));
-    throw new Error(typeof error.detail === "string" ? error.detail : `Camera-angle generation failed (HTTP ${resp.status})`);
-  }
   return resp.json();
 }
 
@@ -719,8 +707,7 @@ export async function checkAnglesStatus(jobId: string, modelId?: string): Promis
   const url = modelId
     ? `${API_BASE}/shots/angles/status/${jobId}?model_id=${modelId}`
     : `${API_BASE}/shots/angles/status/${jobId}`;
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`Camera-angle status check failed (HTTP ${resp.status})`);
+  const resp = await apiFetch(url);
   return resp.json();
 }
 
@@ -758,7 +745,7 @@ export interface ShotVideoResponse extends GenerationResponse {
 }
 
 export async function generateShotVideo(req: ShotVideoRequest): Promise<ShotVideoResponse> {
-  const resp = await fetch(`${API_BASE}/shots/video`, {
+  const resp = await apiFetch(`${API_BASE}/shots/video`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -788,37 +775,25 @@ export async function generateShotVideo(req: ShotVideoRequest): Promise<ShotVide
 }
 
 export async function checkShotVideoStatus(jobId: string, modelId: string): Promise<ShotVideoResponse> {
-  const resp = await fetch(`${API_BASE}/shots/video/status/${jobId}?model_id=${modelId}`);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Status ${resp.status}: ${text}`);
-  }
+  const resp = await apiFetch(`${API_BASE}/shots/video/status/${jobId}?model_id=${modelId}`);
   return resp.json();
 }
 
 export async function selectVideoTake(projectId: string, shotId: string, takeId: string): Promise<{ status: string; take_id: string; video_clip_path: string }> {
   const params = new URLSearchParams({ project_id: projectId, shot_id: shotId, take_id: takeId });
-  const resp = await fetch(`${API_BASE}/shots/video/take/select?${params}`, { method: "POST" });
+  const resp = await apiFetch(`${API_BASE}/shots/video/take/select?${params}`, { method: "POST" });
   return resp.json();
 }
 
 export async function deleteVideoTake(projectId: string, shotId: string, takeId: string): Promise<{ status: string; take_id: string; remaining_takes: number }> {
   const params = new URLSearchParams({ project_id: projectId, shot_id: shotId, take_id: takeId });
-  const resp = await fetch(`${API_BASE}/shots/video/take?${params}`, { method: "DELETE" });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Status ${resp.status}: ${text}`);
-  }
+  const resp = await apiFetch(`${API_BASE}/shots/video/take?${params}`, { method: "DELETE" });
   return resp.json();
 }
 
 export async function cleanupStaleVideoRefs(projectId: string): Promise<{ status: string; cleaned: number }> {
   const params = new URLSearchParams({ project_id: projectId });
-  const resp = await fetch(`${API_BASE}/shots/video/cleanup?${params}`, { method: "POST" });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Status ${resp.status}: ${text}`);
-  }
+  const resp = await apiFetch(`${API_BASE}/shots/video/cleanup?${params}`, { method: "POST" });
   return resp.json();
 }
 
@@ -863,7 +838,7 @@ export interface LongTakeStatusResponse {
 }
 
 export async function generateLongTake(req: LongTakeRequest): Promise<LongTakeResponse> {
-  const resp = await fetch(`${API_BASE}/shots/long-take`, {
+  const resp = await apiFetch(`${API_BASE}/shots/long-take`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -883,19 +858,11 @@ export async function generateLongTake(req: LongTakeRequest): Promise<LongTakeRe
       reference_image_paths: req.reference_image_paths || [],
     }),
   });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Status ${resp.status}: ${text}`);
-  }
   return resp.json();
 }
 
 export async function checkLongTakeStatus(jobId: string): Promise<LongTakeStatusResponse> {
-  const resp = await fetch(`${API_BASE}/shots/long-take/status/${jobId}`);
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Status ${resp.status}: ${text}`);
-  }
+  const resp = await apiFetch(`${API_BASE}/shots/long-take/status/${jobId}`);
   return resp.json();
 }
 
@@ -922,7 +889,7 @@ export async function retakeVideo(
   if (extraParams && Object.keys(extraParams).length > 0) {
     params.set("extra_params", JSON.stringify(extraParams));
   }
-  const resp = await fetch(`${API_BASE}/shots/retake?${params}`, { method: "POST" });
+  const resp = await apiFetch(`${API_BASE}/shots/retake?${params}`, { method: "POST" });
   return resp.json();
 }
 
@@ -940,23 +907,23 @@ export async function renderVideo(
   if (lastFramePath) params.set("last_frame_path", lastFramePath);
   if (durationSeconds) params.set("duration_seconds", String(durationSeconds));
   if (seed !== undefined) params.set("seed", String(seed));
-  const resp = await fetch(`${API_BASE}/render/video?${params}`, { method: "POST" });
+  const resp = await apiFetch(`${API_BASE}/render/video?${params}`, { method: "POST" });
   return resp.json();
 }
 
 export async function checkRenderStatus(jobId: string, modelId: string): Promise<GenerationResponse> {
-  const resp = await fetch(`${API_BASE}/render/status/${jobId}?model_id=${modelId}`);
+  const resp = await apiFetch(`${API_BASE}/render/status/${jobId}?model_id=${modelId}`);
   return resp.json();
 }
 
 // Scenes
 export async function fetchScenes(projectId: string): Promise<SceneResponse[]> {
-  const resp = await fetch(`${API_BASE}/scenes/${projectId}`);
+  const resp = await apiFetch(`${API_BASE}/scenes/${projectId}`);
   return resp.json();
 }
 
 export async function createScene(projectId: string, name: string, description?: string): Promise<SceneResponse> {
-  const resp = await fetch(`${API_BASE}/scenes/`, {
+  const resp = await apiFetch(`${API_BASE}/scenes/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ project_id: projectId, name, description }),
@@ -965,7 +932,7 @@ export async function createScene(projectId: string, name: string, description?:
 }
 
 export async function updateScene(projectId: string, sceneId: string, updates: any): Promise<SceneResponse> {
-  const resp = await fetch(`${API_BASE}/scenes/${projectId}/${sceneId}`, {
+  const resp = await apiFetch(`${API_BASE}/scenes/${projectId}/${sceneId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(updates),
@@ -974,7 +941,7 @@ export async function updateScene(projectId: string, sceneId: string, updates: a
 }
 
 export async function deleteScene(projectId: string, sceneId: string): Promise<void> {
-  await fetch(`${API_BASE}/scenes/${projectId}/${sceneId}`, { method: "DELETE" });
+  await apiFetch(`${API_BASE}/scenes/${projectId}/${sceneId}`, { method: "DELETE" });
 }
 
 export interface DeleteAllScenesResult {
@@ -985,16 +952,12 @@ export interface DeleteAllScenesResult {
 }
 
 export async function deleteAllScenes(projectId: string): Promise<DeleteAllScenesResult> {
-  const resp = await fetch(`${API_BASE}/scenes/${projectId}/all`, { method: "DELETE" });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Delete failed" }));
-    throw new Error(err.detail || "Failed to delete all scenes");
-  }
+  const resp = await apiFetch(`${API_BASE}/scenes/${projectId}/all`, { method: "DELETE" });
   return resp.json();
 }
 
 export async function addSceneReferenceAsset(projectId: string, sceneId: string, asset: SceneAssetRef): Promise<SceneResponse> {
-  const resp = await fetch(`${API_BASE}/scenes/${projectId}/${sceneId}/reference-assets`, {
+  const resp = await apiFetch(`${API_BASE}/scenes/${projectId}/${sceneId}/reference-assets`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(asset),
@@ -1003,7 +966,7 @@ export async function addSceneReferenceAsset(projectId: string, sceneId: string,
 }
 
 export async function removeSceneReferenceAsset(projectId: string, sceneId: string, assetId: string): Promise<SceneResponse> {
-  const resp = await fetch(`${API_BASE}/scenes/${projectId}/${sceneId}/reference-assets/${assetId}`, {
+  const resp = await apiFetch(`${API_BASE}/scenes/${projectId}/${sceneId}/reference-assets/${assetId}`, {
     method: "DELETE",
   });
   return resp.json();
@@ -1012,15 +975,11 @@ export async function removeSceneReferenceAsset(projectId: string, sceneId: stri
 export async function updateSceneReferenceRetention(
   projectId: string, sceneId: string, assetId: string, retention: string,
 ): Promise<SceneResponse> {
-  const resp = await fetch(`${API_BASE}/scenes/${projectId}/${sceneId}/reference-assets/${assetId}/retention`, {
+  const resp = await apiFetch(`${API_BASE}/scenes/${projectId}/${sceneId}/reference-assets/${assetId}/retention`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ retention }),
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Unknown error" }));
-    throw new Error(err.detail || "Failed to update retention");
-  }
   return resp.json();
 }
 
@@ -1032,13 +991,9 @@ export interface SyncRecipeResult {
 }
 
 export async function syncSceneRecipeToShots(projectId: string, sceneId: string): Promise<SyncRecipeResult> {
-  const resp = await fetch(`${API_BASE}/scenes/${projectId}/${sceneId}/sync-recipe`, {
+  const resp = await apiFetch(`${API_BASE}/scenes/${projectId}/${sceneId}/sync-recipe`, {
     method: "POST",
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Unknown error" }));
-    throw new Error(err.detail || "Failed to sync recipe to shots");
-  }
   return resp.json();
 }
 
@@ -1052,7 +1007,7 @@ export async function generateShotVariation(
   negativePrompt?: string,
   seed?: number,
 ): Promise<{ shot: ShotResponse; generation: GenerationResponse }> {
-  const resp = await fetch(`${API_BASE}/shots/variation`, {
+  const resp = await apiFetch(`${API_BASE}/shots/variation`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -1066,10 +1021,6 @@ export async function generateShotVariation(
       seed,
     }),
   });
-  if (!resp.ok) {
-    const error = await resp.json().catch(() => ({}));
-    throw new Error(typeof error.detail === "string" ? error.detail : `Shot variation failed (HTTP ${resp.status})`);
-  }
   return resp.json();
 }
 
@@ -1127,12 +1078,12 @@ export interface TimelineState {
 }
 
 export async function getTimeline(projectId: string): Promise<TimelineState> {
-  const resp = await fetch(`${API_BASE}/timeline/${projectId}`);
+  const resp = await apiFetch(`${API_BASE}/timeline/${projectId}`);
   return resp.json();
 }
 
 export async function saveTimeline(projectId: string, timeline: TimelineState): Promise<TimelineState> {
-  const resp = await fetch(`${API_BASE}/timeline/${projectId}`, {
+  const resp = await apiFetch(`${API_BASE}/timeline/${projectId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(timeline),
@@ -1164,23 +1115,17 @@ export interface TimelineRenderItem {
 
 export async function startTimelineRender(projectId: string, preset?: string): Promise<TimelineRenderJob> {
   const qs = preset && preset !== "source" ? `?preset=${encodeURIComponent(preset)}` : "";
-  const resp = await fetch(`${API_BASE}/timeline/${projectId}/render${qs}`, { method: "POST" });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: resp.statusText }));
-    throw new Error(err.detail || "Failed to start render");
-  }
+  const resp = await apiFetch(`${API_BASE}/timeline/${projectId}/render${qs}`, { method: "POST" });
   return resp.json();
 }
 
 export async function getTimelineRenderStatus(projectId: string, jobId: string): Promise<TimelineRenderJob> {
-  const resp = await fetch(`${API_BASE}/timeline/${projectId}/render/${jobId}`);
-  if (!resp.ok) throw new Error("Failed to get render status");
+  const resp = await apiFetch(`${API_BASE}/timeline/${projectId}/render/${jobId}`);
   return resp.json();
 }
 
 export async function listTimelineRenders(projectId: string): Promise<{ project_id: string; renders: TimelineRenderItem[] }> {
-  const resp = await fetch(`${API_BASE}/timeline/${projectId}/renders`);
-  if (!resp.ok) throw new Error("Failed to list renders");
+  const resp = await apiFetch(`${API_BASE}/timeline/${projectId}/renders`);
   return resp.json();
 }
 
@@ -1244,21 +1189,16 @@ export interface FoleyVideo {
 }
 
 export async function startAudioJob(request: AudioRenderRequest): Promise<{ job_id: string; status: string; message: string }> {
-  const resp = await fetch(`${API_BASE}/audio/job`, {
+  const resp = await apiFetch(`${API_BASE}/audio/job`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
-  if (!resp.ok) {
-    const error = await resp.json().catch(() => ({ detail: resp.statusText }));
-    throw new Error(error.detail || "Failed to start audio generation");
-  }
   return resp.json();
 }
 
 export async function getAudioJobStatus(jobId: string): Promise<AudioJobStatus> {
-  const resp = await fetch(`${API_BASE}/audio/status/${jobId}`);
-  if (!resp.ok) throw new Error(`Failed to get audio status: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/audio/status/${jobId}`);
   return resp.json();
 }
 
@@ -1272,8 +1212,7 @@ export function getAudioUrl(audioPath: string): string {
 }
 
 export async function listAudioFiles(projectId: string = "default"): Promise<AudioFileListResponse> {
-  const resp = await fetch(`${API_BASE}/audio/files/${projectId}`);
-  if (!resp.ok) throw new Error(`Failed to list audio files: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/audio/files/${projectId}`);
   const data = await resp.json();
   if (Array.isArray(data)) {
     return { project_id: projectId, files: data };
@@ -1282,10 +1221,9 @@ export async function listAudioFiles(projectId: string = "default"): Promise<Aud
 }
 
 export async function deleteAudioFile(projectId: string, filename: string): Promise<{ deleted: boolean }> {
-  const resp = await fetch(`${API_BASE}/audio/file/${projectId}/${encodeURIComponent(filename)}`, {
+  const resp = await apiFetch(`${API_BASE}/audio/file/${projectId}/${encodeURIComponent(filename)}`, {
     method: "DELETE",
   });
-  if (!resp.ok) throw new Error(`Failed to delete audio file: ${resp.statusText}`);
   return resp.json();
 }
 
@@ -1293,37 +1231,33 @@ export async function uploadAudioFile(file: File, projectId: string = "default")
   const formData = new FormData();
   formData.append("file", file);
   formData.append("project_id", projectId);
-  const resp = await fetch(`${API_BASE}/audio/upload/${projectId}`, {
+  const resp = await apiFetch(`${API_BASE}/audio/upload/${projectId}`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) throw new Error(`Failed to upload audio: ${resp.statusText}`);
   return resp.json();
 }
 
 // Audio reference voices (for TTS voice cloning)
 export async function listAudioReferences(projectId: string = "default"): Promise<{ project_id: string; files: { filename: string }[] }> {
-  const resp = await fetch(`${API_BASE}/audio/references/${projectId}`);
-  if (!resp.ok) throw new Error(`Failed to list reference audio: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/audio/references/${projectId}`);
   return resp.json();
 }
 
 export async function uploadAudioReference(projectId: string, file: File): Promise<{ filename: string }> {
   const formData = new FormData();
   formData.append("file", file);
-  const resp = await fetch(`${API_BASE}/audio/references/${projectId}`, {
+  const resp = await apiFetch(`${API_BASE}/audio/references/${projectId}`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) throw new Error(`Failed to upload reference audio: ${resp.statusText}`);
   return resp.json();
 }
 
 export async function deleteAudioReference(projectId: string, filename: string): Promise<{ deleted: boolean }> {
-  const resp = await fetch(`${API_BASE}/audio/references/${projectId}/${encodeURIComponent(filename)}`, {
+  const resp = await apiFetch(`${API_BASE}/audio/references/${projectId}/${encodeURIComponent(filename)}`, {
     method: "DELETE",
   });
-  if (!resp.ok) throw new Error(`Failed to delete reference audio: ${resp.statusText}`);
   return resp.json();
 }
 
@@ -1331,17 +1265,15 @@ export async function deleteAudioReference(projectId: string, filename: string):
 export async function uploadFoleyVideo(projectId: string, file: File): Promise<{ filename: string; path: string }> {
   const formData = new FormData();
   formData.append("file", file);
-  const resp = await fetch(`${API_BASE}/audio/foley/video/${projectId}`, {
+  const resp = await apiFetch(`${API_BASE}/audio/foley/video/${projectId}`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) throw new Error(`Failed to upload foley video: ${resp.statusText}`);
   return resp.json();
 }
 
 export async function listFoleyVideos(projectId: string = "default"): Promise<{ project_id: string; videos: FoleyVideo[] }> {
-  const resp = await fetch(`${API_BASE}/audio/foley/videos/${projectId}`);
-  if (!resp.ok) throw new Error(`Failed to list foley videos: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/audio/foley/videos/${projectId}`);
   return resp.json();
 }
 
@@ -1349,12 +1281,12 @@ export async function listFoleyVideos(projectId: string = "default"): Promise<{ 
 export async function generateTTS(text: string, language?: string, modelId?: string): Promise<GenerationResponse> {
   const params = new URLSearchParams({ text, model_id: modelId || "fish_speech" });
   if (language) params.set("language", language);
-  const resp = await fetch(`${API_BASE}/audio/tts?${params}`, { method: "POST" });
+  const resp = await apiFetch(`${API_BASE}/audio/tts?${params}`, { method: "POST" });
   return resp.json();
 }
 
 export async function fetchAudioFiles(projectId: string): Promise<any[]> {
-  const resp = await fetch(`${API_BASE}/audio/files/${projectId}`);
+  const resp = await apiFetch(`${API_BASE}/audio/files/${projectId}`);
   return resp.json();
 }
 
@@ -1377,25 +1309,22 @@ export async function uploadVideoAsset(
   const formData = new FormData();
   formData.append("file", file);
   formData.append("project_id", projectId);
-  const resp = await fetch(`${API_BASE}/assets/videos/upload`, {
+  const resp = await apiFetch(`${API_BASE}/assets/videos/upload`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) throw new Error(`Failed to upload video: ${resp.statusText}`);
   return resp.json();
 }
 
 export async function listVideoAssets(projectId: string = "default"): Promise<{ project_id: string; videos: VideoAsset[] }> {
-  const resp = await fetch(`${API_BASE}/assets/videos/list?project_id=${projectId}`);
-  if (!resp.ok) throw new Error(`Failed to list videos: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/assets/videos/list?project_id=${projectId}`);
   return resp.json();
 }
 
 export async function deleteVideoAsset(projectId: string, filename: string): Promise<{ deleted: boolean }> {
-  const resp = await fetch(`${API_BASE}/assets/videos/${projectId}/${encodeURIComponent(filename)}`, {
+  const resp = await apiFetch(`${API_BASE}/assets/videos/${projectId}/${encodeURIComponent(filename)}`, {
     method: "DELETE",
   });
-  if (!resp.ok) throw new Error(`Failed to delete video: ${resp.statusText}`);
   return resp.json();
 }
 
@@ -1422,39 +1351,35 @@ export async function uploadImageAsset(
   const formData = new FormData();
   formData.append("file", file);
   formData.append("project_id", projectId);
-  const resp = await fetch(`${API_BASE}/assets/images/upload`, {
+  const resp = await apiFetch(`${API_BASE}/assets/images/upload`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) throw new Error(`Failed to upload image: ${resp.statusText}`);
   return resp.json();
 }
 
 export async function listImageAssets(projectId: string = "default"): Promise<{ project_id: string; images: ImageAssetItem[] }> {
-  const resp = await fetch(`${API_BASE}/assets/images/list?project_id=${projectId}`);
-  if (!resp.ok) throw new Error(`Failed to list images: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/assets/images/list?project_id=${projectId}`);
   return resp.json();
 }
 
 export async function saveImageFromUrl(projectId: string, imageUrl: string, filename?: string): Promise<{ filename: string; image_url: string }> {
   const params = new URLSearchParams({ project_id: projectId, image_url: imageUrl });
   if (filename) params.set("filename", filename);
-  const resp = await fetch(`${API_BASE}/assets/images/save-from-url?${params}`, { method: "POST" });
-  if (!resp.ok) throw new Error(`Failed to save image: ${resp.statusText}`);
+  const resp = await apiFetch(`${API_BASE}/assets/images/save-from-url?${params}`, { method: "POST" });
   return resp.json();
 }
 
 export async function deleteImageAsset(projectId: string, filename: string): Promise<{ deleted: boolean }> {
-  const resp = await fetch(`${API_BASE}/assets/images/${projectId}/${encodeURIComponent(filename)}`, {
+  const resp = await apiFetch(`${API_BASE}/assets/images/${projectId}/${encodeURIComponent(filename)}`, {
     method: "DELETE",
   });
-  if (!resp.ok) throw new Error(`Failed to delete image: ${resp.statusText}`);
   return resp.json();
 }
 
 // Projects
 export async function listProjects(): Promise<ProjectResponse[]> {
-  const resp = await fetch(`${API_BASE}/projects/`);
+  const resp = await apiFetch(`${API_BASE}/projects/`);
   return resp.json();
 }
 
@@ -1463,7 +1388,7 @@ export async function fetchProjects(): Promise<ProjectResponse[]> {
 }
 
 export async function createProject(name: string, description?: string): Promise<ProjectResponse> {
-  const resp = await fetch(`${API_BASE}/projects/`, {
+  const resp = await apiFetch(`${API_BASE}/projects/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, description }),
@@ -1471,8 +1396,13 @@ export async function createProject(name: string, description?: string): Promise
   return resp.json();
 }
 
+export async function getProject(projectId: string): Promise<ProjectResponse> {
+  const resp = await apiFetch(`${API_BASE}/projects/${projectId}`);
+  return resp.json();
+}
+
 export async function deleteProject(projectId: string): Promise<void> {
-  await fetch(`${API_BASE}/projects/${projectId}`, { method: "DELETE" });
+  await apiFetch(`${API_BASE}/projects/${projectId}`, { method: "DELETE" });
 }
 
 // Utility
@@ -1499,14 +1429,12 @@ export interface ThumbnailResponse {
 }
 
 export async function getWaveform(projectId: string, filename: string): Promise<WaveformResponse> {
-  const resp = await fetch(`${API_BASE}/assets/waveform/${projectId}/${encodeURIComponent(filename)}`);
-  if (!resp.ok) throw new Error(`Waveform fetch failed: ${resp.status}`);
+  const resp = await apiFetch(`${API_BASE}/assets/waveform/${projectId}/${encodeURIComponent(filename)}`);
   return resp.json();
 }
 
 export async function getVideoThumbnails(projectId: string, filename: string, count: number = 6): Promise<ThumbnailResponse> {
-  const resp = await fetch(`${API_BASE}/assets/thumbnails/${projectId}/${encodeURIComponent(filename)}?count=${count}`);
-  if (!resp.ok) throw new Error(`Thumbnail fetch failed: ${resp.status}`);
+  const resp = await apiFetch(`${API_BASE}/assets/thumbnails/${projectId}/${encodeURIComponent(filename)}?count=${count}`);
   return resp.json();
 }
 
@@ -1554,28 +1482,20 @@ export interface ScreenplayImportResult {
 }
 
 export async function previewScreenplay(projectId: string, text: string): Promise<ScreenplayPreview> {
-  const resp = await fetch(`${API_BASE}/screenplay/preview`, {
+  const resp = await apiFetch(`${API_BASE}/screenplay/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ project_id: projectId, text }),
   });
-  if (!resp.ok) {
-    const err = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Screenplay preview failed: ${err}`);
-  }
   return resp.json();
 }
 
 export async function importScreenplay(projectId: string, text: string): Promise<ScreenplayImportResult> {
-  const resp = await fetch(`${API_BASE}/screenplay/import`, {
+  const resp = await apiFetch(`${API_BASE}/screenplay/import`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ project_id: projectId, text, dry_run: false }),
   });
-  if (!resp.ok) {
-    const err = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Screenplay import failed: ${err}`);
-  }
   return resp.json();
 }
 
@@ -1584,14 +1504,10 @@ export async function uploadScreenplay(projectId: string, file: File): Promise<S
   formData.append("project_id", projectId);
   formData.append("dry_run", "false");
   formData.append("file", file);
-  const resp = await fetch(`${API_BASE}/screenplay/upload`, {
+  const resp = await apiFetch(`${API_BASE}/screenplay/upload`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) {
-    const err = await resp.text().catch(() => "Unknown error");
-    throw new Error(`Screenplay upload failed: ${err}`);
-  }
   return resp.json();
 }
 
@@ -1621,14 +1537,10 @@ export async function renderPrevisToMp4(
   formData.append("project_id", projectId);
   formData.append("resolution", resolution);
   formData.append("aspect_ratio", aspectRatio);
-  const resp = await fetch(`${API_BASE}/generate/previs/render`, {
+  const resp = await apiFetch(`${API_BASE}/generate/previs/render`, {
     method: "POST",
     body: formData,
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Failed to render previs" }));
-    throw new Error(err.detail || "Failed to render previs to MP4");
-  }
   return resp.json();
 }
 
@@ -1639,11 +1551,7 @@ export async function renderPrevisToMp4(
 export async function fetchPrevisScene(
   projectId: string = "default",
 ): Promise<{ scene: import("./usePrevisStore").PrevisScenePayload | null }> {
-  const resp = await fetch(`${API_BASE}/previs/${projectId}`);
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Failed to load previs scene" }));
-    throw new Error(err.detail || "Failed to load previs scene");
-  }
+  const resp = await apiFetch(`${API_BASE}/previs/${projectId}`);
   return resp.json();
 }
 
@@ -1652,14 +1560,10 @@ export async function savePrevisScene(
   projectId: string,
   scene: import("./usePrevisStore").PrevisScenePayload,
 ): Promise<{ status: string; bytes: number }> {
-  const resp = await fetch(`${API_BASE}/previs/${projectId}`, {
+  const resp = await apiFetch(`${API_BASE}/previs/${projectId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(scene),
   });
-  if (!resp.ok) {
-    const err = await resp.json().catch(() => ({ detail: "Failed to save previs scene" }));
-    throw new Error(err.detail || "Failed to save previs scene");
-  }
   return resp.json();
 }

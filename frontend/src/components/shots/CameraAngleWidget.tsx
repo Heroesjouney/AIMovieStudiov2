@@ -126,7 +126,7 @@ function CompassRose() {
         return (
           <Html key={d.angle} position={[x, 0.05, z]} center>
             <div
-              className="text-[9px] font-bold select-none pointer-events-none whitespace-nowrap tracking-wider"
+              className="text-[10px] font-bold select-none pointer-events-none whitespace-nowrap tracking-wider"
               style={{ color: d.color }}
             >
               {d.label}
@@ -280,7 +280,7 @@ function CameraMarker({
         </mesh>
         {isPOV && (
           <Html position={[0, 0.25, 0]} center>
-            <div className="text-[8px] font-bold text-cyan-400 select-none pointer-events-none whitespace-nowrap">
+            <div className="text-[10px] font-bold text-cyan-400 select-none pointer-events-none whitespace-nowrap">
               POV
             </div>
           </Html>
@@ -352,16 +352,16 @@ function AngleReadout({
     <Html position={[0, FLOOR_RADIUS + 0.6, 0]} center>
       <div className="flex flex-col items-center gap-1 select-none pointer-events-none whitespace-nowrap">
         <div className="flex items-center gap-1.5">
-          <span className={`text-[10px] font-bold tracking-wide ${hasWarning ? "text-orange-400" : "text-amber-400"}`}>
+          <span className={`text-[11px] font-bold tracking-wide ${hasWarning ? "text-orange-400" : "text-amber-400"}`}>
             {hDir} {vDir} {shotSize}
           </span>
           {crossesLine && (
-            <span className="text-[8px] font-bold text-red-400 bg-red-500/15 px-1 py-0.5 rounded">
+            <span className="text-[10px] font-bold text-red-400 bg-red-500/15 px-1 py-0.5 rounded">
               180°
             </span>
           )}
           {hasWarning && (
-            <span className="text-[8px] font-bold text-orange-400 bg-orange-500/15 px-1 py-0.5 rounded">
+            <span className="text-[10px] font-bold text-orange-400 bg-orange-500/15 px-1 py-0.5 rounded">
               ⚠
             </span>
           )}
@@ -369,7 +369,7 @@ function AngleReadout({
         {hasWarning && (
           <div className="flex flex-col gap-0.5 max-w-[200px]">
             {warnings.map((w, i) => (
-              <span key={i} className="text-[7px] text-orange-300/80 leading-tight text-center">
+              <span key={i} className="text-[10px] text-orange-300/80 leading-tight text-center">
                 {w}
               </span>
             ))}
@@ -494,7 +494,7 @@ function PreviousShotMarker({ shot }: { shot: PreviousShotAngle }) {
         gapSize={0.04}
       />
       <Html position={[0, 0.15, 0]} center>
-        <div className="text-[7px] text-studio-muted select-none pointer-events-none whitespace-nowrap">
+        <div className="text-[10px] text-studio-muted select-none pointer-events-none whitespace-nowrap">
           {shot.label}
         </div>
       </Html>
@@ -537,30 +537,30 @@ export function CameraAngleWidget({
       <WebGLErrorBoundary
         fallback={
           <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-4">
-            <p className="text-[10px] text-studio-muted text-center">
+            <p className="text-[11px] text-studio-muted text-center">
               3D preview unavailable (WebGL disabled). Use the sliders below.
             </p>
             <div className="flex flex-col gap-2 w-48">
               <div className="flex items-center gap-2">
-                <label className="text-[9px] text-studio-muted w-8">Horiz</label>
-                <input type="range" min={0} max={360} step={5} value={horizontalAngle}
+                <label className="text-[10px] text-studio-muted w-8">Horiz</label>
+                <input aria-label="Horiz" type="range" min={0} max={360} step={5} value={horizontalAngle}
                   onChange={(e) => onChange(parseInt(e.target.value), verticalAngle, zoom)}
                   className="flex-1 accent-studio-accent" />
-                <span className="text-[9px] text-studio-muted w-7 text-right tabular-nums">{horizontalAngle}&deg;</span>
+                <span className="text-[10px] text-studio-muted w-7 text-right tabular-nums">{horizontalAngle}&deg;</span>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-[9px] text-studio-muted w-8">Vert</label>
-                <input type="range" min={-30} max={60} step={5} value={verticalAngle}
+                <label className="text-[10px] text-studio-muted w-8">Vert</label>
+                <input aria-label="Vert" type="range" min={-30} max={60} step={5} value={verticalAngle}
                   onChange={(e) => onChange(horizontalAngle, parseInt(e.target.value), zoom)}
                   className="flex-1 accent-studio-accent" />
-                <span className="text-[9px] text-studio-muted w-7 text-right tabular-nums">{verticalAngle}&deg;</span>
+                <span className="text-[10px] text-studio-muted w-7 text-right tabular-nums">{verticalAngle}&deg;</span>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-[9px] text-studio-muted w-8">Zoom</label>
-                <input type="range" min={0} max={12} step={0.5} value={zoom}
+                <label className="text-[10px] text-studio-muted w-8">Zoom</label>
+                <input aria-label="Zoom" type="range" min={0} max={12} step={0.5} value={zoom}
                   onChange={(e) => onChange(horizontalAngle, verticalAngle, parseFloat(e.target.value))}
                   className="flex-1 accent-studio-accent" />
-                <span className="text-[9px] text-studio-muted w-8 text-right tabular-nums">{zoom.toFixed(1)}</span>
+                <span className="text-[10px] text-studio-muted w-8 text-right tabular-nums">{zoom.toFixed(1)}</span>
               </div>
             </div>
           </div>
