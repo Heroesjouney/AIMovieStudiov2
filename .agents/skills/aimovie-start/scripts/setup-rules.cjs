@@ -519,7 +519,8 @@ function modelStep(model) {
   return model.ready ? 'test' : 'attention';
 }
 
-function nextStep({ scope, engine, settings = [], restartNeeded = false, models }) {
+function nextStep({ scope, engine, settings = [], restartNeeded = false, models,
+  imageConfirmed = Boolean(models.image?.confirmed), videoAllowed = imageConfirmed }) {
   if (scope === 'remote') return { nextStep: 'stop' };
   // An unanswered engine first needs attention even if its local identity could not be read.
   if (engine !== 'running') return { nextStep: 'attention' };
@@ -529,8 +530,8 @@ function nextStep({ scope, engine, settings = [], restartNeeded = false, models 
   const pending = candidates.filter(([, step]) => step !== 'finish');
   if (!pending.length) return { nextStep: 'finish' };
   const blocked = pending.some(([, step]) => step === 'attention');
-  const available = pending.find(([id, step]) => step !== 'attention'
-    && (id !== 'video' || step !== 'test' || models.image?.confirmed));
+  const withheld = { test: !imageConfirmed, download_list: !videoAllowed };
+  const available = pending.find(([id, step]) => step !== 'attention' && !(id === 'video' && withheld[step]));
   if (blocked) return { nextStep: 'attention', ...(available ? { continueWith: available[0] } : {}) };
   return { nextStep: available?.[1] ?? 'attention' };
 }

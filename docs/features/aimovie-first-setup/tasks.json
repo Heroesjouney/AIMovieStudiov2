@@ -456,7 +456,7 @@
         "tests/skills/setup-check-rules.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/22-next-step.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T23",

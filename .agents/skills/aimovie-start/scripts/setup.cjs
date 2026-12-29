@@ -254,7 +254,9 @@ async function check(model, options) {
       ...(state === 'missing' ? { purpose: 'ComfyUI runs the local models.', instructions: comfyInstall } : {}) },
     models, volumes, settings, restartNeeded: studio.restartNeeded,
     hasProject: Array.isArray(projects) && projects.length > 0,
-    ...rules.nextStep({ scope: observed.scope, engine: state, settings, restartNeeded: studio.restartNeeded, models: planningModels }),
+    ...rules.nextStep({ scope: observed.scope, engine: state, settings, restartNeeded: studio.restartNeeded,
+      models: planningModels, imageConfirmed: Boolean(record.models.image.confirmation),
+      videoAllowed: rules.videoDownloadsAllowed(record, modelFacts) }),
   };
 }
 

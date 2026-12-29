@@ -1,12 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { createHash } = require('node:crypto');
 const { join } = require('node:path');
 const { startFakeEngine } = require('./helpers/fake-engine.cjs');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
 
 const load = () => require('../../.agents/skills/aimovie-start/scripts/setup.cjs');
-const { readRecord } = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
+const { readRecord, readSources, updateRecord } = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
 
 for (const mode of ['running', 'silent', 'hang', 'remote']) {
   test('check reports ' + mode + ' and writes only the setup record', async (t) => {
@@ -49,3 +50,37 @@ for (const mode of ['running', 'silent', 'hang', 'remote']) {
     assert.ok(studio.requests.every((request) => request.method === 'GET'));
   });
 }
+
+test('a video-only check knows that images are confirmed', async (t) => {
+  const { check, compare } = load();
+  const spec = readSources().models.find(({ id }) => id === 'video');
+  const workflow = join(__dirname, '../../backend/core/workflows', spec.workflow);
+  const nodes = Object.fromEntries(Object.values(JSON.parse(await fs.readFile(workflow, 'utf8')))
+    .filter(({ class_type }) => class_type).map(({ class_type }) => [class_type, {}]));
+  const ready = await startFakeEngine({ nodes,
+    files: Object.fromEntries(spec.files.map(({ folder }) => [folder, spec.files.map(({ name }) => name)])) });
+  t.after(ready.stop);
+  const models = join(ready.cwd, 'models');
+  const data = Buffer.alloc(64, 3);
+  const sha256 = createHash('sha256').update(data).digest('hex');
+  const files = spec.files.map((file) => ({ ...file, size: data.length, sha256 }));
+  for (const { folder, name } of files) {
+    await fs.mkdir(join(models, folder), { recursive: true });
+    await fs.writeFile(join(models, folder, name), data);
+  }
+  const studio = await startFakeStudio({ comfyConfig: { url: ready.url, is_remote: false, models_dir: models } });
+  t.after(studio.stop);
+  const sources = { ...readSources(), models: readSources().models.map((model) => model.id === 'video' ? { ...spec, files } : model) };
+  const options = { directory: studio.progressDir, sources, studio: { origin: studio.url },
+    engine: { probe: async () => ({ folder: ready.cwd, startedAt: Date.now() - 1000 }) } };
+  await updateRecord((record) => {
+    record.models.image.confirmation = { at: new Date().toISOString(), studioModelId: 'z_image', provenBy: 'tool',
+      testId: 'test-00000000-0000-4000-8000-000000000001',
+      result: { path: '/assets/generated/x.png', sha256: 'a'.repeat(64) } };
+  }, studio.progressDir);
+  await compare('video', { ...options, report: () => {} });
+  const report = await check('video', options);
+  assert.deepEqual(Object.keys(report.models), ['video']);
+  assert.equal(report.models.video.ready, true);
+  assert.equal(report.nextStep, 'test');
+});
