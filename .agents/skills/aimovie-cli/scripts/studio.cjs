@@ -219,7 +219,7 @@ function workStep(data, name, references, body, before) {
     return Boolean(ids[field]) && links[field] === ids[field];
   });
   const open = matches.filter((step) => !settled(step) && Object.entries(step.links ?? {}).every(([field, id]) =>
-    field === 'assetId' && assets ? assets.has(id) : ids[field] === id));
+    field === 'sourceShotId' || (field === 'assetId' && assets ? assets.has(id) : ids[field] === id)));
   const planned = open.filter(({ links }) => Object.keys(links ?? {}).length);
   const approved = open.filter((step) => !journal.outsidePlan(data, step));
   const unfinished = own.filter((step) => !settled(step));
@@ -432,19 +432,33 @@ async function checkReferences(projectId, args, modelId, drivers, { startingShot
   }
 }
 
+const videoJobs = ['generate_shot_video', 'generate_retake', 'generate_long_take'];
+
 async function inspectRecipe(projectId, record, args) {
-  if (!record.shot_id || !['generate_shot_frame', 'generate_shot_variation', 'generate_shot_video'].includes(record.name)) return null;
+  if (!record.shot_id) return null;
+  const explicit = args.body?.reference_image_paths ?? [];
+  const requestedAddOns = args.body?.extra_params?.loras ?? [];
+  const differences = [];
   const shot = await readFilmObject(projectId, { type: 'shot', id: record.shot_id });
+  const scene = shot?.scene_id && await readFilmObject(projectId, { type: 'scene', id: shot.scene_id });
+  const establishing = scene?.establishing_frame_path;
+  if (videoJobs.includes(record.name)) {
+    // A take keeps only its model and mode, so the rest is checked against the request.
+    if (requestedAddOns.length) differences.push({ field: 'addOns', requested: requestedAddOns, saved: null });
+    if (record.name === 'generate_shot_video' && establishing && args.body?.skip_continuity && !explicit.includes(establishing)) {
+      differences.push({ field: 'references', missing: [establishing], saved: null });
+    }
+    return { recipeDifferences: differences };
+  }
+  if (!['generate_shot_frame', 'generate_shot_variation'].includes(record.name)) return null;
   const recipe = shot?.generation_recipe;
-  if (!recipe || record.name === 'generate_shot_video') return null;
+  if (!recipe) return null;
   const saved = jsonSafe({
     model: recipe.model_id,
     addOns: recipe.params?.loras ?? [],
     baseModel: recipe.params?.checkpoint_override ?? null,
     references: recipe.reference_paths ?? [],
   });
-  const requestedAddOns = args.body?.extra_params?.loras ?? [];
-  const differences = [];
   if (saved.model !== record.model_id) differences.push({ field: 'model', requested: record.model_id, saved: saved.model });
   if (journal.hashValue(saved.addOns) !== journal.hashValue(requestedAddOns)) {
     differences.push({ field: 'addOns', requested: requestedAddOns, saved: saved.addOns });
@@ -453,9 +467,22 @@ async function inspectRecipe(projectId, record, args) {
   if (requestedBase && requestedBase !== saved.baseModel) {
     differences.push({ field: 'baseModel', requested: requestedBase, saved: saved.baseModel });
   }
-  const missing = (args.body?.reference_image_paths ?? []).filter((ref) => !saved.references.includes(ref));
+  // The studio uses the current library image of each linked asset.
+  const linked = await Promise.all((shot.assets ?? []).map(async (item) =>
+    (item.asset_id && (await readFilmObject(projectId, { type: 'asset', id: item.asset_id }))?.primary_image) || item.image_path));
+  const expected = [record.name === 'generate_shot_frame' && establishing, ...linked, ...explicit].filter(Boolean);
+  const missing = [...new Set(expected)].filter((ref) => !saved.references.includes(ref));
   if (missing.length) differences.push({ field: 'references', missing, saved: saved.references });
   return { recipe: saved, recipeDifferences: differences };
+}
+
+function takeRecipe(record, take, earlier) {
+  const recipe = { model: take.model_id ?? null, mode: take.mode ?? null, addOns: null, references: null };
+  const differences = [...(earlier?.recipeDifferences ?? [])];
+  if (record.model_id && recipe.model !== record.model_id) {
+    differences.push({ field: 'model', requested: record.model_id, saved: recipe.model });
+  }
+  return { recipe, recipeDifferences: differences };
 }
 
 async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, shotId, continuation } = {}) {
@@ -551,7 +578,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     request.key = created.key;
   }
   const reserved = journal.reserve(request);
-  return { project, data, step, before, objects, key: reserved.key, reservation: reserved.reservation };
+  return { project, data, step, before, objects, continuation, key: reserved.key, reservation: reserved.reservation };
 }
 
 function jsonSafe(value) {
@@ -621,8 +648,7 @@ async function stepSnapshot(projectId, step, read = (target) => readFilmObject(p
   const scene = sceneId && await read({ type: 'scene', id: sceneId });
   const asset = links.assetId && await read({ type: 'asset', id: links.assetId });
   const take = shot?.video_takes?.find(({ id }) => id === links.takeId);
-  const earlier = shot?.continued_from || shot?.continue_from;
-  const previousShot = earlier && await read({ type: 'shot', id: earlier });
+  const previousShot = links.sourceShotId && await read({ type: 'shot', id: links.sourceShotId });
   const earlierTake = previousShot?.video_takes?.find(({ selected }) => selected);
   const references = shot?.assets ?? scene?.reference_assets ?? [];
   const assets = await Promise.all([...new Set(references.map(({ asset_id }) => asset_id).filter(Boolean))]
@@ -734,17 +760,27 @@ async function confirmSteps(args) {
   return recorded;
 }
 
+function cachedReader(projectId) {
+  const cache = new Map();
+  return (object) => {
+    const key = object.type + ':' + object.id;
+    if (!cache.has(key)) cache.set(key, readFilmObject(projectId, object));
+    return cache.get(key);
+  };
+}
+
+async function doneSnapshots(projectId, data, read) {
+  const finished = journal.workingSteps(data).filter(({ status, fingerprint }) => status === 'done' && fingerprint);
+  return Object.fromEntries(await Promise.all(finished.map(async (step) =>
+    [step.id, await stepSnapshot(projectId, step, read)])));
+}
+
 async function recordMutation(name, args, decision, result) {
   if (!decision || decision.jobCheck || !decision.project || ['failed', 'partial_failure', 'error'].includes(result?.status)) return;
   const { project, data, step, reservation } = decision;
   const projectId = project.projectId;
   const target = writeTarget(name, decision, result);
-  const cache = new Map();
-  const read = (object) => {
-    const key = object.type + ':' + object.id;
-    if (!cache.has(key)) cache.set(key, readFilmObject(projectId, object));
-    return cache.get(key);
-  };
+  const read = cachedReader(projectId);
   try {
     let after = result;
     if (name !== 'delete_project' && target && !name.startsWith('delete_')) {
@@ -761,17 +797,13 @@ async function recordMutation(name, args, decision, result) {
     const links = target && ['scene', 'shot', 'asset', 'take'].includes(target.type)
       ? { [target.type + 'Id']: target.id } : {};
     if (name === 'upload_audio_file' && (result?.audio_url || result?.url)) links.path = result.audio_url ?? result.url;
-    const candidates = journal.workingSteps(data);
-    const snapshots = Object.fromEntries(await Promise.all(candidates.flatMap((entry) =>
-      entry.status === 'done' && entry.fingerprint
-        ? [stepSnapshot(projectId, entry, read).then((snapshot) => [entry.id, snapshot])]
-        : [])));
+    const snapshots = await doneSnapshots(projectId, data, read);
     let confirmed = false;
     let snapshot;
-    if (step && !name.startsWith('delete_')) {
+    if (step) {
       const linked = { ...step, links: { ...step.links, ...links } };
       snapshot = await stepSnapshot(projectId, linked, read);
-      confirmed = !confirmationFailure(linked, snapshot, data);
+      confirmed = !name.startsWith('delete_') && !confirmationFailure(linked, snapshot, data);
     }
     const recorded = journal.recordStudioChange({
       ...project, key: decision.key ?? data?.key, ...jsonSafe(change), stepId: step?.id,
@@ -1000,6 +1032,7 @@ async function submit(name, args, permit) {
     onDecision: (value) => { decision = value; } });
   record.result = response.generation ?? response;
   if (response.shot) record.shot_id = response.shot.id;
+  if (decision?.continuation) record.source_shot_id = decision.continuation;
   if (record.result.status === 'failed') {
     refuse('generation.failed', 'The studio reported a failed generation.', { reason: 'submission_failed' }, 1);
   }
@@ -1066,7 +1099,7 @@ function libraryAsset(saved) {
   return Array.isArray(saved) && saved[0]?.primary_image ? saved[0].id : undefined;
 }
 
-function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation } = {}) {
+function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation, effects } = {}) {
   const { key, entry } = holder;
   const rowId = record?.result?.job_id ?? entry.id;
   const job = journal.cleanJobRecord(record ?? {});
@@ -1082,7 +1115,8 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
     const status = outcome === 'done' ? 'completed' : outcome === 'unknown' ? 'unknown'
       : outcome === 'failed' ? 'failed' : 'processing';
     const previous = data.generations.find(({ id }) => id === rowId);
-    const look = record?.look ?? (previous?.recipe ? { recipe: previous.recipe, recipeDifferences: previous.recipeDifferences } : null);
+    const look = record?.look ?? (previous?.recipeDifferences
+      ? { recipe: previous.recipe, recipeDifferences: previous.recipeDifferences } : null);
     const stored = jsonSafe(saved);
     const row = { id: rowId, reservationId: live.id, type: live.operation, status,
       modelId: live.modelId, ...look, ...(stored === undefined ? {} : { saved: stored }) };
@@ -1093,6 +1127,13 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
       if (filePath) step.links = { ...step.links, path: filePath };
       if (saved?.takeId) step.links = { ...step.links, takeId: saved.takeId };
       if (libraryAsset(saved)) step.links = { ...step.links, assetId: libraryAsset(saved) };
+      if (videoJobs.includes(live.operation)) {
+        const { sourceShotId, ...links } = step.links ?? {};
+        step.links = record?.source_shot_id ? { ...links, sourceShotId: record.source_shot_id } : links;
+      }
+    }
+    const recheck = effects ? journal.reopenChanged(data, history, { ...effects, step }, at) : [];
+    if (step) {
       if (confirmation && outcome === 'done') journal.markConfirmed(step, confirmation, at);
       else step.status = outcome === 'unknown' ? 'unknown_result' : outcome === 'done' ? 'needs_recheck'
         : outcome === 'failed' ? 'todo' : 'in_progress';
@@ -1102,7 +1143,9 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
     history.outcome = outcome ?? 'in_progress';
     history.reservation = { ...reservationView(live), operation: live.operation, modelId: live.modelId };
     if (reason) history.reason = reason;
-    if (stored !== undefined) history.after = stored;
+    if (effects?.shot) journal.recordShot(data, effects.shot, step);
+    if (effects?.change) Object.assign(history, jsonSafe(effects.change), { operation: live.operation });
+    else if (stored !== undefined) history.after = stored;
     if (look?.recipe) history.recipe = look.recipe;
     if (step) history.stepId = step.id;
     if (outcome === 'done' || outcome === 'failed') {
@@ -1115,7 +1158,7 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
     }
     if (outcome === 'done') data.verifiedAt = at;
     return { step: step ? { id: step.id, status: step.status } : null, outsidePlan: journal.outsidePlan(data, step),
-      recheck: [], ...look, next: undefined };
+      recheck, ...(effects?.change ? { change: jsonSafe(effects.change) } : {}), ...look, next: undefined };
   }, { requireRevision: false });
 }
 
@@ -1129,10 +1172,27 @@ function uncertainJob(holder, record, reason) {
     { reservation: reservationView(holder.entry) }, 3);
 }
 
-function failedJob(holder, record, code, reason, saved) {
-  updateJob(holder, record, { outcome: 'failed', reason, saved });
+function failedJob(holder, record, code, reason, saved, effects) {
+  updateJob(holder, record, { outcome: 'failed', reason, saved, effects });
   refuse(code, code === 'generation.no_file' ? 'The job finished without a saved file.' : 'The studio reported a failed generation.',
     { reason, saved: saved ?? null, ...(holder.entry.operation === 'start_audio_job' ? { useReadySoundFile: true } : {}) }, 1);
+}
+
+function jobTarget({ name, shot_id, asset_id, save }) {
+  if (shot_id) return { type: 'shot', id: shot_id };
+  const id = name === 'generate_image' ? save?.asset_id : asset_id;
+  return id ? { type: 'asset', id } : null;
+}
+
+async function jobEffects(projectId, holder, record, { target, before, saved, read }) {
+  const created = libraryAsset(saved);
+  const object = target ?? (created ? { type: 'asset', id: created } : holder.entry.objects[0]);
+  const after = target ? await read(target) : saved;
+  return {
+    change: { operation: record.name, object, ...(target ? shallowChange(before, after) : { before: null, after }) },
+    snapshots: await doneSnapshots(projectId, holder.data, read),
+    ...(target?.type === 'shot' && after ? { shot: after } : {}),
+  };
 }
 
 async function resumeJob(input, immediate, finishOnly = false) {
@@ -1151,6 +1211,8 @@ async function resumeJob(input, immediate, finishOnly = false) {
   const terminal = ['completed', 'failed', 'partial_failure', 'cancelled', 'error'];
   const pending = record.result.sub_jobs?.map((part) => ({ ...part, job_id: part.job_id ?? part.sub_job_id }))
     ?? [{ ...record.result }];
+  const target = jobTarget(record);
+  const before = target && await readFilmObject(project_id, target);
   const deadline = Date.now() + timeout * 1000;
   let checked = false;
   for (const part of pending) {
@@ -1201,7 +1263,14 @@ async function resumeJob(input, immediate, finishOnly = false) {
     if (error.code === 'generation.no_file') failedJob(holder, record, 'generation.no_file', error.message);
     throw error;
   }
-  if (statusValue === 'partial_failure') failedJob(holder, record, 'generation.failed', 'Some parts did not finish', saved);
+  if (saved && videoJobs.includes(name)) {
+    record.look = takeRecipe(record, saved, holder.data.generations?.find(({ id }) => id === record.result.job_id) ?? record.look);
+  }
+  const read = cachedReader(project.projectId);
+  const effects = saved ? await jobEffects(project.projectId, holder, record, { target, before, saved, read }) : undefined;
+  if (statusValue === 'partial_failure') {
+    failedJob(holder, record, 'generation.failed', 'Some parts did not finish', saved, effects);
+  }
   const filePath = saved?.path ?? saved?.frame_image_path ?? saved?.[0]?.primary_image;
   let confirmation;
   const current = journal.workingSteps(holder.data)
@@ -1212,10 +1281,13 @@ async function resumeJob(input, immediate, finishOnly = false) {
     if (filePath) step.links.path = filePath;
     if (saved?.takeId) step.links.takeId = saved.takeId;
     if (libraryAsset(saved)) step.links.assetId = libraryAsset(saved);
-    const snapshot = await stepSnapshot(project.projectId, step);
+    if (record.source_shot_id) step.links.sourceShotId = record.source_shot_id;
+    else if (videoJobs.includes(name)) delete step.links.sourceShotId;
+    const snapshot = await stepSnapshot(project.projectId, step, read);
+    if (effects) effects.snapshot = snapshot;
     if (!confirmationFailure(step, snapshot, holder.data)) confirmation = snapshot;
   }
-  const result = updateJob(holder, record, { outcome: 'done', saved, filePath, confirmation });
+  const result = updateJob(holder, record, { outcome: 'done', saved, filePath, confirmation, effects });
   process.exitCode = 0;
   return { outcome: 'done', result: saved, ...result };
 }

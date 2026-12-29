@@ -213,7 +213,7 @@ const doneChecks = new Set([
   'frame_saved', 'take_approved', 'sound_saved', 'clips_in_edit', 'export_matches', 'director_confirmed',
 ]);
 const definitionFields = ['id', 'stage', 'action', 'dependsOn', 'criterion'];
-const linkFields = ['sceneId', 'shotId', 'assetId', 'takeId', 'path'];
+const linkFields = ['sceneId', 'shotId', 'assetId', 'takeId', 'path', 'sourceShotId'];
 const settled = new Set(['done', 'skipped']);
 
 function verifyPlan(steps, mode, existing = new Set()) {
@@ -733,7 +733,7 @@ function reserve(input) {
 const jobFields = new Set([
   'name', 'operation', 'job_id', 'sub_job_id', 'project_id', 'shot_id', 'model_id', 'status',
   'result', 'sub_jobs', 'save', 'asset_id', 'asset_type', 'path', 'output_path', 'output_url',
-  'video_url', 'audio_url', 'image_url', 'image_urls', 'images', 'take_id', 'seed', 'width', 'height',
+  'video_url', 'audio_url', 'image_url', 'image_urls', 'images', 'take_id', 'source_shot_id', 'seed', 'width', 'height',
   'index', 'angle', 'generator', 'clip_name',
 ]);
 
@@ -833,7 +833,7 @@ function buildFingerprint(step, snapshot, at = new Date().toISOString()) {
     const details = bound.map((item) => {
       const id = item.asset_id ?? item.id;
       const reference = assets.find((entry) => entry.id === id);
-      return { id, retention: item.retention, image: item.image_path ?? reference?.primary_image };
+      return { id, retention: item.retention, image: reference?.primary_image ?? item.image_path };
     }).sort((left, right) => String(left.id).localeCompare(String(right.id)));
     section.references = hashValue(details);
     for (const entry of details) file(section, entry.image);
@@ -1026,40 +1026,51 @@ function confirmJournalSteps(input) {
   });
 }
 
+// Reopens finished steps whose evidence changed, and finished work that depends on them.
+// The step being worked on is not finished, but its old result may still have dependents.
+function reopenChanged(data, history, { snapshots, snapshot, step, links }, now) {
+  const steps = workingSteps(data);
+  const changed = [];
+  for (const current of steps) {
+    const own = current === step && current.status !== 'done';
+    const evidence = own ? snapshot : current.status === 'done' ? snapshots?.[current.id] : null;
+    if (!current.fingerprint || !evidence) continue;
+    const linked = own ? { ...current, links: { ...current.links, ...links } } : current;
+    const names = compareFingerprints(current.fingerprint, buildFingerprint(linked, evidence, now));
+    if (names.length) changed.push({ stepId: current.id, changed: names });
+  }
+  if (changed.length) history.differences = changed;
+  return invalidateSteps(steps, changed.map(({ stepId }) => stepId));
+}
+
+function recordShot(data, shot, step) {
+  const { id, scene_id: sceneId, name } = shot;
+  const existing = data.shots.find((row) => row.id === id);
+  const selected = shot.video_takes?.find((take) => take.selected);
+  const row = { id, sceneId, name,
+    stage: step?.stage ?? existing?.stage ?? '2',
+    status: step?.status === 'done' ? 'done' : existing?.status ?? 'active' };
+  if (selected) row.selectedTakeId = selected.id;
+  if (existing) Object.assign(existing, row);
+  else data.shots.push(row);
+}
+
 function recordStudioChange(input) {
   return changeJournal(input, input.operation, (data, history, now) => {
     const steps = workingSteps(data);
     const step = input.stepId ? steps.find(({ id }) => id === input.stepId) : null;
-    const changed = [];
-    for (const current of steps) {
-      if (current.status !== 'done' || !current.fingerprint || !input.snapshots?.[current.id]) continue;
-      const fresh = buildFingerprint(current, input.snapshots[current.id], now);
-      const names = compareFingerprints(current.fingerprint, fresh);
-      if (names.length) changed.push({ stepId: current.id, changed: names });
-    }
-    const recheck = invalidateSteps(steps, changed.map(({ stepId }) => stepId));
+    const recheck = reopenChanged(data, history, { ...input, step }, now);
     if (step && input.links) step.links = { ...step.links, ...input.links };
     if (step && input.confirmed && !recheck.includes(step.id) && step.status !== 'skipped') {
       markConfirmed(step, input.snapshot, now, input.words);
     }
-    if (input.object?.type === 'shot' && input.shot) {
-      const { id, scene_id: sceneId, name } = input.shot;
-      const existing = data.shots.find((row) => row.id === id);
-      const selected = input.shot.video_takes?.find(({ selected }) => selected);
-      const row = { id, sceneId, name,
-        stage: step?.stage ?? existing?.stage ?? '2',
-        status: step?.status === 'done' ? 'done' : existing?.status ?? 'active' };
-      if (selected) row.selectedTakeId = selected.id;
-      if (existing) Object.assign(existing, row);
-      else data.shots.push(row);
-    }
+    if (input.object?.type === 'shot' && input.shot) recordShot(data, input.shot, step);
     history.source = 'studio';
     history.note = 'Recorded a studio change';
     if (step) history.stepId = step.id;
     history.object = input.object;
     history.before = input.before;
     history.after = input.after;
-    if (changed.length) history.differences = changed;
     if (input.reservationId) {
       const entry = heldReservation(data, input.reservationId, input.session);
       data.reservations = data.reservations.filter(({ id }) => id !== entry.id);
@@ -1230,6 +1241,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

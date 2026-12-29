@@ -164,7 +164,7 @@ Input: `{"key", "revision", "stepId"}` and exactly one change:
 | `"obstacle": null` | The obstacle is gone, status returns to `todo` |
 | `"skip": {"reason": "...", "words": "..."}` | Status becomes `skipped`. Both fields are required |
 | `"status": "in_progress"` or `"todo"` | For work done outside the studio, or to take a skipped step up again |
-| `"links": {...}` | Merges `sceneId`, `shotId`, `assetId`, `takeId`, `path`. `null` removes one |
+| `"links": {...}` | Merges `sceneId`, `shotId`, `assetId`, `takeId`, `path`, `sourceShotId`. `null` removes one. `sourceShotId` is the shot that a video continues |
 | `"notes": "..."` | Replaces the notes |
 
 Output: `{"key", "revision", "step", "next"}`.
@@ -362,7 +362,7 @@ Reads return the studio's answer as today. Every recorded command returns:
 | `recheck` | Done steps that now need a recheck, including dependent ones |
 | `outsidePlan` | `true` when an approved plan exists and no step covers the work. The agent then proposes steps with `draft` |
 | `reservation` | Only for `in_progress` and `not_checked`: `id`, `session`, `startedAt` |
-| `recipe`, `recipeDifferences` | Only for generation: model, add-ons, and references the studio saved, and any difference from the request |
+| `recipe`, `recipeDifferences` | Only for generation: model, add-ons, and references the studio saved, and any difference from the request. A frame must also hold the establishing frame and the current library image of every linked asset. A take keeps only its model and mode, so requested add-ons are listed with `"saved": null` |
 
 ### Generation
 

@@ -69,3 +69,15 @@ test('a changed result reopens done descendants even behind unfinished steps', (
   assert.deepEqual(journal.invalidateSteps(steps, ['first']), ['first', 'last']);
   assert.deepEqual(steps.map(({ status }) => status), ['needs_recheck', 'in_progress', 'needs_recheck', 'done']);
 });
+
+test('a linked reference is fingerprinted by the library image a generation would use', () => {
+  const step = { criterion: { check: 'references_linked' } };
+  const shot = { ...base.shot, assets: [{ asset_id: 'actor', retention: 'fully_preserved', image_path: '/assets/old.png' }] };
+  const before = journal.buildFingerprint(step, { ...base, shot }, at);
+  assert.ok('file:/assets/actor.png' in before.result);
+  assert.ok(!('file:/assets/old.png' in before.result));
+  const after = journal.buildFingerprint(step, { ...base, shot, assets: [{ id: 'actor', primary_image: '/assets/new.png' }] }, at);
+  assert.ok(journal.compareFingerprints(before, after).includes('references'));
+  const fallback = journal.buildFingerprint(step, { ...base, shot, assets: [] }, at);
+  assert.ok('file:/assets/old.png' in fallback.result);
+});

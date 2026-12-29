@@ -153,7 +153,7 @@ When an approved plan exists, a draft step that keeps an existing `id` holds onl
 | `dependsOn` | array of step ID | required, may be empty | Each must exist, differ from this step, and stand earlier in the plan. The order rule also excludes circles, but the refusal names a circle as such (AC-03) |
 | `criterion` | object `{text, check}` | required | `check` is a value from "Done checks" |
 | `status` | string | required | `todo`, `in_progress`, `blocked`, `needs_recheck`, `unknown_result`, `done`, `skipped` |
-| `links` | object | optional | `sceneId`, `shotId`, `assetId`, `takeId`, `path`; each optional |
+| `links` | object | optional | `sceneId`, `shotId`, `assetId`, `takeId`, `path`, `sourceShotId`; each optional. `sourceShotId` is the shot that a video continues, and the gateway sets it |
 | `obstacle` | object `{text, at}` | present only when `blocked` | Removing it returns the step to `todo` |
 | `skip` | object `{reason, at, words}` | present only when `skipped` | Proof of the director's agreement |
 | `confirmation` | object `{at, words}` | required for `done` when `check` is `director_confirmed` | |

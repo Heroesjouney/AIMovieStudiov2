@@ -167,3 +167,79 @@ test('a partly finished long take reports the take the studio kept', async (t) =
   assert.equal(failure.saved.takeId, 'part');
   assert.equal((await film.read()).generations[0].saved.path, '/assets/forest/part.mp4');
 });
+
+const { date } = require('./helpers/film.cjs');
+const { buildFingerprint } = require('../../.agents/skills/aimovie-guide/scripts/journal.cjs');
+const { createHash } = require('node:crypto');
+const sha = (text) => createHash('sha256').update(text).digest('hex');
+const sid = (number) => step(number, 'x').id;
+
+test('a regenerated frame reopens the finished work made from it and records what it replaced', async (t) => {
+  const old = '/assets/forest/old.png';
+  const fresh = '/assets/forest/new.png';
+  const take = { id: 'take', path: '/assets/forest/take.mp4', selected: true };
+  const shot = { id: 'opening', project_id: 'forest', description: 'Fog', frame_image_path: old, video_takes: [take] };
+  const evidence = { shot, take, references: [], fileHashes: { [old]: sha('old'), [take.path]: sha('take') } };
+  const done = (number, check, links, dependsOn) => {
+    const entry = step(number, check, { status: 'done', links, dependsOn });
+    return { ...entry, fingerprint: buildFingerprint(entry, evidence, date) };
+  };
+  const film = await localFilm(t, { steps: [
+    done(1, 'frame_saved', { shotId: 'opening' }, []), done(2, 'take_approved', { shotId: 'opening', takeId: 'take' }, []),
+    step(3, 'director_confirmed', { status: 'done', dependsOn: [sid(1)] }), step(4, 'director_confirmed', { status: 'done' }),
+  ] });
+  film.fake.shots.set('forest', new Map([['opening', shot]]));
+  film.fake.media.set(old, Buffer.from('old'));
+  film.fake.media.set(take.path, Buffer.from('take'));
+  assert.deepEqual((await film.ok(['review'])).differences, []);
+  film.fake.respond('save_image_from_url_api_assets_images_save_from_url_post', () => {
+    film.fake.media.set(fresh, Buffer.from('new'));
+    return { image_url: fresh };
+  });
+  const request = [['job', 'generate_shot_frame'], { body: { shot_id: 'opening', prompt: 'Fog' } }];
+  await film.consent(await film.fails('consent.required', ...request));
+  film.fake.scriptJob([{ status: 'completed', image_urls: ['http://127.0.0.1:8188/new.png'] }]);
+  const result = await film.ok(...request);
+  assert.deepEqual(result.recheck, [sid(2), sid(3)]);
+  assert.deepEqual([result.change.before.frame_image_path, result.change.after.frame_image_path], [old, fresh]);
+  const saved = await film.read();
+  assert.deepEqual(saved.plan.steps.map(({ status }) => status), ['done', 'needs_recheck', 'needs_recheck', 'done']);
+  const entry = saved.history.findLast(({ operation }) => operation === 'generate_shot_frame');
+  assert.equal(entry.before.frame_image_path, old);
+  assert.equal(entry.after.frame_image_path, fresh);
+  assert.deepEqual(entry.differences.map(({ stepId }) => stepId).sort(), [sid(1), sid(2)]);
+});
+
+test('a finished video reports the model the studio saved and add-ons it cannot confirm', async (t) => {
+  const film = await localFilm(t);
+  const shot = { id: 'opening', project_id: 'forest', video_takes: [] };
+  film.fake.shots.set('forest', new Map([['opening', shot]]));
+  film.fake.respond('generate_shot_video_api_shots_video_post', () => ({ job_id: 'video', take_id: 'one', status: 'processing' }));
+  film.fake.respond('check_video_status_api_shots_video_status__job_id__get', () => {
+    const take = { id: 'one', path: '/assets/forest/one.mp4', model_id: 'other_model', mode: 't2v' };
+    shot.video_takes = [take];
+    film.fake.media.set(take.path, Buffer.from('one'));
+    return { status: 'completed', video_url: take.path };
+  });
+  const loras = [{ name: 'fog', strength: 1 }];
+  const done = await film.ok(['job', 'generate_shot_video'], { body: { shot_id: 'opening', prompt: 'Fog', extra_params: { loras } } });
+  assert.equal(done.recipe.model, 'other_model');
+  assert.deepEqual(done.recipeDifferences, [
+    { field: 'addOns', requested: loras, saved: null },
+    { field: 'model', requested: 'ltx_video_2_3', saved: 'other_model' },
+  ]);
+  assert.deepEqual((await film.read()).generations[0].recipeDifferences, done.recipeDifferences);
+});
+
+test('a frame made without the establishing frame or a linked reference is reported', async (t) => {
+  const film = await localFilm(t);
+  film.fake.scenes.set('forest', new Map([['scene', { id: 'scene', establishing_frame_path: '/assets/establish.png' }]]));
+  film.fake.assets.set('forest', new Map([['hero', { id: 'hero', primary_image: '/assets/hero.png' }]]));
+  film.fake.shots.set('forest', new Map([['opening', { id: 'opening', project_id: 'forest', scene_id: 'scene',
+    assets: [{ asset_id: 'hero', image_path: '/assets/old.png' }],
+    generation_recipe: { model_id: 'qwen_image_edit', params: {}, reference_paths: ['/assets/old.png'] } }]]));
+  const started = await film.ok(['job', 'generate_shot_frame'], {
+    body: { shot_id: 'opening', prompt: 'Fog', model_id: 'qwen_image_edit' } }, ['--submit-only']);
+  assert.deepEqual(started.recipeDifferences, [{ field: 'references',
+    missing: ['/assets/establish.png', '/assets/hero.png'], saved: ['/assets/old.png'] }]);
+});

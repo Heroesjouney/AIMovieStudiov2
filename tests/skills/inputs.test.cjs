@@ -83,3 +83,29 @@ test('a colliding Cyrillic name is refused without calling create_project', asyn
     { project_id: 'untitled', existing_name: 'Ліс' });
   assert.equal(fake.count('create_project_api_projects__post'), 0);
 });
+
+const { localFilm, step } = require('./helpers/film.cjs');
+
+test('selecting another source take reopens the finished continuation', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'take_approved')] });
+  const last = '/assets/forest/shots/prior/last_frame.png';
+  const takes = ['one', 'two'].map((id) => ({ id, path: '/assets/' + id + '.mp4', selected: id === 'one' }));
+  for (const take of takes) film.fake.media.set(take.path, Buffer.from(take.id));
+  const next = { id: 'next', project_id: 'forest', video_takes: [] };
+  film.fake.shots.set('forest', new Map([['prior', { id: 'prior', project_id: 'forest', last_frame_path: last, video_takes: takes }], ['next', next]]));
+  film.fake.media.set(last, Buffer.from('one'));
+  film.fake.respond('generate_shot_video_api_shots_video_post', () => ({ job_id: 'video', take_id: 'made', status: 'processing' }));
+  film.fake.respond('check_video_status_api_shots_video_status__job_id__get', () => {
+    const take = { id: 'made', path: '/assets/made.mp4', model_id: 'ltx_video_2_3', selected: true };
+    next.video_takes = [take];
+    film.fake.media.set(take.path, Buffer.from('made'));
+    return { status: 'completed', video_url: take.path };
+  });
+  const made = await film.ok(['clip'], { shot_id: 'next', continue_from: 'prior', body: { prompt: 'The camera follows' } });
+  const { key, revision, plan } = await film.read();
+  assert.equal(plan.steps[0].links.sourceShotId, 'prior');
+  film.write('approve-takes', { key, revision, words: 'Good', takes: [{ shotId: 'next', takeId: 'made' }] });
+  await film.ok(['confirm'], { steps: [made.step.id] });
+  const changed = await film.ok(['call', 'select_video_take'], { query: { shot_id: 'prior', take_id: 'two' } }, ['--step', 'none']);
+  assert.deepEqual(changed.recheck, [made.step.id]);
+});

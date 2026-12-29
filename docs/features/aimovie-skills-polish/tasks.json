@@ -613,7 +613,7 @@
         "tests/skills/inputs.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/28-reopen-steps.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T29",
