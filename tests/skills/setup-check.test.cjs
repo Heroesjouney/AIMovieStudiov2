@@ -230,7 +230,7 @@ test('a studio in Docker is told which engine address it needs, and no agreement
   assert.match(report.settings[0].where, /Settings/);
   assert.equal(report.engine.askInstalled, false);
   assert.equal(report.nextStep, 'setting');
-  for (const command of [downloadList(undefined, options), testStart(options)]) {
+  for (const command of [() => downloadList(undefined, options), () => testStart(options)]) {
     await assert.rejects(command, (error) => {
       assert.equal(error.code, 'engine.not_local');
       assert.deepEqual(error.details.facts, ['address']);
