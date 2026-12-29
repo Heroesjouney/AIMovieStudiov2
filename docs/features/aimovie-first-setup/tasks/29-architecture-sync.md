@@ -9,8 +9,8 @@ files_hint: ["docs/features/aimovie-first-setup/sad.md","docs/features/aimovie-f
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T29 — Describe compare and the corrected rules in the architecture
@@ -49,8 +49,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] sad.md lists compare, and its flows match the contract
-- [ ] the new test fails before the fix and passes after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] sad.md lists compare, and its flows match the contract
+- [x] the new test fails before the fix and passes after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

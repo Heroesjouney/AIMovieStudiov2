@@ -171,6 +171,7 @@ C4Container
 | `answer` | Saves what the director says: the choice to just launch the studio, a refusal to continue setup or to check a changed part; whether the engine is installed; whether a test video plays | The answer does not belong to a question the tool raised, except a refusal |
 | `consent` | Saves the director's words for one exact download list, test, or deletion | The request differs from what the tool last offered |
 | `download` | Starts, resumes, stops, or reports the background download | No matching consent, the engine is remote, unconfirmed as local, or silent, a file without an approved entry or whose source needs an account or accepted terms, too little space, or a file that does not match |
+| `compare` | Compares the checksums of files already in place and saves each result. Ends the confirmation of a model whose file differs. Only reads the files | — |
 | `test` | Starts a test, reports it, records a choice to keep waiting, or cancels it | No matching consent, a local run not confirmed, or files or nodes not ready |
 | `finish` | Gives the final report and the facts for the next-skill proposal | — |
 | `remove-test-project` | Deletes the test project | No consent naming that project |
@@ -293,7 +294,7 @@ sequenceDiagram
 **Rules behind the check.**
 
 - Local execution needs three facts: the studio's engine address points to this computer (loopback, or `host.docker.internal` in the documented Docker setup), the studio does not mark it as remote, and the program listening on that port here is ComfyUI. A tunnel to another computer fails the third fact. If a fact cannot be read, the run counts as not confirmed.
-- Before a test, the studio's server part must have started after its settings were last changed. Otherwise it might still use an older address, so the tool asks for a restart first. If the start time cannot be read, the run is not confirmed.
+- Before a test, the studio's server part must have started after its settings were last changed. Otherwise it might still use an older address, so the tool asks for a restart first. If the start time cannot be read, the run is not confirmed. A server started with reload has two processes on one port; the start time of its worker counts.
 - A file present on disk is compared by name, folder, size, and modification date. With a silent engine, a file that is not found is "not checked", because the engine may use other folders. Only an engine that answers can prove a file or node missing.
 - Node types are read from the two bundled workflows and compared with what the engine offers. The tool never judges by the name of an installed package.
 - The verdict is "fits" only when the source list states a memory need and the computer meets it. It is "does not fit" when a stated need is missed. Otherwise it is "not proven". The video model on an Apple computer is always "not proven" for now.
@@ -310,17 +311,21 @@ sequenceDiagram
 - A partial file has its own extension, so the engine cannot load it, and it stays in the destination folder. Renaming fails if the real name is already taken. The process deletes or replaces only partial files that the record says it created.
 - The source and every redirect must use HTTPS and a host named in the source list.
 - Only one download process runs at a time. A process that died is recognised by its identity and start time, and the next `download` continues its partial file.
-- A checksum is compared once, after the download or before a file's first test, and again only if the size or modification date changes. If none is published, the report says that only the size was checked.
+- A file goes to the first known folder: the configured models root before the others, and the current folder name before the old one. Without any known folder the download is refused.
+- A disk without hard links gets the same protection: the free name is reserved first, and the verified file is moved onto it.
+- A checksum is compared once, after the download or by the separate `compare` command before a file's first test, and again only if the size or modification date changes. If none is published, the report says that only the size was checked.
 - While either verdict is not "fits", or after a failed test image, the tool offers no video files until a test image is confirmed.
 
 **Rules behind tests.**
 
 - One consent may name both tests only when both verdicts are "fits" and both models are ready. Otherwise the video test is offered separately after the image is confirmed. The video never starts before that. Each consent is used once per test, even if the test fails.
 - The image uses Z-Image Turbo. The video uses the studio's LTX Video 2.3 model with the test image as both the first and the last frame, which selects the two-frame workflow. The tool requests 4 seconds, because the workflow adds one frame and a request for 5 seconds would exceed the limit.
-- The consent is marked as used before the submission. If the answer to a submission is lost, the test counts as unknown and is never sent again without new consent.
+- A test starts only with files that were already compared. It never compares them itself, because a large file can take minutes.
+- The consent is marked as used before the submission. A refusal before or at the submission is a failure. If the answer to a submission is lost, the test counts as unknown and is never sent again without new consent.
 - The tool decides from ComfyUI's own record whether a test failed. If the studio restarted and lost the job, the test failed with that known cause, even if the engine finished.
 - At the waiting limit the tool asks, and it never stops a test by itself. "Keep waiting" starts a new 30-minute period.
-- Cancelling uses the saved job identity. A waiting job is removed from the queue by identity. A running job is stopped only after the tool has just read that it is the one running.
+- The tool reads the queue before the history, so a job that finishes in between is not lost. A finished video is found by its saved take if the studio's first reply was lost.
+- Cancelling uses the saved job identity. If ComfyUI can cancel a job by identity, the tool uses that. Otherwise a waiting job is removed from the queue by identity. A running job is stopped only after the tool has just read that it is the one running.
 - An image opens when the whole file can be read as an image. A video opens when the studio could extract a frame from it. If the studio cannot do that, the director is asked whether the video plays, and `answer` records it.
 
 **Rules behind the record and the test project.**
@@ -464,20 +469,23 @@ sequenceDiagram
 
     Note over C,S: Precondition: the files and nodes of the image model are in place, and the director agreed to the named test or tests
     C->>S: start the agreed test
-    S->>D: save the consent
-    Note over S,D: persists test consent, both tests in one consent only when both models fit and are ready
-    S->>X: confirm a local run, compare checksums not compared yet
-    S->>D: save the comparison
-    Note over S,D: persists checksum result per file
-    alt a local run is not confirmed, or a file does not match
+    S->>D: read the consent and the saved checksum results
+    Note over S,D: both tests are in one consent only when both models fit and are ready
+    S->>X: confirm a local run
+    alt a local run is not confirmed, or a file does not match or was not compared yet
         S-->>C: refused with the reason, the setting and the file stay as they are
+        Note over C,S: a file not compared yet leads to the separate compare command
     else ready
         S->>D: mark the consent as used
         Note over S,D: persists test start, the used consent is the idempotency key
         S->>X: create or reuse the test project, submit the test image
         Note over S,D: persists test project identity and job identity
         Note over S,X: no automatic retry, a new attempt needs new consent
-        alt the answer to the submission is lost
+        alt the studio refuses before or at the submission
+            S->>D: save the failure
+            Note over S,D: persists test result with the cause, nothing was generated
+            S-->>C: test failed, a new attempt needs new consent
+        else the answer to the submission is lost
             S->>D: mark the test as unknown
             Note over S,D: persists test state, this is the dead-letter state
             S-->>C: result unknown, the test is not sent again without new consent
@@ -496,8 +504,8 @@ sequenceDiagram
                     C->>S: save the consent
                     Note over S,D: persists test consent
                 end
-                S->>X: confirm a local run, compare checksums, submit the video with the test image as first and last frame
-                Note over S,D: persists checksum result, test start and job identity, as for the image
+                S->>X: confirm a local run, submit the video with the test image as first and last frame
+                Note over S,D: persists test start and job identity, as for the image
                 alt the video opens
                     S->>D: confirm the video model
                     Note over S,D: persists confirmation with date and model, setup is complete
@@ -564,6 +572,12 @@ sequenceDiagram
         S-->>C: progress, complete files are not downloaded again
     else there is no consent, or a file, size, source or destination has changed
         S-->>C: new download list, needs new consent
+    else a file in place was not compared yet
+        C->>S: compare the files in place
+        S->>X: read each file once
+        S->>D: save each result as soon as it is known
+        Note over S,D: persists checksum result per file, a differing file ends the confirmation in the same write
+        S-->>C: match, mismatch, or only the size was checked
     else files are in place and a test is not proven
         S-->>C: ask for consent to the test
     else nothing is left to confirm
@@ -625,7 +639,7 @@ sequenceDiagram
 
 ### Answer about the director's films
 
-Here the service is the guide skill's `progress.cjs`, and the data store holds both the setup record and the film journals.
+Here the service is the guide skill. Its `progress.cjs` gives the test project identity and the journals, and the skill compares them with the studio's projects. The data store holds both the setup record and the film journals.
 
 ```mermaid
 sequenceDiagram
@@ -754,7 +768,7 @@ ADR files live under `docs/features/aimovie-first-setup/adr/NNNN-<title>.md`.
 |---|---|---|---|
 | The agent records consent the director did not give | Medium | The record keeps the director's words; the skill requires asking first | neskor |
 | Text on a model page or a lookalike file leads to a wrong download | Medium | Fixed revisions, listed hosts, exact size and checksum; page text is never followed | neskor |
-| Stopping a running test could stop other work if ComfyUI switches jobs between the tool's read and its request | Low | Read again immediately before stopping. Whether ComfyUI can stop a job by identity was not verified; use that if it can | neskor |
+| Stopping a running test could stop other work if ComfyUI switches jobs between the tool's read and its request | Low | Read again immediately before stopping. Current ComfyUI cancels by identity, and 0.3.76 interrupts only the named job (read in its source, not run). Older versions may still have this gap | neskor |
 | The studio does not report failed videos, cannot cancel, and calls files missing when the engine is silent | Medium | The tool reads the engine itself; the defects are reported to the studio's author | neskor |
 | The download process may be closed together with the agent's application | Medium | The partial file is kept and the next session continues it | neskor |
 | The sibling feature's rule "every change goes through `studio.cjs`" gains an exception, and its gateway could create a journal for the test project | Medium | `progress.cjs` refuses that journal; the sibling's journal module must keep this check, and its ADR-0001 should name the exception | neskor |

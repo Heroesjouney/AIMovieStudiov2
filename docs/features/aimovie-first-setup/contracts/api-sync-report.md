@@ -99,7 +99,7 @@ These go beyond the sources and should be confirmed in review.
 
 | # | Question | Owner | Due |
 |---|---|---|---|
-| OQ-1 | Add `compare` to the §5 command table, and move the checksum comparison before the start of a test in §6 | `design`, `sequences` (neskor) | before the contract is finalized |
+| OQ-1 | **Resolved 2026-12-29 in `sad.md` §5 and §6.** Add `compare` to the §5 command table, and move the checksum comparison before the start of a test in §6 | `design`, `sequences` (neskor) | before the contract is finalized |
 | OQ-2 | Add the missing branches of finding 3 to §6 | `sequences` (neskor) | before the contract is finalized |
-| OQ-3 | Correct "Answer about the director's films": the guide skill, not `progress.cjs`, reads the studio's projects | `sequences` (neskor) | before the contract is finalized |
+| OQ-3 | **Resolved 2026-12-29 in `sad.md` §6.** Correct "Answer about the director's films": the guide skill, not `progress.cjs`, reads the studio's projects | `sequences` (neskor) | before the contract is finalized |
 | OQ-4 | Add `test-project` and `project.is_setup_test` to the sibling's command contract, so that its new journal commands and `studio.cjs` also refuse the test project | sibling `api` (neskor) | before the contract is finalized |
