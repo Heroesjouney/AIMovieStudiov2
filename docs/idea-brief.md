@@ -104,9 +104,9 @@ Next action: finish the draft in `docs/features/aimovie-guided-project/spec.md`.
 
 ## 8. Open questions
 
-- What exactly does the general check include? Consequence: how long the first launch takes and what "the studio works" promises | nonblocking | decide in the specification; proposal: the studio and ComfyUI answer and the installed models are listed, while a model is tested only when a film first chooses it | neskor
-- What happens to the existing download and test of Z-Image and LTX 2.3 in setup? Consequence: changes accepted behaviour of `aimovie-first-setup` | nonblocking | decide in the specification; proposal: keep them, but offer them when a film chooses a model that is missing or untested | neskor
+- What exactly does the general check include? Consequence: how long the first launch takes and what "the studio works" promises | resolved 2026-12-29: the studio and ComfyUI answer and the installed models are listed; no test generations at all, because real work shows how a model performs | neskor
+- What happens to the existing download and test of Z-Image and LTX 2.3 in setup? Consequence: changes accepted behaviour of `aimovie-first-setup` | resolved 2026-12-29: the download is offered when a film chooses a missing starter model, and the test is no longer offered | neskor
 - Does the flow hold in a real session on Windows? Consequence: whether the feature is finished | nonblocking for the specification, blocking for merge | repeat the owner's test from the first launch to an approved plan | neskor
-- Where does a film started before this change enter the flow? Consequence: existing projects could be held back wrongly | nonblocking | decide in the specification; proposal: work out the position from what the studio and journal already confirm | neskor
+- Where does a film started before this change enter the flow? Consequence: existing projects could be held back wrongly | resolved 2026-12-29: the agent works out the position, and the director confirms it and decides about each missing step | neskor
 - Does LASAR'S ANIME move into the new layout? Consequence: the test copy uses a slightly different folder, made by the other agent | nonblocking | inspect that copy on the Windows computer after the feature is ready | neskor
 - Does expert directing advice improve a result? Carried over from the replaced `aimovie-director` brief (`64ef6ca`), where it was blocking for that skill | nonblocking here | compare one short scene planned with and without the skill, judged blind | neskor
