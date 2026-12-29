@@ -408,13 +408,14 @@ Reads the engine's own record of this job. When the job has finished, it collect
 | `unknown` | The outcome is not known. Earlier confirmations stay |
 
 - `engine` is `responding` or `not_responding`. A silent engine leaves the test `running`.
+- If the engine has finished but the studio still calls the job unfinished in three reads, the test is `failed`: the studio found no usable result. A studio error or no answer proves nothing, so the test stays `running`.
 - If the studio restarted, or the engine answers but no longer knows the job, the test is `failed` with that cause.
 - `nextTest` is `video` when the same consent already covers the video; the agent then calls `test start`. Otherwise it is `null`, and `check` names the next step.
 - The exit code is 0 for every state: the state is the answer.
 
 ### `test wait` and `test cancel`
 
-`test wait` starts a new 30-minute period. `test cancel` removes a waiting job from the engine's queue, or stops a running one only after reading again that it is this job. Other work there is not touched. Both return the output of `test status`. If the job finished just before the cancellation, the real result is returned.
+`test wait` starts a new 30-minute period. `test cancel` removes a waiting job from the engine's queue, or stops a running one only after reading again that it is this job. Other work there is not touched. Both return the output of `test status`. If the job finished just before the cancellation, the real result is returned. If the engine has finished but the studio cannot hand over the result, `test cancel` tries to collect it once more and otherwise records `stopped`, because nothing is left to cancel.
 
 | Code | When |
 |---|---|

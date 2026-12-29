@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", ".agents/skills/a
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T34 — End a finished test whose result the studio cannot collect
@@ -92,10 +92,10 @@ Add the new `failed` cause and the `stopped` case to `contracts/cli.md` and `ref
 
 ## Checklist
 
-- [ ] Write failing tests: engine success with constant `processing`, and engine success with a repeated studio error followed by `test cancel` — `tests/skills/setup-test-status.test.cjs`
-- [ ] Add the bounded reads — `scripts/setup.cjs`
-- [ ] Let `test cancel` finish a completed job that cannot be collected — `scripts/setup.cjs`
-- [ ] Document both outcomes — `contracts/cli.md`, `references/setup.md`
+- [x] Write failing tests: engine success with constant `processing`, and engine success with a repeated studio error followed by `test cancel` — `tests/skills/setup-test-status.test.cjs`
+- [x] Add the bounded reads — `scripts/setup.cjs`
+- [x] Let `test cancel` finish a completed job that cannot be collected — `scripts/setup.cjs`
+- [x] Document both outcomes — `contracts/cli.md`, `references/setup.md`
 
 ## Edge cases
 
@@ -108,8 +108,8 @@ Add the new `failed` cause and the `stopped` case to `contracts/cli.md` and `ref
 
 ## Definition of Done
 
-- [ ] Tests in setup-test-status.test.cjs show that both cases reach a final state, and that finish and test offer then work
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Tests in setup-test-status.test.cjs show that both cases reach a final state, and that finish and test offer then work
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

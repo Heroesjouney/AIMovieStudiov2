@@ -226,3 +226,75 @@ test('an engine that breaks during cancellation leaves the test running', async 
     { code: 'engine.not_responding' });
   assert.equal(rules.readRecord(f.directory).models.image.test.state, 'running');
 });
+
+const finishedJob = { 'engine-job': { status: { completed: true, status_str: 'success' } } };
+
+// Setup can go on: the final report and a new offer no longer meet a test in progress.
+async function assertSettled(f) {
+  const { finish, testOffer } = load();
+  const report = await finish({ directory: f.directory, studio: { origin: 'http://127.0.0.1:1' } });
+  assert.equal(report.models.image.confirmed, true);
+  assert.equal(report.models.video.confirmed, false);
+  const ready = (studioModelId) => ({ spec: { studioModelId }, files: [], nodes: [], ready: true, verdict: { verdict: 'fits' } });
+  const offer = await testOffer(undefined, { directory: f.directory, imageUsable: async () => true,
+    inspect: async () => ({ directory: f.directory, state: 'running', observed: { scope: 'local' }, studio: { fresh: true },
+      modelFacts: new Map([['image', ready('z_image')], ['video', ready('ltx_video_2_3')]]) }) });
+  assert.deepEqual(offer.items.map(({ model }) => model), ['video']);
+}
+
+test('a finished job that the studio keeps calling unfinished fails after three reads', async (t) => {
+  const { testStatus } = load();
+  const f = await fixture(t, 'video');
+  f.job.history = finishedJob;
+  let reads = 0;
+  const { observed } = await f.options.services();
+  const studio = { request: async () => { reads++; return { status: 'processing' }; } };
+  const report = await testStatus({ ...f.options, collectPause: 1, services: async () => ({ observed, studio }) });
+  assert.equal(report.state, 'failed');
+  assert.match(report.cause, /ComfyUI finished.*studio/);
+  assert.equal(reads, 3);
+  await assertSettled(f);
+});
+
+test('a result that arrives on a later read is collected as usual', async (t) => {
+  const { testStatus } = load();
+  const f = await fixture(t);
+  f.job.history = finishedJob;
+  f.job.proof = { ...result, file: '/tmp/test.png', opens: true };
+  const { observed, studio: usual } = await f.options.services();
+  let reads = 0;
+  const studio = { async request(resource) {
+    if (!resource.includes('/status/')) return usual.request(resource);
+    return reads++ ? { status: 'completed', image_paths: [result.path] } : { status: 'processing' };
+  } };
+  assert.equal((await testStatus({ ...f.options, collectPause: 1, services: async () => ({ observed, studio }) })).state,
+    'succeeded');
+});
+
+test('a finished job behind a broken studio stays running until the director stops it', async (t) => {
+  const { testStatus, testCancel } = load();
+  const f = await fixture(t, 'video');
+  f.job.history = finishedJob;
+  const { observed } = await f.options.services();
+  for (const answer of [
+    async () => { throw new rules.SetupError('studio.request_failed', 'broken', { status: 500 }); },
+    async () => ({}),
+  ]) {
+    const options = { ...f.options, collectPause: 1, services: async () => ({ observed, studio: { request: answer } }) };
+    assert.equal((await testStatus(options)).state, 'running');
+  }
+  const broken = { request: async () => { throw new rules.SetupError('studio.request_failed', 'broken', { status: 500 }); } };
+  const report = await testCancel({ ...f.options, collectPause: 1, services: async () => ({ observed, studio: broken }) });
+  assert.equal(report.state, 'stopped');
+  assert.deepEqual(f.requests.filter(({ request }) => request?.method === 'POST'), [], 'there is nothing left to cancel');
+  await assertSettled(f);
+});
+
+test('stopping a finished job reports its real result when the studio has it', async (t) => {
+  const { testCancel } = load();
+  const f = await fixture(t);
+  f.job.history = finishedJob;
+  f.job.status = { status: 'completed', image_paths: [result.path] };
+  f.job.proof = { ...result, file: '/tmp/test.png', opens: true };
+  assert.equal((await testCancel(f.options)).state, 'succeeded');
+});

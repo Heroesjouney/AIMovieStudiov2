@@ -990,7 +990,8 @@ async function collectTestResult(studio, record, model, test, options) {
       ? 'The studio no longer knows this job.' : engineCause(reply.error_message);
     return { state: 'failed', cause };
   }
-  if (reply?.status !== 'completed' && !take) return null;
+  if (['pending', 'in_queue', 'processing'].includes(reply?.status) && !take) return null;
+  if (reply?.status !== 'completed' && !take) throw new Error('The studio gave no readable state.');
   if (!project?.id || !rules.matchingProject(project, await studio.request('/api/projects/' + segment(project.id)))) {
     return { state: 'failed', cause: 'The test project is no longer available.' };
   }
@@ -1014,6 +1015,16 @@ async function collectTestResult(studio, record, model, test, options) {
   }
   return { state: proof.opens ? 'succeeded' : 'awaiting_director', result,
     ...(proof.opens ? { provenBy: 'tool' } : {}) };
+}
+
+// ComfyUI has finished. A studio that still calls the job unfinished found no usable file and never will.
+async function collectFinished(studio, record, model, test, options) {
+  for (let read = 1; ; read++) {
+    const outcome = await collectTestResult(studio, record, model, test, options);
+    if (outcome) return outcome;
+    if (read === 3) return { state: 'failed', cause: 'ComfyUI finished, but the studio found no usable result.' };
+    await delay(options.collectPause ?? 2000);
+  }
 }
 
 async function saveTestOutcome(directory, current, outcome, now) {
@@ -1042,7 +1053,7 @@ async function testStatus(options = {}) {
   if (facts.failed) outcome = { state: 'failed', cause: facts.cause };
   else if (facts.complete) {
     try {
-      outcome = await collectTestResult(services.studio, record, model, test, options);
+      outcome = await collectFinished(services.studio, record, model, test, options);
     } catch (error) {
       if (error.details?.status === 404) outcome = { state: 'failed', cause: 'The studio no longer knows this job.' };
     }
@@ -1089,6 +1100,14 @@ async function cancelJob(observed, test) {
   return !(await read()).complete;
 }
 
+// Nothing is left to cancel. Without a result to collect, the director's decision ends the test.
+async function endFinishedTest(directory, current, observed, options) {
+  const view = await testStatus(options);
+  if (view.state !== 'running' || !(await jobFacts(observed, current.test))?.complete) return view;
+  const now = clockNow(options);
+  return testView(await saveTestOutcome(directory, current, { state: 'stopped' }, now), now, 'responding');
+}
+
 async function testCancel(options = {}) {
   const directory = options.directory ?? rules.progressDirectory();
   const record = rules.readRecord(directory);
@@ -1100,7 +1119,7 @@ async function testCancel(options = {}) {
   }
   const facts = await jobFacts(observed, current.test);
   if (!facts) throw new rules.SetupError('engine.not_responding', 'The engine queue could not be read.', {}, 2);
-  if (facts.failed || facts.complete || !facts.queued) return testStatus(options);
+  if (facts.failed || facts.complete || !facts.queued) return endFinishedTest(directory, current, observed, options);
   const latest = rules.activeTest(rules.readRecord(directory));
   if (latest?.test.id !== current.test.id || latest.test.state !== 'running') return testStatus(options);
   let cancelled;
@@ -1109,7 +1128,7 @@ async function testCancel(options = {}) {
   } catch {
     throw new rules.SetupError('engine.not_responding', 'The engine could not confirm targeted cancellation.', {}, 2);
   }
-  if (!cancelled) return testStatus(options);
+  if (!cancelled) return endFinishedTest(directory, current, observed, options);
   const now = clockNow(options);
   return testView(await saveTestOutcome(directory, current, { state: 'stopped' }, now), now, 'responding');
 }

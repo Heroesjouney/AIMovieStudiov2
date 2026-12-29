@@ -704,7 +704,7 @@
         "tests/skills/setup-test-status.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/34-uncollected-result.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T35",
