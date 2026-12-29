@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/flow.cjs", "tests/skills/flow
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Work out finished, current, and missing steps from given facts
@@ -157,11 +157,11 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 
 ## Checklist
 
-- [ ] `flow.cjs`: describe in one comment the shape of the facts it takes: journal, setup record, and what the studio holds, with readable files already checked by the caller
-- [ ] `flow.cjs`: planned scenes, left-out scenes, and scenes outside the plan
-- [ ] `flow.cjs`: for each step and scene: finished, skipped, or open, with `needs`
-- [ ] `flow.cjs`: `position`, `missing`, and `finished` as the difference between two positions
-- [ ] `flow-position.test.cjs`: a table of cases over plain objects
+- [x] `flow.cjs`: describe in one comment the shape of the facts it takes: journal, setup record, and what the studio holds, with readable files already checked by the caller
+- [x] `flow.cjs`: planned scenes, left-out scenes, and scenes outside the plan
+- [x] `flow.cjs`: for each step and scene: finished, skipped, or open, with `needs`
+- [x] `flow.cjs`: `position`, `missing`, and `finished` as the difference between two positions
+- [x] `flow-position.test.cjs`: a table of cases over plain objects
 
 ## Edge cases
 
@@ -177,9 +177,9 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/flow-position.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] `flow.cjs` requires no network, file, or process module
-- [ ] every `needs` reason in the table above appears in a test
-- [ ] `lastPosition` is never read by the module
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/flow-position.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] `flow.cjs` requires no network, file, or process module
+- [x] every `needs` reason in the table above appears in a test
+- [x] `lastPosition` is never read by the module
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

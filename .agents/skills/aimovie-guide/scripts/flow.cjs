@@ -1,0 +1,262 @@
+'use strict';
+
+const { createHash } = require('node:crypto');
+
+// The rules of the flow. Everything here works on plain data, called facts, and reads nothing itself:
+//
+// {
+//   setup,             the setup record, or null
+//   journal,           the journal of the film, or null
+//   studio: {
+//     project,         {id, createdAt} as the studio has it, or null if it is gone
+//     scenes, shots, assets,   the studio's own records, scenes and shots in film order
+//     files,           path of a frame, take, or image -> its checksum, or true if it is only known to be
+//                      readable; absent or null means that it cannot be read. Frames need a checksum
+//   }
+// }
+//
+// Whether a step is finished is worked out again from the facts each time. A stored position is never read.
+
+const sceneSteps = [6, 7, 8, 9];
+const defaultReferences = ['hero_cast_id', 'location_id', 'prop_id'];
+
+// Two references mean one scene when either ID is the same. The plan ties the two IDs together.
+function sameScene(left, right, planScenes = []) {
+  const ids = (reference) => {
+    const entry = planScenes.find(({ id, sceneId }) =>
+      reference.planSceneId === id || (sceneId && reference.sceneId === sceneId));
+    return { planSceneId: reference.planSceneId ?? entry?.id, sceneId: reference.sceneId ?? entry?.sceneId };
+  };
+  const [one, two] = [ids(left), ids(right)];
+  return ['planSceneId', 'sceneId'].some((name) => one[name] !== undefined && one[name] === two[name]);
+}
+
+function sceneName({ planSceneId, sceneId, name }) {
+  return { ...(planSceneId ? { planSceneId } : {}), ...(sceneId ? { sceneId } : {}), name };
+}
+
+// Scratch shots do not belong to the film.
+function sceneShots({ studio }, sceneId) {
+  return sceneId ? studio.shots.filter((shot) => shot.scene_id === sceneId && !shot.hidden) : [];
+}
+
+function storyboardVersion(shots, files) {
+  const frames = shots.map(({ id, frame_image_path: frame }) => [id, files[frame] ?? null]);
+  return createHash('sha256').update(JSON.stringify(frames)).digest('hex');
+}
+
+function step(needs, skipped) {
+  return { state: !needs.length ? 'finished' : skipped ? 'skipped' : 'open', needs };
+}
+
+function projectNeeds({ journal, studio }) {
+  if (!journal?.projectId) return [{ reason: 'project_missing' }];
+  const { project } = studio;
+  const same = project?.id === journal.projectId
+    && (!journal.createdAt || !project.createdAt || journal.createdAt === project.createdAt);
+  return same ? [] : [{ reason: 'project_gone' }];
+}
+
+function planApproved({ plan, flow } = {}) {
+  if (!plan) return false;
+  if (plan.models) return Boolean(plan.models.image && plan.models.video);
+  // A plan of the previous version names no models. It counts if it is older than the film's entry into the flow.
+  return !flow?.openedAt || Date.parse(plan.approval.at) < Date.parse(flow.openedAt);
+}
+
+function exportNeeds(finished, planned) {
+  if (!finished) return [{ reason: 'not_exported' }];
+  return planned.filter(({ sceneId }) => !finished.sceneIds.includes(sceneId))
+    .map((scene) => ({ reason: 'scene_not_exported', scene: sceneName(scene) }));
+}
+
+// Every reference that the plan or the scene's recipe names, each once.
+function sceneReferences({ journal, studio }, { planSceneId, sceneId }) {
+  const plan = journal?.plan;
+  const scene = studio.scenes.find(({ id }) => id === sceneId);
+  const recipe = [...(scene?.reference_assets ?? []).map((entry) => ({ assetId: entry.asset_id, name: entry.asset_name })),
+    ...defaultReferences.flatMap((field) => scene?.defaults?.[field] ? [{ assetId: scene.defaults[field] }] : [])];
+  const linked = new Set([...recipe.map(({ assetId }) => assetId),
+    ...sceneShots({ studio }, sceneId).flatMap(({ assets = [] }) => assets.map((entry) => entry.asset_id))]);
+  const named = (plan?.scenes?.find(({ id }) => id === planSceneId)?.references ?? []).map((id) => {
+    const { assetId, name } = plan.references.find((entry) => entry.id === id);
+    return { planReferenceId: id, ...(assetId ? { assetId } : {}), name };
+  });
+  for (const { assetId, name } of recipe) {
+    if (named.some((entry) => entry.assetId === assetId)) continue;
+    named.push({ assetId, name: name ?? studio.assets.find(({ id }) => id === assetId)?.name ?? assetId });
+  }
+  return named.map((reference) => ({ reference, linked: linked.has(reference.assetId) }));
+}
+
+function referenceNeeds(facts, scene) {
+  const { journal, studio } = facts;
+  const references = sceneReferences(facts, scene);
+  if (!references.length) {
+    const answered = scene.sceneId && journal?.scenes.find(({ id }) => id === scene.sceneId)?.noReferences;
+    return answered ? [] : [{ reason: 'references_not_answered' }];
+  }
+  return references.flatMap(({ reference, linked }) => {
+    const asset = studio.assets.find(({ id }) => id === reference.assetId);
+    const reason = !asset ? 'reference_not_in_library' : !studio.files[asset.primary_image] ? 'reference_without_image'
+      : linked ? null : 'reference_not_linked';
+    return reason ? [{ reason, reference }] : [];
+  });
+}
+
+function storyboardNeeds({ journal, studio }, sceneId, shots) {
+  if (!shots.length) return [{ reason: 'no_shots' }];
+  const missing = shots.filter((shot) => !studio.files[shot.frame_image_path])
+    .map(({ id }) => ({ reason: 'frame_missing', shotId: id }));
+  const approved = journal?.scenes.find(({ id }) => id === sceneId)?.storyboard?.approved;
+  return approved ? missing
+    : [{ reason: 'storyboard_not_approved', version: storyboardVersion(shots, studio.files) }, ...missing];
+}
+
+// Readable takes of one shot, with the director's answer to each.
+function shotTakes({ journal, studio }, shot) {
+  const row = journal?.shots.find(({ id }) => id === shot.id);
+  const names = (takes) => new Set((takes ?? []).map((take) => take?.takeId ?? take));
+  const [approved, declined] = [names(row?.approvedTakes), names(row?.declinedTakes)];
+  const readable = (shot.video_takes ?? []).filter((take) => studio.files[take.path]);
+  return {
+    settled: readable.some(({ id }) => approved.has(id)) || Boolean(studio.files[row?.readyMaterial?.path]),
+    unanswered: readable.filter(({ id }) => !approved.has(id) && !declined.has(id)),
+  };
+}
+
+function videoNeeds(facts, shots) {
+  if (!shots.length) return [{ reason: 'no_shots' }];
+  return shots.flatMap((shot) => {
+    const { settled, unanswered } = shotTakes(facts, shot);
+    if (settled) return [];
+    return unanswered.length ? [{ reason: 'take_not_approved', shotId: shot.id, takeIds: unanswered.map(({ id }) => id) }]
+      : [{ reason: 'take_missing', shotId: shot.id }];
+  });
+}
+
+// Every scene of the film in film order: the planned ones, then those outside the plan.
+function filmScenes({ journal, studio }) {
+  const planned = journal?.plan?.scenes;
+  if (!planned) return studio.scenes.map(({ id, name }) => ({ sceneId: id, name, inPlan: true }));
+  const known = new Set(planned.map(({ sceneId }) => sceneId));
+  return [...planned.map(({ id, sceneId, name }) => ({ planSceneId: id, ...(sceneId ? { sceneId } : {}), name, inPlan: true })),
+    ...studio.scenes.filter(({ id }) => !known.has(id)).map(({ id, name }) => ({ sceneId: id, name, inPlan: false }))];
+}
+
+function sceneState(facts, scene) {
+  const { journal, studio } = facts;
+  const planScenes = journal?.plan?.scenes;
+  const matches = (reference) => sameScene(reference, scene, planScenes);
+  const skipped = (number) => Boolean(journal?.flow?.skips?.some((entry) => entry.flowStep === number
+    && (entry.extent === 'film' || matches(entry.scene))));
+  const saved = studio.scenes.some(({ id }) => id === scene.sceneId);
+  const shots = saved ? sceneShots(facts, scene.sceneId) : [];
+  const needs = {
+    6: saved ? [] : [{ reason: 'scene_not_saved' }],
+    7: referenceNeeds(facts, scene),
+    8: storyboardNeeds(facts, scene.sceneId, shots),
+    9: videoNeeds(facts, shots),
+  };
+  const steps = Object.fromEntries(sceneSteps.map((number) => [number, step(needs[number], skipped(number))]));
+  const flowStep = sceneSteps.find((number) => steps[number].state === 'open') ?? null;
+  return {
+    ...scene, leftOut: Boolean(journal?.flow?.leftOutScenes?.some((entry) => matches(entry.scene))),
+    flowStep, needs: flowStep ? steps[flowStep].needs : [], steps,
+    skipped: sceneSteps.filter((number) => steps[number].state === 'skipped'),
+  };
+}
+
+function findPosition(film, scenes, lastScene) {
+  const open = [2, 3, 4, 5].find((number) => film[number].state === 'open');
+  if (open) return { flowStep: open, scene: null, needs: film[open].needs };
+  const unfinished = scenes.filter(({ flowStep }) => flowStep);
+  const scene = unfinished.find(({ sceneId }) => sceneId && sceneId === lastScene?.sceneId) ?? unfinished[0];
+  if (scene) return { flowStep: scene.flowStep, scene: scene.name ? sceneName(scene) : null, needs: scene.needs };
+  return film[10].state === 'open' ? { flowStep: 10, scene: null, needs: film[10].needs }
+    : { flowStep: null, scene: null, needs: [] };
+}
+
+// Where the film and each of its scenes stand.
+function filmState(facts) {
+  const { setup, journal } = facts;
+  const flow = journal?.flow;
+  const all = filmScenes(facts).map((scene) => sceneState(facts, scene));
+  const planned = all.filter(({ inPlan, leftOut }) => inPlan && !leftOut);
+  // A film without any scene still has a scene to make, so a skip for the whole film can settle its steps.
+  const counted = planned.length ? planned : [sceneState(facts, {})];
+  const skipped = (number) => Boolean(flow?.skips?.some(({ flowStep }) => flowStep === number));
+  const film = {
+    2: step(setup?.studioCheck?.passedAt ? [] : [{ reason: 'studio_check_open' }], setup?.studioCheck?.skip),
+    3: step(projectNeeds(facts)),
+    4: step(flow?.idea ? [] : [{ reason: 'idea_not_approved' }], skipped(4)),
+    5: step(planApproved(journal ?? undefined) ? [] : [{ reason: 'plan_not_approved' }], skipped(5)),
+    10: step(exportNeeds(flow?.finishedExport, planned)),
+  };
+  return {
+    film, scenes: all, counted, planScenes: journal?.plan?.scenes,
+    outsidePlan: all.filter(({ inPlan }) => !inPlan).map(sceneName),
+    position: findPosition(film, counted, flow?.lastScene),
+  };
+}
+
+function missingStep(flowStep, needs, scene = null) {
+  const extents = flowStep === 2 ? ['computer'] : flowStep === 3 ? [] : flowStep < 6 ? ['film']
+    : scene ? ['scene', 'film'] : ['film'];
+  return { flowStep, scene, needs, canSkip: flowStep !== 3, extents };
+}
+
+function openBefore(scene, flowStep) {
+  return sceneSteps.filter((number) => number < flowStep && scene.steps[number].state === 'open')
+    .map((number) => missingStep(number, scene.steps[number].needs, scene.name ? sceneName(scene) : null));
+}
+
+// The unsettled steps that work of a step waits for. Work for a scene looks only at that scene. Work without
+// one, such as music or the shared edit, opens as soon as one scene has reached that point.
+function missingSteps(state, flowStep, scene) {
+  const film = [2, 3, 4, 5].filter((number) => number < flowStep && state.film[number].state === 'open')
+    .map((number) => missingStep(number, state.film[number].needs));
+  if (flowStep < 7) return film;
+  if (scene) {
+    const found = state.scenes.find((entry) => sameScene(entry, scene, state.planScenes));
+    return [...film, ...(found ? openBefore(found, flowStep) : [missingStep(6, [{ reason: 'scene_not_saved' }], scene)])];
+  }
+  const nearest = state.counted.map((entry) => openBefore(entry, flowStep)).sort((a, b) => a.length - b.length)[0];
+  return [...film, ...nearest];
+}
+
+function finishedSteps(before, after) {
+  const newly = (previous, current) => current.state === 'finished' && previous?.state !== 'finished';
+  const film = (numbers) => numbers.filter((number) => newly(before.film[number], after.film[number]))
+    .map((flowStep) => ({ flowStep, scene: null }));
+  const scenes = after.scenes.flatMap((scene) => {
+    const previous = before.scenes.find((entry) => sameScene(entry, scene, after.planScenes));
+    return sceneSteps.filter((number) => newly(previous?.steps[number], scene.steps[number]))
+      .map((flowStep) => ({ flowStep, scene: sceneName(scene) }));
+  });
+  return [...film([2, 3, 4, 5]), ...scenes, ...film([10])];
+}
+
+// Work in the studio that only waits for the director's answer. An answered version is not listed again.
+function foundWork(facts, state = filmState(facts)) {
+  const { journal, studio } = facts;
+  return state.scenes.flatMap((scene) => {
+    const shots = sceneShots(facts, scene.sceneId);
+    const found = [];
+    const version = storyboardVersion(shots, studio.files);
+    const answer = journal?.scenes.find(({ id }) => id === scene.sceneId)?.storyboard;
+    const frames = shots.filter((shot) => studio.files[shot.frame_image_path])
+      .map((shot) => ({ shotId: shot.id, frame: shot.frame_image_path }));
+    if (scene.steps[8].state === 'open' && frames.length && !answer?.approved && answer?.version !== version) {
+      found.push({ flowStep: 8, scene: sceneName(scene), version, shots: frames });
+    }
+    const takes = scene.steps[9].state !== 'open' ? [] : shots.flatMap((shot) => {
+      const { settled, unanswered } = shotTakes(facts, shot);
+      return settled ? [] : unanswered.map((take) => ({ shotId: shot.id, takeId: take.id, path: take.path }));
+    });
+    if (takes.length) found.push({ flowStep: 9, scene: sceneName(scene), takes });
+    return found;
+  });
+}
+
+module.exports = { filmState, finishedSteps, foundWork, missingSteps, sameScene, sceneName, sceneReferences, storyboardVersion };

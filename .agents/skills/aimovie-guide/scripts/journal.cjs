@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const setup = require('../../aimovie-start/scripts/setup-rules.cjs');
+const { sameScene } = require('./flow.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
@@ -98,17 +99,6 @@ const unique = (values) => new Set(values).size === values.length;
 function sceneReference(value) {
   if (!object(value) || Object.keys(value).length !== 1) return false;
   return 'planSceneId' in value ? planSceneIdPattern.test(value.planSceneId) : text(value.sceneId);
-}
-
-// Two references mean one scene when either ID is the same. The plan ties the two IDs together.
-function sameScene(left, right, planScenes = []) {
-  const ids = (reference) => {
-    const entry = planScenes.find(({ id, sceneId }) =>
-      reference.planSceneId === id || (sceneId && reference.sceneId === sceneId));
-    return { planSceneId: reference.planSceneId ?? entry?.id, sceneId: reference.sceneId ?? entry?.sceneId };
-  };
-  const [one, two] = [ids(left), ids(right)];
-  return ['planSceneId', 'sceneId'].some((name) => one[name] !== undefined && one[name] === two[name]);
 }
 
 // Checks one optional part. A part that does not apply is absent, never empty or null.

@@ -53,7 +53,7 @@
         "tests/skills/flow-position.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/03-flow-positions.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",
