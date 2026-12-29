@@ -135,6 +135,35 @@ function videoNeeds(facts, shots) {
   });
 }
 
+const planLinks = {
+  scene: { rows: 'scenes', saved: 'scenes', link: 'sceneId', id: 'planSceneId' },
+  reference: { rows: 'references', saved: 'assets', link: 'assetId', id: 'planReferenceId' },
+};
+
+// Entries of the approved plan that wait for a saved scene or library item. A link to something gone is free again.
+function freeEntries({ journal, studio }, kind) {
+  const { rows, saved, link } = planLinks[kind];
+  return (journal?.plan?.[rows] ?? []).filter((row) => !studio[saved].some(({ id }) => id === row[link]));
+}
+
+// Work made in the studio's window belongs to the only free plan entry with exactly the same name. IDs in `apart`
+// were kept outside the plan on purpose.
+function matchByName(facts, apart = new Set()) {
+  const matched = { scenes: [], references: [], unmatched: [] };
+  for (const [kind, { rows, saved, link, id: planId }] of Object.entries(planLinks)) {
+    const linked = new Set(facts.journal?.plan?.[rows]?.map((row) => row[link]));
+    const free = freeEntries(facts, kind);
+    const waiting = facts.studio[saved].filter(({ id }) => !linked.has(id) && !apart.has(id));
+    for (const { id, name } of waiting) {
+      const candidates = free.filter((row) => row.name === name).map((row) => ({ id: row.id, name }));
+      const alone = waiting.filter((item) => item.name === name).length === 1;
+      if (candidates.length === 1 && alone) matched[rows].push({ [planId]: candidates[0].id, [link]: id });
+      else if (candidates.length) matched.unmatched.push({ type: kind === 'scene' ? 'scene' : 'asset', id, name, candidates });
+    }
+  }
+  return matched;
+}
+
 // Every scene of the film in film order: the planned ones, then those outside the plan.
 function filmScenes({ journal, studio }) {
   const planned = journal?.plan?.scenes;
@@ -303,4 +332,7 @@ function lostResults(facts, state = filmState(facts)) {
   });
 }
 
-module.exports = { filmState, finishedSteps, foundWork, lostResults, missingFor, missingSteps, nextMove, sameScene, sceneName, sceneReferences, storyboardVersion };
+module.exports = {
+  filmState, finishedSteps, foundWork, freeEntries, lostResults, matchByName, missingFor, missingSteps, nextMove, planLinks, sameScene,
+  sceneName, sceneReferences, sceneShots, storyboardVersion,
+};

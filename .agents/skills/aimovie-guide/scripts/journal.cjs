@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const setup = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { filmState, missingSteps, nextMove, sameScene, sceneName } = require('./flow.cjs');
+const { filmState, missingSteps, nextMove, planLinks, sameScene, sceneName } = require('./flow.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
@@ -841,6 +841,15 @@ function changeStep(input) {
   });
 }
 
+function sceneRow(data, sceneId) {
+  let scene = data.scenes.find(({ id }) => id === sceneId);
+  if (!scene) {
+    scene = { id: sceneId, stage: '2', status: 'unknown' };
+    data.scenes.push(scene);
+  }
+  return scene;
+}
+
 function shotRow(data, shotId) {
   let shot = data.shots.find(({ id }) => id === shotId);
   if (!shot) {
@@ -1103,7 +1112,7 @@ const jobFields = new Set([
   'name', 'operation', 'job_id', 'sub_job_id', 'project_id', 'shot_id', 'model_id', 'status',
   'result', 'sub_jobs', 'save', 'asset_id', 'asset_type', 'path', 'output_path', 'output_url',
   'video_url', 'audio_url', 'image_url', 'image_urls', 'images', 'take_id', 'source_shot_id', 'seed', 'width', 'height',
-  'index', 'angle', 'generator', 'clip_name', 'description',
+  'index', 'angle', 'generator', 'clip_name', 'description', 'plan_reference',
 ]);
 // Words chosen by the director may hold any character, unlike a link.
 const textFields = new Set(['name', 'description', 'clip_name']);
@@ -1509,6 +1518,13 @@ function recordShot(data, shot, step) {
   else data.shots.push(row);
 }
 
+// `apart` marks work that the director keeps outside the plan, so that its name does not tie it later.
+function recordPlanMatch(data, history, match) {
+  if (!match) return;
+  linkEntries(data.plan, match.links);
+  history.planMatch = match.apart ? 'none' : match.links;
+}
+
 function recordStudioChange(input) {
   return changeJournal(input, input.operation, (data, history, now) => {
     const steps = workingSteps(data);
@@ -1533,12 +1549,45 @@ function recordStudioChange(input) {
       if (step?.status === 'in_progress') step.status = input.after === null ? 'todo' : 'needs_recheck';
     }
     if (input.recipe) history.recipe = input.recipe;
+    recordPlanMatch(data, history, input.planMatch);
     data.verifiedAt = now;
     rememberScene(data, input.sceneId, now);
     return {
       step: step ? { id: step.id, status: step.status } : null,
       recheck, outsidePlan: outsidePlan(data, step), next: undefined,
     };
+  }, { allowCreate: true, requireRevision: false, reuseExisting: true });
+}
+
+// Ties plan entries to what the studio saved: {scenes: [{planSceneId, sceneId}], references: [{planReferenceId, assetId}]}.
+// Only the gateway calls this, because only it can see that a scene or item exists.
+function linkEntries(plan, links = {}) {
+  for (const { rows, link, id } of Object.values(planLinks)) {
+    for (const entry of links[rows] ?? []) plan[rows].find((row) => row.id === entry[id])[link] = entry[link];
+  }
+}
+
+function linkPlan(input) {
+  return changeJournal(input, 'match', (data, history) => {
+    linkEntries(data.plan, input);
+    Object.assign(history, { source: 'studio', note: 'Tied saved work to the plan',
+      ...(input.scenes?.length ? { scenes: input.scenes } : {}), ...(input.references?.length ? { references: input.references } : {}) });
+    return { next: undefined };
+  });
+}
+
+// Saves the director's answer about one scene: its storyboard, or that it needs no references.
+function answerScene(input) {
+  return changeJournal(input, input.operation, (data, history, now) => {
+    const { sceneId, flowStep, answer, words } = input;
+    const [[field, value]] = Object.entries(answer);
+    const row = sceneRow(data, sceneId);
+    const previous = row[field];
+    const same = previous && Object.keys(value).every((name) => previous[name] === value[name]);
+    if (!same) row[field] = { ...value, at: now, words };
+    Object.assign(history, { flowStep, words, scene: storedScene(data, { sceneId }), ...answer });
+    rememberScene(data, sceneId, now);
+    return { next: undefined, unchanged: same };
   }, { allowCreate: true, requireRevision: false, reuseExisting: true });
 }
 
@@ -1700,6 +1749,7 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { openFilm, check, text, namedScene, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = {
+  answerScene, linkEntries, linkPlan, recordPlanMatch, openFilm, check, text, namedScene, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

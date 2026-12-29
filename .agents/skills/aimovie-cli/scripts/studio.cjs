@@ -19,6 +19,7 @@ const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
 const {storyboard} = require('./storyboard.cjs');
 const usage = [
   'studio.cjs films | project | review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
+  'studio.cjs match | storyboard-answer | no-references',
   'studio.cjs export check | export film | export draft | export edl | export xml',
   'studio.cjs routes [filter] | schema OP | call OP | job OP | resume | finish',
   'studio.cjs timeline | previs | sample | capture | presets | download | health',
@@ -33,6 +34,9 @@ const usage = [
   'export: {project_id, preset}. --out FILE is required for edl and xml.',
   'download: {url:"/assets/..."} --out FILE.',
   'Work: --session NAME (or AIMOVIE_SESSION) --step ID, or --step none for work outside the plan',
+  'match: {project_id, scenes:[{plan_scene_id, scene_id}], references:[{plan_reference_id, asset_id}]}',
+  'storyboard-answer: {project_id, scene_id, version, approved, words}. no-references: {project_id, scene_id, words}',
+  'Plan: --plan-scene ID or --plan-reference ID when saving a scene or library item, or none for work outside the plan',
   'Purpose: --for reference|frame|video|sound and --scene ID, when the operation does not say what the result is for',
   'Options: --base http://127.0.0.1:8001 --timeout 3600 --interval 3 --out FILE --offline (routes/schema)'
 ].join('\n');
@@ -46,10 +50,13 @@ const inputFields = {
   regenerate: ['shot_id', 'body'], duplicate: ['shot_id', 'name'], breakdown: ['scene_id', 'indices'],
   link: ['scene_id', 'shot_id', 'asset_id', 'retention', 'remove'], overview: [],
   timeline: ['actions'], previs: ['actions'], sample: ['actions', 'frame'], capture: ['actions'],
+  match: ['scenes', 'references'], 'no-references': ['scene_id', 'words'],
+  'storyboard-answer': ['scene_id', 'version', 'approved', 'words'],
   films: [], project: ['name', 'description', 'key', 'revision', 'words'],
   presets: ['section', 'angle', 'next_angle', 'used'], download: ['url'], routes: [], schema: [], health: [],
 };
-const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step','for','scene']
+const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step','for','scene',
+  'plan-scene','plan-reference']
   .map(name => [name, {type:'string'}]));
 for (const name of ['preview','submit-only','help','offline','once']) options[name] = {type:'boolean'};
 const {values: flags, positionals: [command, operation, ...extra]} =
@@ -650,31 +657,38 @@ function refuseMissing({ facts, state }, flowStep, scene, missing) {
     position: state.position, missing, nextMove: flow.nextMove(missing[0]), found: flow.foundWork(facts, state).filter(waits) });
 }
 
-// Refuses work that jumps ahead, before anything is sent. Returns the scene that the work belongs to.
+// Refuses work that jumps ahead, before anything is sent. Returns its scene and the plan entry it is for.
 async function checkOrder(name, args, { project, data }, { before, sceneId, shotId, record }) {
   const fields = { ...args.query, ...args.body };
   const rule = stepOf(name, { body: args.body, form: args.form, save: record?.save, purpose: flags.for,
     scene: flags.scene ?? sceneId ?? fields.scene_id ?? fields.shot_id, before });
-  if (!rule || rule.flowStep === null) return undefined;
+  if (!rule || rule.flowStep === null) return {};
   if (!inFlow(data)) {
     work ??= { project };
-    if (edits.test(name)) return undefined;
+    if (edits.test(name)) return {};
     refuse('flow.intake_needed', 'This film was started earlier. Run review and sort out its steps first');
   }
   if (rule.choices || rule.needsScene) {
     refuse('flow.purpose_unclear', 'Say what the result is for', rule);
   }
-  if (!work?.state) {
-    const facts = await readFacts(project, data);
-    work = { project, facts, state: flow.filmState(facts) };
-  }
+  if (!work?.state) work = { project, ...await readState(project, data) };
   if (rule.storing) {
     work.usedAtStep = rule.usedAtStep;
-    return undefined;
+    return { planMatch: planEntry(name, args, record, work.facts) };
   }
   const { flowStep } = rule;
-  const { state, facts: { studio } } = work;
-  const ids = workScenes(name, args, studio, before, sceneId, shotId);
+  const ids = workScenes(name, args, work.facts.studio, before, sceneId, shotId);
+  await requireOrder(flowStep, ids, () => unusedMaterial(name, project.projectId, args, work.facts.studio));
+  if (/^(?:create_scene|import_screenplay|upload_screenplay)$/.test(name)) work.addsScene = true;
+  if (/_screenplay$/.test(name)) work.imports = true;
+  if (name === 'delete_project') work.deletes = true;
+  return { sceneId: ids.length === 1 && name !== 'delete_scene' ? ids[0] : undefined,
+    planMatch: planEntry(name, args, record, work.facts) };
+}
+
+// Work of a step waits for the earlier steps of the film and of each scene it belongs to.
+async function requireOrder(flowStep, ids, allowed = () => false) {
+  const { state } = work;
   const scenes = ids.map((id) => state.scenes.find((scene) => scene.sceneId === id) ?? { sceneId: id });
   for (const scene of scenes.length ? scenes : [null]) {
     const missing = flow.missingSteps(state, flowStep, scene ?? undefined);
@@ -682,18 +696,61 @@ async function checkOrder(name, args, { project, data }, { before, sceneId, shot
     if (scene?.inPlan === false && flowStep >= 7 && flowStep <= 9 && !missing.some((entry) => entry.flowStep < 6)) {
       refuse('plan.scene_outside', 'The approved plan does not have this scene', { scene: flow.sceneName(scene) });
     }
-    if (missing.length && !await unusedMaterial(name, project.projectId, args, studio)) {
-      refuseMissing(work, flowStep, scene, missing);
-    }
+    if (missing.length && !await allowed()) refuseMissing(work, flowStep, scene, missing);
   }
-  if (/^(?:create_scene|import_screenplay|upload_screenplay)$/.test(name)) work.addsScene = true;
-  if (name === 'delete_project') work.deletes = true;
-  return ids.length === 1 && name !== 'delete_scene' ? ids[0] : undefined;
+}
+
+// What a command saves: the kind of plan entry it may be, and its name.
+function savedItem(name, { body, form }, save) {
+  if (name === 'create_scene') return { kind: 'scene', name: body.name };
+  if (name === 'create_asset') return { kind: 'reference', name: body.name };
+  if (name === 'upload_asset') return { kind: 'reference', name: form.name };
+  const item = name === 'save_generated_image' ? body : name === 'generate_image' ? save : null;
+  return item && !item.asset_id ? { kind: 'reference', name: item.name } : null;
+}
+
+function chosenEntry(facts, kind, chosen) {
+  const { rows, id: planId } = flow.planLinks[kind];
+  const entry = facts.journal.plan?.[rows]?.find(({ id }) => id === chosen);
+  const reason = !entry ? 'not_in_plan' : flow.freeEntries(facts, kind).includes(entry) ? null : 'already_linked';
+  if (reason) refuse('plan.match_refused', 'This plan entry cannot be used', { reason, [planId]: chosen });
+  return entry;
+}
+
+// Finds the plan entry for what this command is about to save, so that an unclear one stops it first.
+function planEntry(name, args, record, facts) {
+  const item = savedItem(name, args, record?.save);
+  for (const kind of Object.keys(flow.planLinks)) {
+    check(!flags['plan-' + kind] || item?.kind === kind, 'This operation saves no new ' + (kind === 'scene' ? 'scene' : 'library item'));
+  }
+  if (!item) return undefined;
+  const { kind } = item;
+  const chosen = flags['plan-' + kind];
+  if (chosen && chosen !== 'none') return { kind, entryId: chosenEntry(facts, kind, chosen).id };
+  if (!facts.journal.plan?.[flow.planLinks[kind].rows]) return undefined;
+  const candidates = chosen ? [] : flow.freeEntries(facts, kind).filter((entry) => entry.name === item.name);
+  if (candidates.length > 1) {
+    refuse('plan.ambiguous_match', 'Several plan entries have this name',
+      { candidates: candidates.map(({ id, name: planned }) => ({ id, name: planned })) });
+  }
+  const { reference_assets: references = [], defaults } = args.body ?? {};
+  if (kind === 'scene' && !candidates.length
+    && (references?.length || ['hero_cast_id', 'location_id', 'prop_id'].some((field) => defaults?.[field]))) {
+    refuse('plan.scene_outside', 'A scene outside the approved plan is saved without references', { scene: { name: item.name } });
+  }
+  return { kind, entryId: candidates[0]?.id ?? null, ...(chosen ? { apart: true } : {}) };
+}
+
+// The link to record once the scene or library item exists, and the field that names it in the result.
+function planMatch({ kind, entryId, apart }, savedId) {
+  const { rows, link, id: planId } = flow.planLinks[kind];
+  return { apart, links: entryId ? { [rows]: [{ [planId]: entryId, [link]: savedId }] } : {},
+    shown: { [kind === 'scene' ? 'planScene' : 'planReference']: entryId } };
 }
 
 // Where the film stands after this command, for its result.
 async function flowResult() {
-  const { project, state: before, usedAtStep, addsScene, deletes } = work;
+  const { project, state: before, usedAtStep, addsScene, imports, deletes } = work;
   const unknown = { position: null, nextMove: null, finished: [] };
   const data = journal.findFilm(project);
   if (!inFlow(data)) return unknown;
@@ -705,6 +762,10 @@ async function flowResult() {
   try {
     const facts = deletes ? goneFacts(data) : await readFacts(project, data);
     const state = flow.filmState(facts);
+    if (imports) {
+      extra.unmatched = facts.matched.unmatched.filter(({ type }) => type === 'scene');
+      saveMatches(data, facts.matched);
+    }
     return { position: state.position, nextMove: flow.nextMove(state.position),
       finished: before ? flow.finishedSteps(before, state) : [], ...extra };
   } catch (error) {
@@ -760,7 +821,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   const before = upload ? await mediaHash(upload.id) && { id: upload.id, file: upload.id }
     : startingShot || /^(?:create_|upload_)/.test(name) ? undefined
     : await previousState(name, projectId, objects, project);
-  const workScene = await checkOrder(name, args, { project, data }, { before, sceneId, shotId, record });
+  const place = await checkOrder(name, args, { project, data }, { before, sceneId, shotId, record });
   const step = outsidePlan ? null : workStep(data, name, objects, args.body, before);
   if (generation) {
     const [catalog, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
@@ -803,7 +864,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     const several = await shotsState(name, projectId, args);
     const changed = several?.shots?.map(({ id }) => id) ?? (several ? movedShots(several.shotIds, args.body) : []);
     assertAvailable(data, { ...request, objects: [...affected, ...changed.map((id) => ({ type: 'shot', id }))] });
-    return { project, data, step, before, objects, several, sceneId: workScene };
+    return { project, data, step, before, objects, several, ...place };
   }
   if (!data) {
     journal.requireConsent({ consents: [] }, request);
@@ -813,7 +874,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     request.key = created.key;
   }
   const reserved = journal.reserve(request);
-  return { project, data, step, before, objects, sceneId: workScene, continuation, consented: { object: target, count },
+  return { project, data, step, before, objects, ...place, continuation, consented: { object: target, count },
     key: reserved.key, reservation: reserved.reservation };
 }
 
@@ -1046,13 +1107,14 @@ async function recordMutation(name, args, decision, result) {
       snapshot = { ...await stepSnapshot(projectId, linked, read), awaitsDescription: captionedOperations.has(name) };
       confirmed = !name.startsWith('delete_') && !confirmationFailure(linked, snapshot, data);
     }
+    const match = decision.planMatch && target?.id ? planMatch(decision.planMatch, target.id) : null;
     const recorded = journal.recordStudioChange({
       ...project, key: decision.key ?? data?.key, ...jsonSafe(change), stepId: step?.id,
       links, confirmed, snapshot, snapshots, shot: target?.type === 'shot' ? after : undefined,
       session, reservationId: reservation?.id,
-      sceneId: name === 'create_scene' ? target?.id : decision.sceneId,
+      sceneId: name === 'create_scene' ? target?.id : decision.sceneId, planMatch: match,
     });
-    lastMutation = { outcome: 'done', result, change: jsonSafe(change), ...recorded };
+    lastMutation = { outcome: 'done', result, change: jsonSafe(change), ...recorded, ...match?.shown };
   } catch (error) {
     if (error.code === 'studio.unavailable' || error.code === 'studio.request_failed') {
       refuse('journal.not_recorded', 'The studio accepted the change but it could not be verified or recorded. Check the film before retrying.',
@@ -1266,7 +1328,7 @@ async function submit(name, args, permit) {
   const shot_id = args.body?.shot_id || args.query?.shot_id;
   const model_id = args.body?.generator || args.body?.model_id || args.query?.model_id || defaultModels[name];
   const record = {name, project_id, shot_id, model_id, save, prompt:args.query?.prompt || args.body?.prompt,
-    asset_id:args.body?.asset_id, angles:args.body?.angles};
+    asset_id:args.body?.asset_id, angles:args.body?.angles, plan_reference:flags['plan-reference']};
   if (project_id) await call('get_project', {project_id});
   if (['generate_shot_video','generate_retake','generate_long_take','generate_shot_variation',
        'generate_asset_sheet','generate_turnaround_sheet','generate_character_sheet','analyze_character',
@@ -1365,7 +1427,7 @@ function libraryAsset(saved) {
   return Array.isArray(saved) && saved[0]?.primary_image ? saved[0].id : undefined;
 }
 
-function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation, effects } = {}) {
+function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation, effects, match } = {}) {
   const { key, entry } = holder;
   const rowId = record?.result?.job_id ?? entry.id;
   const job = journal.cleanJobRecord(record ?? {});
@@ -1422,9 +1484,10 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
     } else if (job.result?.job_id) {
       live.job = job;
     }
+    journal.recordPlanMatch(data, history, match);
     if (outcome === 'done') data.verifiedAt = at;
     return { step: step ? { id: step.id, status: step.status } : null, outsidePlan: journal.outsidePlan(data, step),
-      recheck, ...(effects?.change ? { change: jsonSafe(effects.change) } : {}), ...look, next: undefined };
+      recheck, ...match?.shown, ...(effects?.change ? { change: jsonSafe(effects.change) } : {}), ...look, next: undefined };
   }, { requireRevision: false });
 }
 
@@ -1461,22 +1524,39 @@ async function jobEffects(projectId, holder, record, { target, before, saved, re
   };
 }
 
+async function readState(project, data) {
+  const facts = await readFacts(project, data);
+  return { facts, state: flow.filmState(facts) };
+}
+
 // The steps before a job is collected. Collecting never waits for them.
 async function stateNow(project, data) {
-  if (!inFlow(data)) return undefined;
+  if (!inFlow(data)) return {};
   try {
-    return flow.filmState(await readFacts(project, data));
+    return await readState(project, data);
   } catch (error) {
     if (!error.code?.startsWith('studio.')) throw error;
-    return undefined;
+    return {};
   }
+}
+
+// The plan entry of a generated library image. The finished work is saved even if the entry is no longer free.
+async function savedMatch(project, record, saved) {
+  if (record.name !== 'generate_image' || !record.save || record.save.asset_id || saved?.length !== 1 || !work.facts) return null;
+  const { data } = await activeFilm(project.projectId, project);
+  if (!data?.plan?.references) return null;
+  const facts = { ...work.facts, journal: data };
+  const { plan_reference: chosen, save: { name } } = record;
+  const free = flow.freeEntries(facts, 'reference').filter((entry) => chosen ? entry.id === chosen : entry.name === name);
+  return planMatch({ kind: 'reference', entryId: free.length === 1 ? free[0].id : null,
+    ...(chosen === 'none' ? { apart: true } : {}) }, saved[0].id);
 }
 
 async function resumeJob(input, immediate, finishOnly = false) {
   const holder = await jobHolder(input);
   if (holder.finished) return holder.finished;
   const { entry, project } = holder;
-  work ??= { project, state: await stateNow(project, holder.data) };
+  work ??= { project, ...await stateNow(project, holder.data) };
   let record = immediate ?? entry.job;
   if (!record?.result?.job_id || entry.session !== session) {
     return pendingJob(holder, record ?? {}, 'not_checked', await savedJobResult(project.projectId, entry));
@@ -1569,7 +1649,8 @@ async function resumeJob(input, immediate, finishOnly = false) {
     if (effects) effects.snapshot = snapshot;
     if (!confirmationFailure(step, snapshot, holder.data)) confirmation = snapshot;
   }
-  const result = updateJob(holder, record, { outcome: 'done', saved, filePath, confirmation, effects });
+  const result = updateJob(holder, record, { outcome: 'done', saved, filePath, confirmation, effects,
+    match: await savedMatch(project, record, saved) });
   process.exitCode = 0;
   return { outcome: 'done', result: saved, ...result };
 }
@@ -1713,8 +1794,22 @@ async function readFacts(project, data) {
     ...assets.map(({ primary_image: file }) => file), ...(data?.shots ?? []).map(({ readyMaterial }) => readyMaterial?.path)]
     .filter((file) => file && !frames.has(file)));
   const files = { ...await readFiles(others, readableFile), ...await readFiles(frames, mediaHash) };
-  return { setup: readRecord(journal.folder), journal: data,
+  const facts = { setup: readRecord(journal.folder), journal: data,
     studio: { project: { id: project.projectId, createdAt: project.createdAt }, scenes, shots, assets, files } };
+  // Work made in the studio's window counts at once, although only some commands save its link.
+  const apart = (data?.history ?? []).filter(({ planMatch: match }) => match === 'none').map(({ object: target }) => target?.id);
+  const matched = flow.matchByName(facts, new Set(apart));
+  if (matched.scenes.length || matched.references.length) {
+    facts.journal = structuredClone(data);
+    journal.linkEntries(facts.journal.plan, matched);
+  }
+  return { ...facts, matched };
+}
+
+function saveMatches(data, { scenes, references }) {
+  if (!scenes.length && !references.length) return data;
+  journal.linkPlan({ key: data.key, revision: data.revision, scenes, references });
+  return journal.read(data.key);
 }
 
 // Answers from the facts instead of asking the studio again.
@@ -1763,7 +1858,8 @@ function flowSummary(facts, state, { film, models = [] }) {
     state: film, ...shownMove(inFlow(data) ? state.position : null), lastPosition: null,
     scenes: state.scenes.map(({ planSceneId = null, sceneId = null, name, flowStep, needs, inPlan, leftOut, skipped }) =>
       ({ planSceneId, sceneId, name, flowStep, needs, inPlan, leftOut, skipped })),
-    lost: flow.lostResults(facts, state), found: flow.foundWork(facts, state), outsidePlan: state.outsidePlan, models,
+    lost: flow.lostResults(facts, state), found: flow.foundWork(facts, state), outsidePlan: state.outsidePlan,
+    unmatched: facts.matched?.unmatched ?? [], models,
     skips: (data?.flow?.skips ?? []).map((skip) => skip.scene ? { ...skip, scene: journal.namedScene(data, skip.scene) } : skip),
     folder: data ? path.join(journal.folder, data.key) : null,
   };
@@ -1866,6 +1962,74 @@ async function createProject(args) {
     return refuse('journal.not_recorded', 'The project was made, but its journal could not be saved. Do not make it again',
       { project, reason: error.code ?? error.message }, 1);
   }
+}
+
+function matchRefused(reason, entry) {
+  refuse('plan.match_refused', 'This work cannot be tied to that plan entry', { reason, ...entry });
+}
+
+// Ties saved scenes and library items to the approved plan when their names could not.
+async function matchPlan(args) {
+  const { project, data } = await activeFilm(args.project_id);
+  const facts = { ...await readFacts(project, data), journal: data };
+  const matched = {};
+  for (const [kind, { rows, saved, link, id: planId }] of Object.entries(flow.planLinks)) {
+    const fields = kind === 'scene' ? ['plan_scene_id', 'scene_id'] : ['plan_reference_id', 'asset_id'];
+    const asked = args[rows] ?? [];
+    check(Array.isArray(asked) && asked.every((row) => object(row) && fields.every((field) => journal.text(row[field])))
+      && new Set(asked.map((row) => row[fields[0]])).size === asked.length, 'Expected pairs of ' + fields.join(' and '));
+    const free = flow.freeEntries(facts, kind);
+    matched[rows] = asked.map((row) => {
+      const [chosen, savedId] = fields.map((field) => row[field]);
+      const pair = { [planId]: chosen, [link]: savedId };
+      const entry = data?.plan?.[rows]?.find(({ id }) => id === chosen);
+      if (!entry) matchRefused('not_in_plan', pair);
+      if (!facts.studio[saved].some(({ id }) => id === savedId)) matchRefused('not_in_studio', pair);
+      const taken = kind === 'scene' && (data.plan.scenes.some((other) => other !== entry && other.sceneId === savedId)
+        || asked.filter((other) => other.scene_id === savedId).length > 1);
+      if (taken || (entry[link] !== savedId && !free.includes(entry))) matchRefused('already_linked', pair);
+      return pair;
+    });
+  }
+  check(matched.scenes.length || matched.references.length, 'Name scenes or references to match');
+  work = { project, facts, state: flow.filmState(facts) };
+  const saved = journal.linkPlan({ key: data.key, revision: data.revision, ...matched });
+  return { key: saved.key, revision: saved.revision, matched };
+}
+
+// Both answers need the scene, its references, and its frames, so they are checked here and not by the journal.
+async function answerScene(args, flowStep, answerFrom) {
+  check(journal.text(args.scene_id) && journal.text(args.words), 'Expected the scene and the director’s words');
+  const { project, data } = await activeFilm(args.project_id);
+  work = { project, ...await readState(project, data) };
+  const scene = work.state.scenes.find(({ sceneId }) => sceneId === args.scene_id);
+  // While a film started earlier is sorted out, its answers may come in any order.
+  if (inFlow(data) || !scene) await requireOrder(flowStep, [args.scene_id]);
+  const answer = answerFrom(scene, work.facts);
+  const { key, revision } = journal.answerScene({ ...project, key: data?.key, operation: command,
+    sceneId: args.scene_id, flowStep, answer, words: args.words });
+  return { key, revision };
+}
+
+function answerStoryboard(args) {
+  check(typeof args.approved === 'boolean' && journal.text(args.version), 'Expected the shown version and approved');
+  return answerScene(args, 8, ({ sceneId }, facts) => {
+    const shots = flow.sceneShots(facts, sceneId);
+    if (!shots.length) refuse('storyboard.no_shots', 'This scene has no shots to approve', { sceneId });
+    const version = flow.storyboardVersion(shots, facts.studio.files);
+    if (version !== args.version) {
+      refuse('storyboard.changed', 'The storyboard is no longer the one that was shown', { version });
+    }
+    return { storyboard: { approved: args.approved, version } };
+  });
+}
+
+function answerNoReferences(args) {
+  return answerScene(args, 7, (scene, facts) => {
+    const references = flow.sceneReferences(facts, scene).map(({ reference }) => reference);
+    if (references.length) refuse('scene.has_references', 'The plan or the recipe of this scene names references', { references });
+    return { noReferences: {} };
+  });
 }
 
 // The scenes and media are gone with the project, but the journal and the working files are still here.
@@ -2021,13 +2185,14 @@ async function reviewFilm(args) {
       return reviewGone(gone);
     }
     if (known?.createdAt && found.createdAt && known.createdAt !== found.createdAt && !args.project_id) return reviewGone(known);
-    const { project, data } = await activeFilm(projectId, found);
+    let { project, data } = await activeFilm(projectId, found);
     if (known && known.key !== data?.key) {
       refuse('project.identity_mismatch', 'The studio film does not match this journal',
         { project, candidates: [{ key: known.key, name: known.name, projectId: known.projectId, createdAt: known.createdAt }] });
     }
     if (args.reservation_id) return reviewReservation(args, data);
     const [facts, models] = await Promise.all([readFacts(project, data), filmModels(data)]);
+    data = saveMatches(data, facts.matched);
     const answers = new Map((data?.shots ?? []).map(({ id, approvedTakes = [], declinedTakes = [] }) =>
       [id, new Set([...approvedTakes, ...declinedTakes].map(({ takeId }) => takeId))]));
     const takes = facts.studio.shots.flatMap((shot) =>
@@ -2451,6 +2616,9 @@ async function main() {
     const result = await exportCommand(args, operation);
     return process.stdout.write(JSON.stringify(result, redact, 2) + '\n');
   }
+  if (command === 'match') return printWork(await matchPlan(args));
+  if (command === 'storyboard-answer') return printWork(await answerStoryboard(args));
+  if (command === 'no-references') return printWork(await answerNoReferences(args));
   if (command === 'confirm') return printWork(await confirmSteps(args));
   if (command === 'download') {
     check(flags.out && args.url?.startsWith('/assets/'), 'Expected /assets/ URL and --out');

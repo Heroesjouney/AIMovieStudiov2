@@ -146,7 +146,7 @@ test('stored material that nothing uses can be deleted early, with consent', asy
   const open = await flowFilm(t, { upTo: 5 });
   open.fake.media.set(file, Buffer.from('lamp'));
   open.fake.scenes.set('forest', new Map([['s1', { id: 's1', project_id: 'forest', name: 'Forest', establishing_frame_path: file }]]));
-  assert.deepEqual(numbers(await open.fails('flow.step_missing', ['call', 'delete_image'], { path: { filename: 'lamp.png' } })), [6, 7]);
+  assert.deepEqual(numbers(await open.fails('flow.step_missing', ['call', 'delete_image'], { path: { filename: 'lamp.png' } })), [7]);
 });
 
 test('a skip opens the work but never replaces consent', async (t) => {

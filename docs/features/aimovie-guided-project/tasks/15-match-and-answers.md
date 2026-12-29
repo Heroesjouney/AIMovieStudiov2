@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T15 — Tie saved work to the plan and record answers about scenes
@@ -135,11 +135,11 @@ Input: `{"project_id", "scene_id", "words"}`. Output as above. If the plan or th
 
 ## Checklist
 
-- [ ] `studio.cjs`: match on saving a scene or library item, and in `review` for work made in the window; add `match`
-- [ ] `studio.cjs`: `--plan-scene` and `--plan-reference`
-- [ ] `studio.cjs`: `storyboard-answer` and `no-references`
-- [ ] `journal.cjs`: write these links and answers only on behalf of the gateway
-- [ ] `studio.cjs`: refuse steps 7 to 9 for a scene outside the plan
+- [x] `studio.cjs`: match on saving a scene or library item, and in `review` for work made in the window; add `match`
+- [x] `studio.cjs`: `--plan-scene` and `--plan-reference`
+- [x] `studio.cjs`: `storyboard-answer` and `no-references`
+- [x] `journal.cjs`: write these links and answers only on behalf of the gateway
+- [x] `studio.cjs`: refuse steps 7 to 9 for a scene outside the plan
 
 ## Edge cases
 
@@ -154,9 +154,9 @@ Input: `{"project_id", "scene_id", "words"}`. Output as above. If the plan or th
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/match.test.cjs` and `node --test tests/skills/scene-answers.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] each reason of `plan.match_refused` has a test
-- [ ] a refused storyboard is not listed again until it changes
-- [ ] an approval stays valid after a later change
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/match.test.cjs` and `node --test tests/skills/scene-answers.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] each reason of `plan.match_refused` has a test
+- [x] a refused storyboard is not listed again until it changes
+- [x] an approval stays valid after a later change
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
