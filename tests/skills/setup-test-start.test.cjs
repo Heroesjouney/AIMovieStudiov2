@@ -1,16 +1,17 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { setTimeout: delay } = require('node:timers/promises');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
 const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
 
 const load = () => require('../../.agents/skills/aimovie-start/scripts/setup.cjs');
 
-async function fixture(t) {
+async function fixture(t, readStudio = {}) {
   const app = load();
   const studio = await startFakeStudio();
   t.after(studio.stop);
   const directory = studio.progressDir;
-  const client = await app.readStudio({ origin: studio.url });
+  const client = await app.readStudio({ origin: studio.url, ...readStudio });
   const context = {
     directory, state: 'running', observed: { scope: 'local', folder: '/fake/ComfyUI' },
     studio: { ...client, fresh: true }, projects: [],
@@ -141,4 +142,42 @@ test('a refused image test leaves neither model confirmed', async (t) => {
   const { models } = rules.readRecord(f.directory);
   assert.equal(models.image.confirmation, undefined);
   assert.equal(models.video.confirmation, undefined);
+});
+
+const slowly = (ms, reply) => async () => {
+  await delay(ms, undefined, { ref: false });
+  return reply;
+};
+const accepted = { job_id: 'job', metadata: { prompt_id: 'engine' }, status: 'pending' };
+
+test('a submission may take longer than one read and still gives a test to follow', async (t) => {
+  const f = await fixture(t, { timeout: 400 });
+  f.studio.respond(image, slowly(900, accepted));
+  await agreed(f, 'image');
+  const started = await f.app.testStart({ ...f.options, readLimit: 400, startLimit: 10_000 });
+  assert.equal(started.state, 'running');
+  assert.equal(rules.readRecord(f.directory).models.image.test.engineJobId, 'engine');
+});
+
+test('the whole start ends within its limit, whichever part is slow', async (t) => {
+  const project = 'create_project_api_projects__post';
+  for (const [operation, code, calls] of [[image, 'test.unknown_result', 1], [project, 'test.failed', 0]]) {
+    const f = await fixture(t);
+    f.studio.respond(operation, slowly(6000, accepted));
+    await agreed(f, 'image');
+    const begun = performance.now();
+    await assert.rejects(f.app.testStart({ ...f.options, readLimit: 500, startLimit: 1500 }), { code });
+    assert.ok(performance.now() - begun < 4000, operation);
+    assert.equal(f.studio.count(image), calls);
+    await assert.rejects(f.app.testStart(f.options), { code: 'consent.required' });
+  }
+});
+
+test('nothing is sent when too little of the limit remains for an answer', async (t) => {
+  const f = await fixture(t);
+  f.studio.respond(image, () => accepted);
+  await agreed(f, 'image');
+  const inspect = async () => { await delay(700); return f.context; };
+  await assert.rejects(f.app.testStart({ ...f.options, inspect, readLimit: 500, startLimit: 1000 }), { code: 'test.failed' });
+  assert.equal(f.studio.count(image), 0);
 });

@@ -795,6 +795,21 @@ function engineCause(message) {
   return shortCause(message);
 }
 
+// Preparation keeps the usual limit for each request. The submission may use all the time that is left.
+function limitStart(studio, begun, options) {
+  const readLimit = options.readLimit ?? 10_000;
+  const deadline = begun + (options.startLimit ?? 90_000);
+  const left = () => Math.max(1, Math.ceil(deadline - performance.now()));
+  return {
+    request: (resource, request) => studio.request(resource, { ...request, timeout: Math.min(readLimit, left()) }),
+    submit(resource, request, sending) {
+      if (left() < readLimit) throw new Error('Too little time is left to wait for an answer.');
+      sending();
+      return studio.request(resource, { ...request, timeout: left() });
+    },
+  };
+}
+
 async function submitTest(context, reserved, project, sending) {
   const { item, image, id } = reserved;
   const { studio, directory } = context;
@@ -802,24 +817,24 @@ async function submitTest(context, reserved, project, sending) {
   if (model === 'image') {
     const params = new URLSearchParams({ prompt: testImagePrompt, model_id: item.studioModelId,
       width: '768', height: '768' });
-    sending();
-    return studio.request('/api/generate/image?' + params, { method: 'POST' });
+    return studio.submit('/api/generate/image?' + params, { method: 'POST' }, sending);
   }
   const shot = await studio.request('/api/shots/', { method: 'POST', body: {
     project_id: project.id, name: 'Setup video test', description: 'Local four-second test',
   } });
   segment(shot.id);
   await updateTest(directory, model, id, (test) => { test.shotId = shot.id; });
-  sending();
-  return studio.request('/api/shots/video', { method: 'POST', body: {
+  return studio.submit('/api/shots/video', { method: 'POST', body: {
     shot_id: shot.id, project_id: project.id, model_id: item.studioModelId, prompt: testVideoPrompt,
     mode: 'i2v', duration_seconds: videoSeconds, first_frame_path: image, last_frame_path: image,
     skip_continuity: true,
-  } });
+  } }, sending);
 }
 
 async function testStart(options = {}) {
+  const begun = performance.now();
   const context = await (options.inspect ?? collectCheck)(undefined, options);
+  const starting = { ...context, studio: limitStart(context.studio, begun, options) };
   requireTestEngine(context);
   const prior = rules.readRecord(context.directory);
   assertNoTest(prior);
@@ -843,10 +858,10 @@ async function testStart(options = {}) {
   let failed;
   let sent = false;
   try {
-    project = await ensureProject(context, model, reserved.id);
-    const identity = await context.studio.request('/api/projects/' + segment(project.id));
+    project = await ensureProject(starting, model, reserved.id);
+    const identity = await starting.studio.request('/api/projects/' + segment(project.id));
     if (!rules.matchingProject(project, identity)) throw new rules.SetupError('test.failed', 'The test project changed.');
-    reply = await submitTest(context, reserved, project, () => { sent = true; });
+    reply = await submitTest(starting, reserved, project, () => { sent = true; });
   } catch (error) {
     failed = error;
   }

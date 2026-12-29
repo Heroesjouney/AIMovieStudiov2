@@ -685,7 +685,7 @@
         "tests/skills/helpers/fake-studio.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/33-submission-time-limit.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T34",

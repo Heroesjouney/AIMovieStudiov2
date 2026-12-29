@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", "tests/skills/set
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T33 — Give the test submission its own time limit
@@ -84,9 +84,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Write the failing test with a submission reply slower than the read limit, using short injected limits — `tests/skills/setup-test-start.test.cjs`
-- [ ] Measure the 90 seconds from the start of the command, and give the submission what is left — `scripts/setup.cjs`
-- [ ] Keep the 10-second limit for ordinary reads
+- [x] Write the failing test with a submission reply slower than the read limit, using short injected limits — `tests/skills/setup-test-start.test.cjs`
+- [x] Measure the 90 seconds from the start of the command, and give the submission what is left — `scripts/setup.cjs`
+- [x] Keep the 10-second limit for ordinary reads
 
 ## Edge cases
 
@@ -98,8 +98,8 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] A test in setup-test-start.test.cjs shows that a reply slower than the read limit still gives a running test, and that the whole start ends within its limit
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] A test in setup-test-start.test.cjs shows that a reply slower than the read limit still gives a running test, and that the whole start ends within its limit
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

@@ -40,7 +40,7 @@
 | [T30](./30-engine-model-folder.md) | Download into the models folder of the running ComfyUI | app | neskor | M | — | done | COMMIT |
 | [T31](./31-unseen-files.md) | Name files that ComfyUI does not see, and the setting behind them | app | neskor | M | T30 | done | COMMIT |
 | [T32](./32-text-encoder-folder.md) | Find the video text encoder in the older clip folder | app | neskor | S | — | done | COMMIT |
-| [T33](./33-submission-time-limit.md) | Give the test submission its own time limit | app | neskor | S | — | todo | — |
+| [T33](./33-submission-time-limit.md) | Give the test submission its own time limit | app | neskor | S | — | done | COMMIT |
 | [T34](./34-uncollected-result.md) | End a finished test whose result the studio cannot collect | app | neskor | M | — | todo | — |
 | [T35](./35-docker-engine-address.md) | Refuse a loopback engine address when the studio runs in Docker | infra | neskor | M | — | todo | — |
 | [T36](./36-compare-wrong-size.md) | End the confirmation when compare finds a file of another size | app | neskor | S | — | todo | — |
