@@ -736,8 +736,10 @@ function setTestOutcome(record, model, test, outcome, at) {
   if (result) test.result = result;
   if (outcome.words) test.playback = { at, words: outcome.words };
   if (state === 'failed' || state === 'stopped') {
-    removeConfirmation(record, model, state === 'failed' ? 'test_failed' : 'test_stopped', model, at);
-    if (model === 'image' && state === 'failed') removeConfirmation(record, 'video', 'test_failed', 'image', at);
+    const reason = state === 'failed' ? 'test_failed' : 'test_stopped';
+    removeConfirmation(record, model, reason, model, at);
+    // The video is made from a confirmed test image, so it does not stay confirmed without one.
+    if (model === 'image') removeConfirmation(record, 'video', reason, 'image', at);
   }
   if (state === 'succeeded') {
     const modelState = record.models[model];

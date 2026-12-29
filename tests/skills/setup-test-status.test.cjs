@@ -298,3 +298,33 @@ test('stopping a finished job reports its real result when the studio has it', a
   f.job.proof = { ...result, file: '/tmp/test.png', opens: true };
   assert.equal((await testCancel(f.options)).state, 'succeeded');
 });
+
+test('a stopped image test leaves neither model confirmed, while an unknown one changes nothing', async (t) => {
+  const { testCancel, testStatus } = load();
+  const confirm = (f, ...confirmed) => rules.updateRecord((record) => {
+    for (const model of confirmed) record.models[model].confirmation = { at: started, studioModelId: model,
+      testId: 'test-' + randomUUID(), provenBy: 'tool', result };
+  }, f.directory);
+  const both = await fixture(t);
+  await confirm(both, 'image', 'video');
+  assert.equal((await testCancel(both.options)).state, 'stopped');
+  const { image, video } = rules.readRecord(both.directory).models;
+  assert.deepEqual([image.confirmation, image.removal.reason], [undefined, 'test_stopped']);
+  assert.deepEqual([video.confirmation, video.removal?.reason, video.removal?.detail], [undefined, 'test_stopped', 'image']);
+
+  const alone = await fixture(t);
+  await confirm(alone, 'image');
+  await testCancel(alone.options);
+  assert.equal(rules.readRecord(alone.directory).models.video.removal, undefined);
+
+  const unknown = await fixture(t, 'image', 'starting');
+  await confirm(unknown, 'image', 'video');
+  assert.equal((await testStatus(unknown.options)).state, 'unknown');
+  assert.ok(rules.modelIds.every((model) => rules.readRecord(unknown.directory).models[model].confirmation));
+
+  const clip = await fixture(t, 'video');
+  await confirm(clip, 'video');
+  await testCancel(clip.options);
+  assert.ok(rules.readRecord(clip.directory).models.image.confirmation);
+  assert.equal(rules.readRecord(clip.directory).models.video.confirmation, undefined);
+});

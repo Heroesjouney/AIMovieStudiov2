@@ -761,7 +761,7 @@
         "tests/skills/setup-test-status.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/37-stopped-image-test.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T38",

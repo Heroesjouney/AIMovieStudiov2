@@ -202,7 +202,7 @@ A confirmation is removed in the **same write** that records any of these:
 
 - one of the model's files is missing or differs from its `files` entry in path, size, or date;
 - the engine folder is gone, the director says the engine is not installed, or the engine now runs from another folder (affects both models);
-- a new test of the model failed or was stopped.
+- a new test of the model failed or was stopped. A failed or stopped image test ends the video confirmation too, with the same reason and `image` as the detail.
 
 A silent engine and a test with an unknown result remove nothing.
 

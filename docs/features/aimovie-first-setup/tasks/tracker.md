@@ -44,7 +44,7 @@
 | [T34](./34-uncollected-result.md) | End a finished test whose result the studio cannot collect | app | neskor | M | — | done | COMMIT |
 | [T35](./35-docker-engine-address.md) | Refuse a loopback engine address when the studio runs in Docker | infra | neskor | M | — | done | COMMIT |
 | [T36](./36-compare-wrong-size.md) | End the confirmation when compare finds a file of another size | app | neskor | S | — | done | COMMIT |
-| [T37](./37-stopped-image-test.md) | Treat a stopped image test like a failed one | domain | neskor | S | — | todo | — |
+| [T37](./37-stopped-image-test.md) | Treat a stopped image test like a failed one | domain | neskor | S | — | done | COMMIT |
 | [T38](./38-older-test-consent.md) | Ignore test agreements older than the latest attempt | domain | neskor | S | — | todo | — |
 | [T39](./39-finish-reasons.md) | Give finish its real reason and document setup.failed | app | neskor | S | — | todo | — |
 | [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | neskor | S | — | todo | — |

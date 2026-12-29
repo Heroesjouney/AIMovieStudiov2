@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup-rules.cjs", "docs/featu
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T37 — Treat a stopped image test like a failed one
@@ -83,9 +83,9 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Write the failing test: both models confirmed, the image is tested again and stopped — `tests/skills/setup-test-status.test.cjs`
-- [ ] Remove the video confirmation for both outcomes in `setTestOutcome`, with the matching reason — `scripts/setup-rules.cjs`
-- [ ] Correct the rule — `data-model.md`
+- [x] Write the failing test: both models confirmed, the image is tested again and stopped — `tests/skills/setup-test-status.test.cjs`
+- [x] Remove the video confirmation for both outcomes in `setTestOutcome`, with the matching reason — `scripts/setup-rules.cjs`
+- [x] Correct the rule — `data-model.md`
 
 ## Edge cases
 
@@ -97,8 +97,8 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] A test in setup-test-status.test.cjs shows that a stopped image test leaves neither model confirmed and an unknown one changes nothing
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] A test in setup-test-status.test.cjs shows that a stopped image test leaves neither model confirmed and an unknown one changes nothing
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed
