@@ -557,7 +557,7 @@ function takeRecipe(record, take, earlier) {
   return { recipe, recipeDifferences: differences };
 }
 
-async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, shotId, continuation } = {}) {
+async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, shotId, continuation, outsidePlan = false } = {}) {
   const base = operationClasses[name] ?? 'unknown';
   if (base === 'unknown') refuse('operation.unclassified', 'This operation has no policy', { operation: name });
   if (base === 'read') return null;
@@ -608,7 +608,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   const before = upload ? await mediaHash(upload.id) && { id: upload.id, file: upload.id }
     : startingShot || /^(?:create_|upload_)/.test(name) ? undefined
     : await previousState(name, projectId, objects, project);
-  const step = workStep(data, name, objects, args.body, before);
+  const step = outsidePlan ? null : workStep(data, name, objects, args.body, before);
   if (name === 'generate_shot_frame') await checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId });
   if (continuation) {
     assertAvailable(data, { session, objects: [{ type: 'shot', id: continuation }] });
@@ -1122,10 +1122,13 @@ async function submit(name, args, permit) {
   }
   let decision;
   const response = await call(name, requestArgs, { permit, shotId: name === 'generate_camera_angles' ? shot_id : undefined, assetToSave: save?.asset_id, record,
-    onDecision: (value) => { decision = value; } });
+    onDecision: (value) => {
+      decision = value;
+      // Saved together with the job, so that a later session still knows the source.
+      if (value?.continuation) record.source_shot_id = value.continuation;
+    } });
   record.result = response.generation ?? response;
   if (response.shot) record.shot_id = response.shot.id;
-  if (decision?.continuation) record.source_shot_id = decision.continuation;
   if (record.result.status === 'failed') {
     refusedGeneration(record.result);
   }
@@ -1135,8 +1138,9 @@ async function submit(name, args, permit) {
   const holder = { key: decision.key, data: journal.read(decision.key), entry: decision.reservation };
   const look = await inspectRecipe(project_id, record, args);
   if (look) record.look = look;
+  // Waiting may be interrupted, so what is known now is saved first.
+  const result = updateJob(holder, record);
   if (flags['submit-only']) {
-    const result = updateJob(holder, record);
     return { ...pendingJob(holder, record), ...result };
   }
   return resumeJob({ project_id, reservation_id: decision.reservation.id }, record);

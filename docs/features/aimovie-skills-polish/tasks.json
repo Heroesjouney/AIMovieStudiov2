@@ -797,7 +797,7 @@
         "tests/skills/jobs.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/36-continuation-record.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T37",

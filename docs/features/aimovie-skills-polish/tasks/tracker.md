@@ -43,7 +43,7 @@
 | [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | neskor | S | T4 | done | COMMIT |
 | [T34](./34-step-fingerprints.md) | Tie a clip or reference step to its own objects | app | neskor | M | T27, T28 | done | COMMIT |
 | [T35](./35-work-outside-plan.md) | Keep changes outside the plan away from planned steps | app | neskor | M | T34 | done | COMMIT |
-| [T36](./36-continuation-record.md) | Keep the planned step and the source shot of a continuation | app | neskor | M | T30, T35 | todo | — |
+| [T36](./36-continuation-record.md) | Keep the planned step and the source shot of a continuation | app | neskor | M | T30, T35 | done | COMMIT |
 | [T37](./37-studio-description.md) | Accept the first description that the studio writes | app | neskor | S | T34 | todo | — |
 | [T38](./38-full-losses.md) | Name every loss and keep the previous state | app | neskor | M | T23 | todo | — |
 | [T39](./39-results-and-reasons.md) | Collect every saved result and report the real outcome | app | neskor | M | T24, T25, T32 | todo | — |

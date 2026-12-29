@@ -84,7 +84,7 @@ test('a colliding Cyrillic name is refused without calling create_project', asyn
   assert.equal(fake.count('create_project_api_projects__post'), 0);
 });
 
-const { localFilm, step } = require('./helpers/film.cjs');
+const { localFilm, step, stepId } = require('./helpers/film.cjs');
 
 test('selecting another source take reopens the finished continuation', async (t) => {
   const film = await localFilm(t, { steps: [step(1, 'take_approved')] });
@@ -222,4 +222,56 @@ test('unknown fields stop a command before it does anything', async (t) => {
     assert.equal(error.message, 'Unexpected field ' + field);
   }
   assert.ok(film.fake.requests.every(({ method }) => method === 'GET'));
+});
+
+function continuing(film) {
+  const { fake } = film;
+  const frame = '/assets/forest/shots/prior/last_frame.png';
+  const next = { id: 'next', project_id: 'forest', video_takes: [] };
+  fake.media.set(frame, Buffer.from('rejected'));
+  fake.media.set('/assets/one.mp4', Buffer.from('one'));
+  fake.shots.set('forest', new Map([['next', next], ['prior', { id: 'prior', project_id: 'forest', last_frame_path: frame,
+    video_takes: [{ id: 'one', path: '/assets/one.mp4', selected: true }] }]]));
+  const request = { shot_id: 'next', continue_from: 'prior',
+    body: { prompt: 'Follow', extra_params: { loras: [{ name: 'fog' }] } } };
+  return { next, request };
+}
+
+for (const named of [true, false]) {
+  test('a continuation that stops early leaves its step on the new shot, step named: ' + named, async (t) => {
+    const film = await localFilm(t, { steps: [step(1, 'take_approved', named ? { links: { shotId: 'next' } } : {})] });
+    const { request } = continuing(film);
+    const flags = named ? ['--step', stepId(1)] : [];
+    film.fake.extraction.works = false;
+    await film.fails('generation.no_file', ['clip'], request, flags);
+    const [before] = (await film.read()).plan.steps;
+    assert.deepEqual([before.status, before.links ?? {}], ['todo', named ? { shotId: 'next' } : {}]);
+    film.fake.extraction.works = true;
+    const sent = await film.ok(['clip'], request, ['--submit-only', ...flags]);
+    assert.deepEqual([sent.step.id, sent.outsidePlan], [stepId(1), false]);
+    const [after] = (await film.read()).plan.steps;
+    assert.equal(after.links.shotId, 'next');
+  });
+}
+
+test('a continuation resumed after a failed check knows its source and what could not be confirmed', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'take_approved')] });
+  const { next, request } = continuing(film);
+  let available = false;
+  film.fake.respond('generate_shot_video_api_shots_video_post', () => ({ job_id: 'video', take_id: 'made', status: 'processing' }));
+  film.fake.respond('check_video_status_api_shots_video_status__job_id__get', () => {
+    if (!available) throw Object.assign(new Error('busy'), { status: 500 });
+    const take = { id: 'made', path: '/assets/made.mp4', model_id: 'ltx_video_2_3', selected: true };
+    next.video_takes = [take];
+    film.fake.media.set(take.path, Buffer.from('made'));
+    return { status: 'completed', video_url: take.path };
+  });
+  const sent = await film.ok(['clip'], request);
+  assert.equal(sent.outcome, 'in_progress');
+  assert.equal((await film.read()).reservations[0].job.source_shot_id, 'prior');
+  available = true;
+  const done = await film.ok(['resume'], { reservation_id: sent.reservation.id });
+  assert.deepEqual(done.recipeDifferences, [{ field: 'addOns', requested: [{ name: 'fog' }], saved: null }]);
+  const [{ links }] = (await film.read()).plan.steps;
+  assert.deepEqual([links.shotId, links.sourceShotId], ['next', 'prior']);
 });

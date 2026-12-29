@@ -73,7 +73,8 @@ async function storyboard(command,args,call,submit,preflight,refuse,{cancelUnsen
     try {
       if (selected) {
         const before = await mediaVersion(earlier.last_frame_path);
-        await call('select_video_take', { project_id, query: { shot_id: continuation, take_id: selected.id } });
+        await call('select_video_take', { project_id, query: { shot_id: continuation, take_id: selected.id } },
+          { outsidePlan: true });
         const { last_frame_path: frame } = await call('get_shot', { project_id, path: { shot_id: continuation } });
         const version = await mediaVersion(frame);
         // An unchanged file may still be the last frame of a rejected take.

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs",".agents/skills/aim
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T36 — Keep the planned step and the source shot of a continuation
@@ -50,8 +50,8 @@ A fix from the [second review of 2026-12-29](../_review/review-2026-12-29-2.md).
 
 ## Definition of Done
 
-- [ ] a failed or interrupted continuation keeps its step on the new shot, and a resumed one still knows its source and recipe differences
-- [ ] the new tests fail before the fix and pass after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] a failed or interrupted continuation keeps its step on the new shot, and a resumed one still knows its source and recipe differences
+- [x] the new tests fail before the fix and pass after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed
