@@ -380,9 +380,9 @@ When a prepared generation stops before it is sent, its reservation ends, the co
 | `consent.required` | 2 | See below |
 | `reservation.session_required` | 2 | `suggested` name |
 | `reservation.conflict` | 2 | `reservation`: `id`, `session`, `startedAt`, `stepId`, `objects`. Ask whether that session still works |
-| `generation.failed` | 1 | `reason`, `saved` parts if any. The reservation has ended |
+| `generation.failed` | 1 | `reason` in the studio's own words, `saved` parts if any. The reservation has ended |
 | `generation.no_file` | 1 | The job finished without a file. For sound, offer a ready file. For `continue_from`, `shot_id` names the source whose last frame was not written. The reservation has ended |
-| `generation.unknown_result` | 3 | `reservation`. The step is `unknown_result` and stays reserved |
+| `generation.unknown_result` | 3 | `reservation`. The step is `unknown_result` and stays reserved. An agreed deletion or replacement whose answer is lost ends the same way |
 
 `consent.required`:
 
@@ -417,6 +417,7 @@ Input: `{"project_id", "reservation_id"}`, or the full job record as today.
 - When waiting ends before the job does, `outcome` is `in_progress`. That is not an error and the reservation stays.
 - "Job not found" gives `generation.unknown_result`, never `generation.failed`.
 - Nothing is submitted again automatically.
+- When the studio could not download a finished video, the result has `takeId`, `url`, and `"temporary": true` instead of a path, and the step becomes `needs_recheck`. The address may expire, so the video should be saved into the film before it is approved. A signed address is hidden.
 
 ### `review`
 
@@ -459,7 +460,7 @@ Journals in `otherFilms` are not offered again. A review of a film never checks 
 
 **Review of one reservation.** Input adds `"reservation_id"` and `"session_ended": true`, which is given only after the director said that the other session no longer works. The gateway reads saved objects. If nothing is saved and there is a job record that is not a long take, it checks every part of that job once. Output: `{"finding", "saved", "reservation", "key", "revision"}`, with the values of `finding` listed under `release`. The reservation stays until `release`. If the finding is `still_running`, review it again later instead of releasing it.
 
-`saved` lists the results. An item with `"possible": true` is a sound saved after the lost request, which may belong to other work. An item with `"temporary": true` was made but is not stored in the film yet. An abandoned long take without a saved result gives `not_checked`, because checking it would start its next part. Look in the studio, then release it after the director confirms that it has stopped.
+`saved` lists the results. An item with `"possible": true` is a sound saved after the lost request, which may belong to other work. An item with `"temporary": true` was made but is not stored in the film yet. An abandoned long take without a saved result gives `not_checked`, because checking it would start its next part. Look in the studio, then release it after the director confirms that it has stopped. A lost deletion or replacement also gives `not_checked`: only the object in `reservation.objects` shows whether it took place.
 
 ### `confirm`
 

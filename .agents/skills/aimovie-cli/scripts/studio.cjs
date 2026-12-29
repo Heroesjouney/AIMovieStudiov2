@@ -462,7 +462,7 @@ function requireHeldJob(data, name, jobId, modelId) {
 async function mediaVersion(file) {
   const content = await mediaHash(file);
   if (!content) return null;
-  const { headers } = await request(new URL(file, origin), { method: 'HEAD' });
+  const { headers } = await request(assetUrl(file), { method: 'HEAD' });
   return [content, headers.get('etag'), headers.get('last-modified')].join(' ');
 }
 
@@ -473,10 +473,15 @@ function cancelUnsent(decision) {
     step: step ? { status: step.status, obstacle: step.obstacle, skip: step.skip } : undefined });
 }
 
+// The studio names a file as it is on disk, so its name may hold characters that split a URL.
+function assetUrl(file) {
+  return new URL(file.replace(/[?#]|%(?![0-9a-f]{2})/gi, encodeURIComponent), origin);
+}
+
 async function mediaHash(file) {
   if (typeof file !== 'string' || !file.startsWith('/assets/')) return null;
-  const url = new URL(file, origin);
-  if (!url.pathname.startsWith('/assets/') || url.search || url.hash) return null;
+  const url = assetUrl(file);
+  if (!url.pathname.startsWith('/assets/')) return null;
   try {
     const response = await request(url);
     const hash = createHash('sha256');
@@ -890,7 +895,8 @@ async function doneSnapshots(projectId, data, read) {
 }
 
 async function recordMutation(name, args, decision, result) {
-  if (!decision || decision.jobCheck || !decision.project || ['failed', 'partial_failure', 'error'].includes(result?.status)) return;
+  if (!decision || decision.jobCheck || !decision.project) return;
+  if (['failed', 'partial_failure', 'error'].includes((result?.generation ?? result)?.status)) return;
   const { project, data, step, reservation } = decision;
   const projectId = project.projectId;
   const target = writeTarget(name, decision, result);
@@ -1050,9 +1056,9 @@ async function call(name, args = {}, internal = {}) {
     if (decision?.reservation && !decision.jobCheck) {
       if (error.details?.status >= 400 && error.details.status < 500) {
         journal.finishReservation({ key: decision.key, reservationId: decision.reservation.id, session, finding: 'failed' });
-      } else if (defaultModels[name]) {
+      } else {
         const holder = { key: decision.key, entry: decision.reservation };
-        uncertainJob(holder, null, 'The submission response was lost');
+        uncertainJob(holder, null, 'The studio’s answer was lost');
       }
     }
     throw error;
@@ -1061,7 +1067,7 @@ async function call(name, args = {}, internal = {}) {
   try {
     result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
   } catch (error) {
-    if (decision?.reservation && !decision.jobCheck && defaultModels[name]) {
+    if (decision?.reservation && !decision.jobCheck) {
       uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The submission response was incomplete');
     }
     throw error;
@@ -1125,8 +1131,14 @@ const jobs = {
   start_audio_job: ['get_audio_job_status'],
   render_timeline: ['get_render_status']
 };
+function failureReason({ error_message: detail, error, message, sub_jobs: parts = [], status }) {
+  const failed = parts.find((part) => part.status !== 'completed');
+  const reason = detail || error || message || (failed && failureReason(failed)) || status || 'submission_failed';
+  return clean((typeof reason === 'string' ? reason : JSON.stringify(reason)).slice(0, 1500));
+}
+
 function refusedGeneration(result) {
-  const reason = clean(String(result.error_message ?? result.error ?? 'submission_failed').slice(0, 1500));
+  const reason = failureReason(result);
   refuse('generation.failed', 'The studio reported a failed generation.', { reason, saved: null }, 1);
 }
 
@@ -1394,7 +1406,7 @@ async function resumeJob(input, immediate, finishOnly = false) {
   }
   const statusValue = record.result.status;
   if (!['completed', 'partial_failure'].includes(statusValue)) {
-    failedJob(holder, record, 'generation.failed', statusValue);
+    failedJob(holder, record, 'generation.failed', failureReason(record.result));
   }
   let saved;
   try {
@@ -1410,7 +1422,7 @@ async function resumeJob(input, immediate, finishOnly = false) {
   const read = cachedReader(project.projectId);
   const effects = saved ? await jobEffects(project.projectId, holder, record, { target, before, saved, read }) : undefined;
   if (statusValue === 'partial_failure') {
-    failedJob(holder, record, 'generation.failed', 'Some parts did not finish', saved, effects);
+    failedJob(holder, record, 'generation.failed', 'Some parts did not finish: ' + failureReason(record.result), saved, effects);
   }
   const filePath = saved?.path ?? saved?.frame_image_path ?? saved?.[0]?.primary_image;
   let confirmation;
@@ -1448,7 +1460,16 @@ async function finishedTake(project_id, shot_id, result) {
   const shot = await call('get_shot', { project_id, path: { shot_id } });
   const take = shot.video_takes?.find((item) =>
     (result.take_id && item.id === result.take_id) || (result.video_url && item.path === result.video_url));
-  return take?.path && await mediaHash(take.path) ? { ...take, takeId: take.id } : null;
+  return take ? storedTake(take) : null;
+}
+
+// When the studio cannot download a finished video, the take keeps the provider's address, which expires.
+async function storedTake(take) {
+  if (/^https?:\/\//i.test(take.path ?? '')) {
+    const { path: url, ...rest } = take;
+    return { ...rest, takeId: take.id, url, temporary: true };
+  }
+  return await mediaHash(take.path) ? { ...take, takeId: take.id } : null;
 }
 
 async function materialize(record) {
@@ -1575,7 +1596,8 @@ async function confirmSavedOutcome(data, entry, parts = []) {
     const matches = results.some((result) => (result.take_id && take.id === result.take_id)
       || (result.video_url && take.path === result.video_url))
       || (journal.studioTime(take.created_at) >= since && (!entry.modelId || take.model_id === entry.modelId));
-    if (matches && await mediaHash(take.path)) output.push(take);
+    const found = matches && await storedTake(take);
+    if (found) output.push(found);
   }
   // Work the director agreed to replace was there before the job, so it is not the result.
   const replaced = (data.consents?.find(({ id }) => id === entry.consentId)?.items ?? []).flatMap(({ loses }) => loses ?? []);
@@ -1612,6 +1634,8 @@ async function reviewReservation(args, data) {
   let saved = await confirmSavedOutcome(data, entry);
   if (saved.length) return { finding: 'result_saved', saved, ...summary };
   const record = entry.job;
+  // Only the object itself shows whether a lost change or deletion took place.
+  if (!jobs[entry.operation]) return { finding: 'not_checked', saved, ...summary };
   if (!record?.result?.job_id) return { finding: 'not_found', saved, ...summary };
   // Checking a long take starts its next part, so its state cannot be read safely.
   if (entry.operation === 'generate_long_take') return { finding: 'not_checked', saved, ...summary };
@@ -1688,7 +1712,7 @@ const editorHandoff = { soundIncluded: false, relinkNeeded: true };
 
 function vaultPath(value) {
   try {
-    const url = new URL(value, origin);
+    const url = /^\/(?:api\/)?assets\//.test(value) ? assetUrl(value) : new URL(value, origin);
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
       !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
     const pathname = url.pathname.replace(/^\/api\/assets\//, '/assets/');
@@ -1973,7 +1997,7 @@ async function finishRender(holder, job, intent, once = false) {
   }
   if (result.status !== 'completed') {
     recordExport(intent, holder, { draft, differences: [], finding: 'failed' });
-    refuse('generation.failed', 'The studio did not finish the render', { reason: result.status }, 1);
+    refuse('generation.failed', 'The studio did not finish the render', { reason: failureReason(result) }, 1);
   }
   const file = vaultPath(result.video_url);
   if (!file) {
@@ -2075,7 +2099,7 @@ async function main() {
   if (command === 'confirm') return print(await confirmSteps(args));
   if (command === 'download') {
     check(flags.out && args.url?.startsWith('/assets/'), 'Expected /assets/ URL and --out');
-    const url = new URL(args.url, origin);
+    const url = assetUrl(args.url);
     check(url.pathname.startsWith('/assets/'), 'Invalid asset path');
     const response = await request(url);
     await pipeline(response.body, fs.createWriteStream(flags.out,{flags:'wx'}));

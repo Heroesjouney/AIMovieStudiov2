@@ -262,3 +262,96 @@ test('speech is made only by the job that can be resumed', async (t) => {
   assert.equal(refusal.useInstead, 'start_audio_job');
   assert.equal(film.fake.count('generate_tts_api_audio_tts_post'), 0);
 });
+
+function openShot(film, extra = {}) {
+  const shot = { id: 'opening', project_id: 'forest', video_takes: [], ...extra };
+  film.fake.shots.set('forest', new Map([['opening', shot]]));
+  return shot;
+}
+const lastStep = async (film) => (await film.read()).plan.steps[0];
+
+test('a refused variation is a failed generation, not a change', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'frame_saved')] });
+  openShot(film, { frame_image_path: '/assets/f.png' });
+  film.fake.respond('generate_shot_variation_api_shots_variation_post', () =>
+    ({ shot: { id: 'new', video_takes: [] }, generation: { status: 'failed', error_message: 'No memory' } }));
+  for (const command of ['job', 'call']) {
+    const failure = await film.fails('generation.failed', [command, 'generate_shot_variation'],
+      { body: { source_shot_id: 'opening', name: 'Closer', prompt: 'Closer' } });
+    assert.deepEqual([failure.reason, failure.exitCode], ['No memory', 1]);
+  }
+  assert.deepEqual((await film.read()).reservations, []);
+  assert.equal((await lastStep(film)).status, 'todo');
+});
+
+test('an image with special characters in its name is collected later with its description', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'asset_image_saved')] });
+  const save = { name: 'Tom & Jerry? #2', asset_type: 'prop', description: 'Two toys: cat & mouse' };
+  film.fake.scriptJob([{ status: 'completed', image_urls: ['http://127.0.0.1:8188/toys.png'] }]);
+  const sent = await film.ok(['job', 'generate_image'], { query: { prompt: 'Toys' }, save }, ['--submit-only']);
+  const done = await film.ok(['resume'], { reservation_id: sent.reservation.id });
+  assert.deepEqual([done.step.status, done.result[0].name, done.result[0].description], ['done', save.name, save.description]);
+});
+
+test('a sound with a special character in its name is found', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'sound_saved')] });
+  const audio_url = '/assets/forest/audio/j/Line #2, 50%?.wav';
+  film.fake.media.set('/assets/forest/audio/j/' + encodeURIComponent('Line #2, 50%?.wav').replace('%2C', ','), Buffer.from('voice'));
+  film.fake.respond('start_audio_job_api_audio_job_post', () => ({ job_id: 'j', status: 'processing' }));
+  film.fake.respond('get_audio_job_status_api_audio_status__job_id__get', () => ({ job_id: 'j', status: 'completed', audio_url }));
+  const done = await film.ok(['job', 'start_audio_job'], { body: { text: 'Hi', clip_name: 'Line #2, 50%?' } });
+  assert.deepEqual([done.step.status, done.result.path], ['done', audio_url]);
+  assert.equal((await lastStep(film)).links.path, audio_url);
+  assert.deepEqual((await film.ok(['review'])).differences, []);
+});
+
+test('a take that the studio left at the provider is reported and not offered again', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'take_approved', { links: { shotId: 'opening' } })] });
+  const shot = openShot(film);
+  const url = 'https://cdn.example/x.mp4';
+  film.fake.respond('generate_shot_video_api_shots_video_post', () => ({ job_id: 'j', take_id: 'far', status: 'processing' }));
+  film.fake.respond('check_video_status_api_shots_video_status__job_id__get', () => {
+    shot.video_takes = [{ id: 'far', path: url, model_id: 'ltx_video_2_3', selected: true, created_at: new Date().toISOString() }];
+    return { status: 'completed', video_url: url };
+  });
+  const request = { body: { shot_id: 'opening', prompt: 'Fog' } };
+  const done = await film.ok(['job', 'generate_shot_video'], request);
+  assert.deepEqual([done.outcome, done.result.takeId, done.result.url, done.result.temporary], ['done', 'far', url, true]);
+  assert.deepEqual([done.step.status, (await lastStep(film)).links.takeId], ['needs_recheck', 'far']);
+  shot.video_takes = [];
+  const lost = await film.ok(['job', 'generate_shot_video'], request, ['--submit-only']);
+  shot.video_takes = [{ id: 'far', path: url, selected: true, created_at: new Date().toISOString() }];
+  const found = await film.ok(['review'], { reservation_id: lost.reservation.id, session_ended: true });
+  assert.equal(found.finding, 'result_saved');
+  assert.deepEqual([found.saved[0].takeId, found.saved[0].temporary], ['far', true]);
+});
+
+test('the studio’s own reason for a failure is passed on', async (t) => {
+  const film = await localFilm(t);
+  openShot(film, { frame_image_path: '/assets/f.png' });
+  const video = [['job', 'generate_shot_video'], { body: { shot_id: 'opening', prompt: 'Fog' } }];
+  film.fake.scriptJob([{ status: 'failed', error_message: 'Out of memory' }]);
+  assert.equal((await film.fails('generation.failed', ...video)).reason, 'Out of memory');
+  assert.equal((await film.read()).history.at(-1).reason, 'Out of memory');
+  film.fake.scriptJob([{ status: 'failed', error: 'Missing model' }]);
+  assert.equal((await film.fails('generation.failed', ...video)).reason, 'Missing model');
+  film.fake.respond('start_audio_job_api_audio_job_post', () => ({ job_id: 'q', status: 'failed', message: 'Voice file missing' }));
+  assert.equal((await film.fails('generation.failed', ['job', 'start_audio_job'], { body: { text: 'Hi' } })).reason, 'Voice file missing');
+});
+
+test('an agreed change whose answer is lost has an unknown outcome and stays reserved', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'shot_saved', { links: { shotId: 'opening' } })] });
+  openShot(film);
+  film.fake.respond('delete_shot_api_shots__project_id___shot_id__delete', () => {
+    throw Object.assign(new Error('Disk busy'), { status: 500 });
+  });
+  const request = [['call', 'delete_shot'], { path: { shot_id: 'opening' } }, ['--step', stepId]];
+  await film.consent(await film.fails('consent.required', ...request));
+  const failure = await film.fails('generation.unknown_result', ...request);
+  assert.equal(failure.exitCode, 3);
+  const { reservations: [held] } = await film.read();
+  assert.equal(failure.reservation.id, held.id);
+  assert.equal((await lastStep(film)).status, 'unknown_result');
+  const found = await film.ok(['review'], { reservation_id: held.id, session_ended: true });
+  assert.deepEqual([found.finding, found.saved], ['not_checked', []]);
+});

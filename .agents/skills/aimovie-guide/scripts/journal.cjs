@@ -738,8 +738,10 @@ const jobFields = new Set([
   'name', 'operation', 'job_id', 'sub_job_id', 'project_id', 'shot_id', 'model_id', 'status',
   'result', 'sub_jobs', 'save', 'asset_id', 'asset_type', 'path', 'output_path', 'output_url',
   'video_url', 'audio_url', 'image_url', 'image_urls', 'images', 'take_id', 'source_shot_id', 'seed', 'width', 'height',
-  'index', 'angle', 'generator', 'clip_name',
+  'index', 'angle', 'generator', 'clip_name', 'description',
 ]);
+// Words chosen by the director may hold any character, unlike a link.
+const textFields = new Set(['name', 'description', 'clip_name']);
 
 function cleanJobRecord(value, field) {
   if (Array.isArray(value)) return value.flatMap((item) => {
@@ -753,6 +755,8 @@ function cleanJobRecord(value, field) {
       return cleaned === undefined ? [] : [[key, cleaned]];
     }));
   }
+  if (typeof value === 'string' && value.startsWith('/assets/')) return value;
+  if (typeof value === 'string' && textFields.has(field) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value;
   if (typeof value === 'string' && (/(?:^[a-z][a-z0-9+.-]*:\/\/|[?&#])/.test(value)
     || ((field?.endsWith('_url') || field?.endsWith('_urls')) && !value.startsWith('/assets/')))) return undefined;
   return value;
