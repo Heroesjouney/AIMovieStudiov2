@@ -93,7 +93,16 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
     };
   }
 
+  // Like the real studio, a failed extraction leaves the previous frame file in place.
+  const extraction = { works: true };
+  const versions = new WeakMap();
+  function etag(content) {
+    if (!versions.has(content)) versions.set(content, randomUUID());
+    return '"' + versions.get(content) + '"';
+  }
+
   function pickTake(shot, take) {
+    if (!extraction.works) return;
     shot.last_frame_path = `/assets/${shot.project_id}/shots/${shot.id}/last_frame.png`;
     media.set(shot.last_frame_path, Buffer.from(take.id));
   }
@@ -215,6 +224,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
       };
       requests.push(request);
       if (!route && (method === 'GET' || method === 'HEAD') && media.has(path)) {
+        response.setHeader('ETag', etag(media.get(path)));
         response.end(method === 'HEAD' ? undefined : media.get(path));
         return;
       }
@@ -249,7 +259,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
   }
   const url = `http://127.0.0.1:${server.address().port}`;
   return {
-    url, progressDir, requests, projects, scenes, shots, assets, timelines, media,
+    url, progressDir, requests, projects, scenes, shots, assets, timelines, media, extraction,
     count: (operationId) => requests.filter((request) => request.operationId === operationId).length,
     restart: () => jobs.clear(),
     respond: (operationId, responder) => responses.set(operationId, responder),

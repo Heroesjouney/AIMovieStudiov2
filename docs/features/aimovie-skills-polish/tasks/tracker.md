@@ -37,7 +37,7 @@
 | [T27](./27-match-steps.md) | Credit work to the step it belongs to | app | neskor | M | T11, T12 | done | COMMIT |
 | [T28](./28-reopen-steps.md) | Reopen steps when what they were made from changes | app | neskor | M | T9, T13 | done | COMMIT |
 | [T29](./29-film-identity.md) | Link projects without a date and check names before creation | app | neskor | S | T8, T10 | done | COMMIT |
-| [T30](./30-continuation-source.md) | Continue only from the selected take | app | neskor | M | T13 | todo | — |
+| [T30](./30-continuation-source.md) | Continue only from the selected take | app | neskor | M | T13 | done | COMMIT |
 | [T31](./31-export-proof.md) | Check every render and name sound that export loses | app | neskor | M | T16, T17 | todo | — |
 | [T32](./32-command-contract.md) | Refuse unknown fields and align commands with the contract | app | neskor | M | T18, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31 | todo | — |
 | [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | neskor | S | T4 | todo | — |

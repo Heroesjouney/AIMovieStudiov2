@@ -364,6 +364,21 @@ function requireHeldJob(data, name, jobId, modelId) {
   return entry;
 }
 
+// The studio rewrites a file in place, so equal content alone does not show that it is fresh.
+async function mediaVersion(file) {
+  const content = await mediaHash(file);
+  if (!content) return null;
+  const { headers } = await request(new URL(file, origin), { method: 'HEAD' });
+  return [content, headers.get('etag'), headers.get('last-modified')].join(' ');
+}
+
+function cancelUnsent(decision) {
+  if (!decision?.reservation || decision.sent) return;
+  const { step } = decision;
+  journal.cancelReservation({ key: decision.key, reservationId: decision.reservation.id, session, ...decision.consented,
+    step: step ? { status: step.status, obstacle: step.obstacle, skip: step.skip } : undefined });
+}
+
 async function mediaHash(file) {
   if (typeof file !== 'string' || !file.startsWith('/assets/')) return null;
   const url = new URL(file, origin);
@@ -578,7 +593,8 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     request.key = created.key;
   }
   const reserved = journal.reserve(request);
-  return { project, data, step, before, objects, continuation, key: reserved.key, reservation: reserved.reservation };
+  return { project, data, step, before, objects, continuation, consented: { object: target, count },
+    key: reserved.key, reservation: reserved.reservation };
 }
 
 function jsonSafe(value) {
@@ -924,6 +940,7 @@ async function call(name, args = {}, internal = {}) {
   }
   if (search.size) url += '?' + search;
   let res;
+  if (decision) decision.sent = true;
   try {
     res = await request(url, init);
   } catch (error) {
@@ -1923,7 +1940,7 @@ async function main() {
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
     {
       const result = await storyboard(command, args, call, submit, (name, payload, details) =>
-        call(name, payload, { preflight: true, ...details }), refuse);
+        call(name, payload, { preflight: true, ...details }), refuse, { cancelUnsent, mediaVersion });
       return print(result?.outcome ? result : printable(result));
     }
   if (command === 'call') return print(printable(await call(operation,args)));

@@ -366,7 +366,9 @@ Reads return the studio's answer as today. Every recorded command returns:
 
 ### Generation
 
-Input is as today, with one addition: `clip` accepts `continue_from`, the ID of an earlier shot. The gateway selects that shot's already selected take again, so that the studio takes the last frame from it, and uses this frame as the first frame.
+Input is as today, with one addition: `clip` accepts `continue_from`, the ID of an earlier shot. The gateway selects that shot's already selected take again, so that the studio takes the last frame from it, and uses this frame as the first frame. The destination needs no frame of its own, and the establishing frame of its scene stays among the references. If the studio does not write a fresh last frame, the command stops with `generation.no_file` before sending anything.
+
+When a prepared generation stops before it is sent, its reservation ends, the consent stays unused, and the step returns to its earlier status.
 
 | Code | Exit | `details` and next action |
 |---|---|---|
@@ -377,7 +379,7 @@ Input is as today, with one addition: `clip` accepts `continue_from`, the ID of 
 | `reservation.session_required` | 2 | `suggested` name |
 | `reservation.conflict` | 2 | `reservation`: `id`, `session`, `startedAt`, `stepId`, `objects`. Ask whether that session still works |
 | `generation.failed` | 1 | `reason`, `saved` parts if any. The reservation has ended |
-| `generation.no_file` | 1 | The job finished without a file. For sound, offer a ready file. The reservation has ended |
+| `generation.no_file` | 1 | The job finished without a file. For sound, offer a ready file. For `continue_from`, `shot_id` names the source whose last frame was not written. The reservation has ended |
 | `generation.unknown_result` | 3 | `reservation`. The step is `unknown_result` and stays reserved |
 
 `consent.required`:

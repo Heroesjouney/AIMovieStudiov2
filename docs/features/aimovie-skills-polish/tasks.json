@@ -655,7 +655,7 @@
         "tests/skills/inputs.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/30-continuation-source.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T31",

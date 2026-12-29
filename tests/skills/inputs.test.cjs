@@ -142,3 +142,56 @@ test('a film without a stable creation date works after the director links it', 
   assert.equal(made.step.status, 'done');
   assert.equal((await film.ok(['review'])).key, film.key);
 });
+
+const { remoteStudio } = require('./helpers/film.cjs');
+const videoPost = 'generate_shot_video_api_shots_video_post';
+
+function continued(film, extra = {}) {
+  const last = '/assets/forest/shots/prior/last_frame.png';
+  const take = { id: 'one', path: '/assets/one.mp4', selected: true };
+  film.fake.media.set(take.path, Buffer.from('one'));
+  film.fake.media.set(last, Buffer.from('rejected'));
+  film.fake.scenes.set('forest', new Map([['scene', { id: 'scene', establishing_frame_path: '/assets/establish.png' }]]));
+  film.fake.shots.set('forest', new Map([
+    ['prior', { id: 'prior', project_id: 'forest', scene_id: 'scene', last_frame_path: last, video_takes: [take], ...extra }],
+    ['next', { id: 'next', project_id: 'forest', scene_id: 'scene', video_takes: [] }],
+  ]));
+  return last;
+}
+
+for (const target of ['next', undefined]) {
+  test('a continuation into ' + (target ? 'a shot without a frame' : 'a new shot') + ' keeps the establishing frame', async (t) => {
+    const film = await localFilm(t);
+    const last = continued(film);
+    await film.ok(['clip'], { shot_id: target, scene_id: 'scene', continue_from: 'prior',
+      body: { prompt: 'The camera follows', mode: 'i2v', reference_image_paths: ['/assets/road.png'] } }, ['--submit-only']);
+    const { body } = film.fake.requests.find(({ operationId }) => operationId === videoPost);
+    assert.equal(body.first_frame_path, last);
+    assert.deepEqual(body.reference_image_paths, ['/assets/establish.png', '/assets/road.png']);
+  });
+}
+
+test('a frame left by a rejected take is not used, and nothing is spent or reserved', async (t) => {
+  const film = await localFilm(t, { studio: remoteStudio, steps: [step(1, 'take_approved', { links: { shotId: 'next' } })] });
+  continued(film);
+  const request = [['clip'], { shot_id: 'next', continue_from: 'prior', body: { prompt: 'Follow', model_id: 'fal_seedance_2_5' } }, ['--submit-only']];
+  await film.consent(await film.fails('consent.required', ...request));
+  film.fake.extraction.works = false;
+  const failure = await film.fails('generation.no_file', ...request);
+  assert.equal(failure.shot_id, 'prior');
+  const journal = await film.read();
+  assert.deepEqual(journal.reservations, []);
+  assert.equal(journal.consents[0].items[0].used, 0);
+  assert.equal(journal.plan.steps[0].status, 'todo');
+  assert.equal(film.fake.count(videoPost), 0);
+  film.fake.extraction.works = true;
+  assert.equal((await film.ok(...request)).outcome, 'in_progress');
+  assert.equal(film.fake.count(videoPost), 1);
+});
+
+test('a new shot that cannot be created leaves nothing spent or reserved', async (t) => {
+  const film = await localFilm(t);
+  film.fake.respond('create_shot_api_shots__post', () => { throw Object.assign(new Error('Disk full'), { status: 500 }); });
+  await film.fails('studio.request_failed', ['clip'], { body: { prompt: 'Fog' } }, ['--submit-only']);
+  assert.deepEqual((await film.read()).reservations, []);
+});

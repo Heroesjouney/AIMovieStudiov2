@@ -14,7 +14,7 @@ function shotRecipe(shot) {
     extra_params:{loras,checkpoint_override,megapixels}
   };
 }
-async function storyboard(command,args,call,submit,preflight,refuse) {
+async function storyboard(command,args,call,submit,preflight,refuse,{cancelUnsent,mediaVersion}={}) {
   const {project_id,scene_id,shot_id,asset_id} = args;
   if (!project_id) throw Error('Missing project_id');
   await call('get_project',{project_id});
@@ -43,7 +43,7 @@ async function storyboard(command,args,call,submit,preflight,refuse) {
       body.prompt=[options.style,options.framing,options.lens,options.lighting,options.composition,body.prompt]
         .filter(Boolean).join('. ');
       body.extra_params={megapixels:0.4,...body.extra_params};
-      if (target && ['i2v','ia2v'].includes(body.mode) && !body.first_frame_path) {
+      if (target && !args.continue_from && ['i2v','ia2v'].includes(body.mode) && !body.first_frame_path) {
         body.first_frame_path=(await getShot()).frame_image_path;
         if (!body.first_frame_path) throw Error('Shot has no frame for image-to-video');
       }
@@ -59,26 +59,39 @@ async function storyboard(command,args,call,submit,preflight,refuse) {
       if (!selected) refuse('generation.no_selected_take', 'The earlier shot has no selected take', { shot_id: continuation });
       body.mode ??= 'i2v';
       body.skip_continuity = true;
+      // The studio adds this reference itself only when it also picks the source frame.
+      const sceneId = target ? (await getShot()).scene_id : scene_id;
+      const establishing = sceneId && (sceneId === scene?.id ? scene
+        : await call('get_scene', { project_id, path: { scene_id: sceneId } })).establishing_frame_path;
+      if (establishing) body.reference_image_paths = [...new Set([establishing, ...(body.reference_image_paths ?? [])])];
     }
     let permit;
     if (!target || continuation) {
       permit = await preflight(operation, { project_id, body: { ...body, shot_id: target ?? 'new-shot' } },
         { startingShot: !target, sceneId: scene_id, continuation });
     }
-    if (selected) {
-      await call('select_video_take', { project_id, query: { shot_id: continuation, take_id: selected.id } });
-      const refreshed = await call('get_shot', { project_id, path: { shot_id: continuation } });
-      if (!refreshed.last_frame_path) {
-        refuse('generation.no_file', 'The studio did not extract the selected take’s last frame', { shot_id: continuation }, 1);
+    try {
+      if (selected) {
+        const before = await mediaVersion(earlier.last_frame_path);
+        await call('select_video_take', { project_id, query: { shot_id: continuation, take_id: selected.id } });
+        const { last_frame_path: frame } = await call('get_shot', { project_id, path: { shot_id: continuation } });
+        const version = await mediaVersion(frame);
+        // An unchanged file may still be the last frame of a rejected take.
+        if (!version || (frame === earlier.last_frame_path && version === before)) {
+          refuse('generation.no_file', 'The studio did not extract the selected take’s last frame', { shot_id: continuation }, 1);
+        }
+        body.first_frame_path = frame;
       }
-      body.first_frame_path = refreshed.last_frame_path;
+      if (!target) {
+        const created=await call('create_shot',{project_id,body:create});
+        target=created.id;
+        process.stderr.write(JSON.stringify({project_id,shot_id:target})+'\n');
+      }
+      return await submit(operation, { project_id, body: { ...body, shot_id: target } }, permit);
+    } catch (error) {
+      cancelUnsent(permit);
+      throw error;
     }
-    if (!target) {
-      const created=await call('create_shot',{project_id,body:create});
-      target=created.id;
-      process.stderr.write(JSON.stringify({project_id,shot_id:target})+'\n');
-    }
-    return submit(operation, { project_id, body: { ...body, shot_id: target } }, permit);
   }
   if (command==='regenerate') {
     const shot=await getShot();

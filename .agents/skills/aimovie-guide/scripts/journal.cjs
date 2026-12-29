@@ -800,6 +800,27 @@ function releaseReservation(input) {
   });
 }
 
+// Undoes a reservation whose work was never sent, so the consent can still be used.
+function cancelReservation(input) {
+  return changeJournal(input, 'cancel-reservation', (data, history) => {
+    const { reservationId, session, object: target, count, step: before } = input;
+    const entry = heldReservation(data, reservationId, session);
+    data.reservations = data.reservations.filter(({ id }) => id !== entry.id);
+    const item = data.consents?.find(({ id }) => id === entry.consentId)?.items
+      .find((row) => sameObject(row.object, target) && row.used >= count);
+    if (item) item.used -= count;
+    const step = entry.stepId ? findStep(data, entry.stepId) : null;
+    if (step && before) {
+      step.status = before.status;
+      for (const field of ['obstacle', 'skip']) if (before[field]) step[field] = before[field];
+    }
+    history.source = 'studio';
+    history.outcome = 'not_sent';
+    history.reservation = { ...publicReservation(entry), operation: entry.operation, modelId: entry.modelId };
+    return { next: undefined };
+  }, { requireRevision: false });
+}
+
 function finishReservation(input) {
   return changeJournal(input, 'finish-reservation', (data, history) => {
     check(text(input.session) && ['result_saved', 'failed'].includes(input.finding), 'Expected the holder and job result');
@@ -1249,6 +1270,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };
