@@ -494,7 +494,7 @@
         "tests/skills/policy.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/23-loss-scope.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T24",

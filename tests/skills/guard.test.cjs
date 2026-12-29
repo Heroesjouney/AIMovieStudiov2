@@ -146,3 +146,88 @@ for (const [operation, folder, name] of [
     assert.equal(film.fake.count(id), 2);
   });
 }
+
+function openingShot(film, extra = {}) {
+  const shot = { id: 'opening', project_id: 'forest', scene_id: 'scene', name: 'Opening', video_takes: [], ...extra };
+  film.fake.scenes.set('forest', new Map([['scene', { id: 'scene', name: 'Scene' }]]));
+  film.fake.shots.set('forest', new Map([[shot.id, shot]]));
+  return shot;
+}
+const ids = (losses) => losses.map(({ type, id }) => type + ':' + id).sort();
+
+test('deleting a parent names what goes with it and respects a reservation on a child', async (t) => {
+  const film = await localFilm(t);
+  const frame = '/assets/forest/shots/opening/frame.png';
+  openingShot(film, { frame_image_path: frame });
+  film.fake.media.set(frame, Buffer.from('frame'));
+  const deletions = [
+    ['delete_scene', { path: { scene_id: 'scene' } }, ['media:' + frame, 'scene:scene', 'shot:opening']],
+    ['delete_all_scenes', {}, ['media:' + frame, 'scene:scene', 'shot:opening']],
+    ['delete_project', {}, ['media:' + frame, 'project:forest', 'scene:scene', 'shot:opening']],
+  ];
+  const consents = [];
+  for (const [operation, input, expected] of deletions) {
+    const refusal = await film.fails('consent.required', ['call', operation], input);
+    assert.deepEqual(ids(refusal.consent.items[0].loses), expected, operation);
+    consents.push(refusal);
+  }
+  await film.ok(['job', 'generate_shot_video'], { body: { shot_id: 'opening', prompt: 'Fog' } }, ['--submit-only', '--session', 'two']);
+  for (const [index, [operation, input]] of deletions.entries()) {
+    await film.consent(consents[index]);
+    const conflict = await film.fails('reservation.conflict', ['call', operation], input);
+    assert.equal(conflict.reservation.session, 'two');
+  }
+  assert.equal(film.fake.shots.get('forest').size, 1);
+});
+
+test('camera angles name their shot, respect its reservation, and name angles they replace', async (t) => {
+  const film = await localFilm(t);
+  const front = '/assets/forest/front.png';
+  openingShot(film, { frame_image_path: '/assets/forest/frame.png', angle_images: { front } });
+  film.fake.media.set(front, Buffer.from('front'));
+  const angles = (list) => ({ body: { shot_id: 'opening', angles: list } });
+  const refusal = await film.fails('consent.required', ['job', 'generate_camera_angles'], angles(['front', 'left_side']));
+  assert.deepEqual(refusal.consent.items[0].object, { type: 'shot', id: 'opening' });
+  assert.deepEqual(ids(refusal.consent.items[0].loses), ['media:' + front]);
+  const cleared = await film.fails('consent.required', ['call', 'update_shot'], { path: { shot_id: 'opening' }, body: { angle_images: {} } });
+  assert.deepEqual(ids(cleared.consent.items[0].loses), ['media:' + front]);
+  await film.ok(['call', 'update_shot'], { path: { shot_id: 'opening' }, body: { angle_images: { front, back: '/assets/b.png' } } });
+  await film.ok(['job', 'generate_shot_video'], { body: { shot_id: 'opening', prompt: 'Fog' } }, ['--submit-only', '--session', 'two']);
+  await film.fails('reservation.conflict', ['job', 'generate_camera_angles'], angles(['left_side']));
+  assert.equal(film.fake.count('generate_camera_angles_api_shots_angles_post'), 0);
+});
+
+test('a paid set of angles asks for consent for the exact shot', async (t) => {
+  const film = await localFilm(t, { studio: remoteStudio });
+  openingShot(film, { frame_image_path: '/assets/forest/frame.png' });
+  const { consent } = await film.fails('consent.required', ['job', 'generate_camera_angles'], {
+    body: { shot_id: 'opening', angles: ['front', 'back'] } });
+  assert.deepEqual([consent.kind, consent.items[0].object.id, consent.items[0].agreed], ['paid', 'opening', 2]);
+});
+
+test('a variation makes a new shot and asks for no consent to lose the source', async (t) => {
+  const film = await localFilm(t);
+  openingShot(film, { frame_image_path: '/assets/forest/frame.png' });
+  const started = await film.ok(['job', 'generate_shot_variation'], {
+    body: { source_shot_id: 'opening', name: 'Closer', prompt: 'Closer' } }, ['--submit-only']);
+  assert.equal(started.outcome, 'in_progress');
+});
+
+for (const [operation, folder] of [['delete_image', 'images'], ['delete_video', 'videos'],
+  ['delete_audio_reference', 'audio_references'], ['delete_audio_file', 'audio/one']]) {
+  test('consent for ' + operation + ' ends when the file changes', async (t) => {
+    const film = await localFilm(t);
+    const file = `/assets/forest/${folder}/old.bin`;
+    film.fake.media.set(file, Buffer.from('first'));
+    film.fake.respond('list_audio_files_api_audio_files__project_id__get', () =>
+      ({ files: [{ filename: 'old.bin', audio_url: file }] }));
+    const input = { path: { filename: 'old.bin' } };
+    const refusal = await film.fails('consent.required', ['call', operation], input);
+    assert.deepEqual(ids(refusal.consent.items[0].loses), ['media:' + file]);
+    await film.consent(refusal);
+    film.fake.media.set(file, Buffer.from('second'));
+    const again = await film.fails('consent.required', ['call', operation], input);
+    assert.deepEqual(again.reasons, ['loss_changed']);
+    assert.equal(film.fake.requests.filter(({ method }) => method === 'DELETE').length, 0);
+  });
+}

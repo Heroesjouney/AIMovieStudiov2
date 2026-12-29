@@ -118,17 +118,28 @@ const mediaFields = {
   upload_audio_reference: ['file'],
   upload_foley_video: ['file'],
   generate_shot_frame: ['frame_image_path'],
-  generate_shot_variation: ['frame_image_path'],
 };
 
+function replacedAngles(operation, before, after) {
+  const angles = Object.entries(before?.angle_images ?? {}).filter(([, file]) => file);
+  let replaced = [];
+  if (operation === 'generate_camera_angles') {
+    replaced = angles.filter(([name]) => !after?.angles || after.angles.includes(name));
+  } else if (operation === 'update_shot' && after && Object.hasOwn(after, 'angle_images')) {
+    replaced = angles.filter(([name, file]) => after.angle_images?.[name] !== file);
+  }
+  return replaced.map(([name, value]) => ({ type: 'angle_images', id: before.id + ':' + name, value }));
+}
+
 function replacedMedia(operation, before, after, generating) {
-  return (mediaFields[operation] ?? []).flatMap((field) => {
+  const fields = (mediaFields[operation] ?? []).flatMap((field) => {
     const value = before?.[field];
     const replaces = generating || (after && Object.hasOwn(after, field) && !isDeepStrictEqual(value, after[field]))
       || alwaysReplaces.has(operation);
     if (!value || (Array.isArray(value) && !value.length) || !replaces) return [];
     return [{ type: field, id: before.id ?? field, value }];
   });
+  return [...fields, ...replacedAngles(operation, before, after)];
 }
 
 function classify(operation, before, after) {

@@ -282,6 +282,9 @@ Classes of the current studio operations. An operation in "depends on data" gets
 Data rules:
 
 - `update_shot`, `update_asset`, and `save_generated_image` lose work when they replace an image or video that is already there. Text, links, and take selection are safe.
+- A deletion names everything that goes with the object: the scenes, shots, library items, and media files under it. All of them are reserved, so the deletion is refused while another session works on any of them.
+- A deleted or replaced file is named by its path and content. If the file changes after consent, new consent is needed.
+- `generate_camera_angles` works on its shot. It and `update_shot` lose the saved angles they replace. `generate_shot_variation` makes a new shot and loses nothing.
 - `upload_audio_reference` and `upload_foley_video` lose work when the film already has a file with the same name, because the studio replaces it.
 - `upload_asset` and `save_generated_image` make the studio describe the new image with `qwen_vl_caption`. They are safe while that model is free. Otherwise they are paid work and need consent for that model. A generated image saved to the library by `job` is stored without that description instead, so it needs no second consent.
 - `update_scene` with another `establishing_frame_path` is safe while the old file stays in the studio.

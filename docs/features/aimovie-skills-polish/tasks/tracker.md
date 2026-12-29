@@ -30,7 +30,7 @@
 | [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | neskor | M | T4, T19 | done | COMMIT |
 | [T21](./21-fake-studio-models.md) | Make the fake studio check jobs by model and offer local generation | tests | neskor | S | T1 | done | COMMIT |
 | [T22](./22-guard-uploads.md) | Guard uploads that caption remotely or replace a file | app | neskor | M | T10 | done | COMMIT |
-| [T23](./23-loss-scope.md) | Name every affected object in consent and reservations | app | neskor | M | T10, T12 | todo | — |
+| [T23](./23-loss-scope.md) | Name every affected object in consent and reservations | app | neskor | M | T10, T12 | done | COMMIT |
 | [T24](./24-collect-results.md) | Collect finished turnaround sheets and sounds | app | neskor | S | T12, T21 | todo | — |
 | [T25](./25-abandoned-jobs.md) | Find saved results of abandoned and partly finished jobs | app | neskor | M | T15, T21 | todo | — |
 | [T26](./26-draft-progress.md) | Keep progress when a draft is revised or a reservation ends | domain | neskor | M | T6, T7, T11 | todo | — |

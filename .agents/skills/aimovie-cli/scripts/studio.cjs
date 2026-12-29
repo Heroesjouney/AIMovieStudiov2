@@ -208,10 +208,51 @@ function modelFor(name, op, query, body) {
 }
 
 const uploadFolders = { upload_audio_reference: 'audio_references', upload_foley_video: 'foley_videos' };
+const deletedFrom = { delete_image: 'images', delete_video: 'videos', delete_audio_reference: 'audio_references' };
 
-function uploadedFile(name, projectId, file) {
-  return ['/assets', projectId, uploadFolders[name], path.basename(file)].map((part, index) =>
-    index ? encodeURIComponent(part) : part).join('/');
+function storedFile(projectId, folder, file) {
+  return ['/assets', ...[projectId, folder, ...file.split('/')].map(encodeURIComponent)].join('/');
+}
+
+function recordMedia(record) {
+  return [record?.frame_image_path, record?.primary_image, ...Object.values(record?.angle_images ?? {}),
+    ...(record?.video_takes ?? []).map(({ path: file }) => file)]
+    .filter((file) => typeof file === 'string' && file.startsWith('/assets/'));
+}
+
+// Everything the studio removes together with the named object.
+async function deletionScope(name, projectId, args, objects) {
+  const fields = { ...args.query, ...args.body, ...args.path };
+  const rows = [];
+  const media = [];
+  if (deletedFrom[name]) media.push(storedFile(projectId, deletedFrom[name], fields.filename));
+  if (name === 'delete_audio_file') {
+    const { files = [] } = await call('list_audio_files', { project_id: projectId });
+    media.push(...files.filter(({ filename }) => filename === fields.filename).map(({ audio_url: file }) => file));
+  }
+  if (name === 'delete_video_take') {
+    const shot = await readFilmObject(projectId, { type: 'shot', id: fields.shot_id });
+    media.push(...(shot?.video_takes ?? []).filter(({ id }) => id === fields.take_id).map(({ path: file }) => file));
+  }
+  const whole = ['delete_project', 'delete_all_scenes'].includes(name);
+  if (whole || name === 'delete_scene') {
+    const list = async (type) => {
+      const value = await call('list_' + type + 's', { project_id: projectId });
+      return (Array.isArray(value) ? value : value[type + 's'] ?? []).map((record) => ({ type, record }));
+    };
+    const [scenes, shots, assets] = await Promise.all([list('scene'), list('shot'),
+      name === 'delete_project' ? list('asset') : []]);
+    rows.push(...scenes.filter(({ record }) => whole || record.id === fields.scene_id),
+      ...shots.filter(({ record }) => whole || record.scene_id === fields.scene_id), ...assets);
+  } else {
+    const target = objects.find(({ type }) => ['shot', 'asset'].includes(type));
+    if (target && name !== 'delete_video_take') rows.push({ type: target.type, record: await readFilmObject(projectId, target) });
+  }
+  media.push(...rows.flatMap(({ record }) => recordMedia(record)));
+  const losses = rows.filter(({ record }) => record)
+    .map(({ type, record }) => ({ type, id: record.id, sha256: journal.hashValue(record) }));
+  for (const file of new Set(media)) losses.push({ type: 'media', id: file, sha256: await mediaHash(file) });
+  return losses;
 }
 
 async function runsLocally(modelId) {
@@ -231,7 +272,7 @@ function actionObjects(name, projectId, args, startingShot) {
   add('scene', fields.scene_id);
   if (/timeline|^export_/.test(name)) add('edit', projectId);
   if (fields.filename) add('media', fields.filename);
-  if (uploadFolders[name] && fields.file) add('media', uploadedFile(name, projectId, fields.file));
+  if (uploadFolders[name] && fields.file) add('media', storedFile(projectId, uploadFolders[name], path.basename(fields.file)));
   if (!references.length) add('project', projectId);
   return references;
 }
@@ -365,7 +406,7 @@ async function inspectRecipe(projectId, record, args) {
   return { recipe: saved, recipeDifferences: differences };
 }
 
-async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, continuation } = {}) {
+async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, shotId, continuation } = {}) {
   const base = operationClasses[name] ?? 'unknown';
   if (base === 'unknown') refuse('operation.unclassified', 'This operation has no policy', { operation: name });
   if (base === 'read') return null;
@@ -409,8 +450,8 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     }
     return { project, data, key: data.key, entry, reservation: entry, jobCheck: true, before: undefined };
   }
-  const objects = actionObjects(name, projectId,
-    sceneId ? { ...args, query: { ...args.query, scene_id: sceneId } } : args, startingShot);
+  const objects = actionObjects(name, projectId, { ...args, query: { ...args.query,
+    ...(sceneId ? { scene_id: sceneId } : {}), ...(shotId ? { shot_id: shotId } : {}) } }, startingShot);
   if (assetToSave) objects.unshift({ type: 'asset', id: assetToSave });
   const step = workStep(data, name, objects, args.body);
   if (name === 'generate_shot_frame') await checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId });
@@ -432,13 +473,20 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     }
     return { type, id, sha256: journal.hashValue(value) };
   }));
-  if (base === 'loss' && !losses.length) losses.push({ ...target, sha256: journal.hashValue(before ?? target) });
+  let affected = objects;
+  if (base === 'loss') {
+    losses.push(...await deletionScope(name, projectId, args, objects));
+    if (name === 'delete_project' || !losses.length) losses.push({ ...target, sha256: journal.hashValue(before ?? target) });
+    affected = [...objects, ...losses.map(({ type, id }) => ({ type, id })),
+      ...(name === 'delete_project' ? (data?.reservations ?? []).flatMap((entry) => entry.objects) : [])]
+      .filter((item, index, all) => all.findIndex(({ type, id }) => type === item.type && id === item.id) === index);
+  }
   const remoteCaption = captionedOperations.has(name) && !await runsLocally(captionModel);
   const kind = remoteCaption || (generation && !free) ? 'paid' : losses.length ? 'loss' : undefined;
   const count = kind === 'paid' && name === 'generate_camera_angles' ? Math.max(1, args.body?.angles?.length ?? 0)
     : kind === 'paid' && name === 'generate_turnaround_sheet' ? 4 : 1;
   const request = { key: data?.key, ...project, kind, modelId: remoteCaption ? captionModel : modelId, stepId: step?.id ?? null,
-    object: target, objects, operation: name, loses: losses, session, count };
+    object: target, objects: affected, operation: name, loses: losses, session, count };
   if (!kind && !generation) {
     assertAvailable(data, request);
     return { project, data, step, before, objects };
@@ -900,7 +948,7 @@ async function submit(name, args, permit) {
     requestArgs.query = {...args.query, prompt:args.query.prompt+', pure white background, isolated on white, no background'};
   }
   let decision;
-  const response = await call(name, requestArgs, { permit, assetToSave: save?.asset_id, record,
+  const response = await call(name, requestArgs, { permit, shotId: name === 'generate_camera_angles' ? shot_id : undefined, assetToSave: save?.asset_id, record,
     onDecision: (value) => { decision = value; } });
   record.result = response.generation ?? response;
   if (response.shot) record.shot_id = response.shot.id;
