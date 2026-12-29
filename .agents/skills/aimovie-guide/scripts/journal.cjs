@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const setup = require('../../aimovie-start/scripts/setup-rules.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
@@ -95,6 +96,30 @@ function read(key) {
     if (error.code === 'ENOENT') throw new JournalError('journal.not_found', 'Journal not found', { key });
     throw new JournalError('journal.damaged', error.message, { key });
   }
+}
+
+let warnedAboutSetupRecord = false;
+
+function setupTestProject(strict = false) {
+  try {
+    return setup.readRecord(folder)?.testProject ?? null;
+  } catch (error) {
+    if (strict || error.code !== 'record.damaged') throw error;
+    if (!warnedAboutSetupRecord) {
+      warnedAboutSetupRecord = true;
+      process.stderr.write('record.damaged: The setup test project could not be identified.\n');
+    }
+    return null;
+  }
+}
+
+function refuseSetupTest(project) {
+  const saved = setupTestProject();
+  if (!saved?.id || saved.id !== project.projectId) return;
+  const missing = !text(project.createdAt);
+  check(!missing && project.createdAt !== saved.createdAt,
+    'This studio project belongs to local setup.',
+    'project.is_setup_test', { projectId: saved.id, ...(missing ? { missing: 'createdAt' } : {}) }, 2);
 }
 
 function projects() {
@@ -896,6 +921,7 @@ function filmIdentity({ key, projectId, createdAt, name }) {
 }
 
 function findFilm(project, all = projects()) {
+  refuseSetupTest(project);
   const exact = all.filter((entry) => entry.projectId === project.projectId &&
     text(entry.createdAt) && entry.createdAt === project.createdAt);
   check(exact.length <= 1, 'Multiple journals hold this film identity',
@@ -914,6 +940,7 @@ function findFilm(project, all = projects()) {
 function linkProject(input) {
   return changeJournal(input, 'link-project', (data, history) => {
     const { projectId, createdAt, words } = input;
+    refuseSetupTest({ projectId, createdAt });
     check(text(projectId) && text(createdAt) && text(words), 'Expected a film identity and the director’s words');
     const conflict = projects().find((entry) => entry.key !== data.key
       && entry.projectId === projectId && entry.createdAt === createdAt);
@@ -1050,6 +1077,7 @@ function newProjectKey(data, all) {
 }
 
 function write(data, previous) {
+  refuseSetupTest(data);
   validate(data);
   const directory = path.join(folder, data.key);
   const name = data.name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0, 64);
@@ -1178,6 +1206,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { JournalError, folder, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

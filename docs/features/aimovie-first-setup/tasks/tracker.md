@@ -22,7 +22,7 @@
 | [T12](./12-start-test.md) | Offer a test and start it in the test project | app | neskor | M | T10, T11 | done | COMMIT |
 | [T13](./13-follow-test.md) | Follow a test, confirm the model, and cancel only that test | app | neskor | M | T12 | done | COMMIT |
 | [T14](./14-finish-and-remove.md) | Give the final report and delete the test project after consent | app | neskor | M | T13 | done | COMMIT |
-| [T15](./15-guide-skips-test-project.md) | Keep the test project out of the films and journals | ports | neskor | S | T2 | todo | — |
+| [T15](./15-guide-skips-test-project.md) | Keep the test project out of the films and journals | ports | neskor | S | T2 | done | COMMIT |
 | [T16](./16-start-instructions.md) | Write the setup instructions and the first-launch question | docs | neskor | M | T14 | todo | — |
 | [T17](./17-whole-path-tests.md) | Test the whole path for safety and repetition | tests | neskor | S | T14 | todo | — |
 | [T18](./18-live-run.md) | Prove setup in three live runs | tests | neskor | M | T3, T15, T16, T17 | todo | — |

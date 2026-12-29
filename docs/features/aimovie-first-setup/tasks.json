@@ -305,7 +305,7 @@
         "tests/skills/setup-guide.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/15-guide-skips-test-project.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T16",

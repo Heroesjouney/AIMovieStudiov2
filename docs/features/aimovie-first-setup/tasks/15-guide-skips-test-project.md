@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/progress.cjs", ".agents/skill
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T15 — Keep the test project out of the films and journals
