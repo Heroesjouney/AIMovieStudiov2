@@ -104,6 +104,35 @@ async function remainingSpace(items, directory, readFree) {
   if (await readFree(directory) < size + Math.ceil(size / 10) - received) throw new TransferError('no_space');
 }
 
+async function publish(partialPath, destination) {
+  try {
+    // A hard link publishes a complete file atomically and cannot overwrite an existing name.
+    await fs.link(partialPath, destination);
+    return;
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new TransferError('name_taken');
+    if (!['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM'].includes(error.code)) throw error;
+  }
+  // Some disks, such as exFAT, have no hard links. Reserve the free name first, then move the file onto it.
+  try {
+    await (await fs.open(destination, 'wx', 0o600)).close();
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new TransferError('name_taken');
+    throw error;
+  }
+  const reserved = async () => {
+    const current = await metadata(destination);
+    return Boolean(current?.isFile() && current.size === 0);
+  };
+  if (!await reserved()) throw new TransferError('name_taken');
+  try {
+    await fs.rename(partialPath, destination);
+  } catch (error) {
+    if (await reserved()) await fs.unlink(destination);
+    throw error;
+  }
+}
+
 async function transfer(file, options) {
   const { signal, progress } = options;
   const folder = path.dirname(file.destination);
@@ -173,16 +202,12 @@ async function transfer(file, options) {
     }
     await handle.sync();
     signal?.throwIfAborted();
+    // Some disks give a file its final identity only after the first write, so read it again here.
+    const written = await handle.stat();
     const current = await metadata(file.partialPath);
-    if (!current?.isFile() || opened.dev !== current.dev || opened.ino !== current.ino
+    if (!current?.isFile() || written.dev !== current.dev || written.ino !== current.ino
       || current.size !== file.size || await fs.realpath(folder) !== folder) throw new TransferError('name_taken');
-    try {
-      // A hard link publishes a complete file atomically and cannot overwrite an existing name.
-      await fs.link(file.partialPath, file.destination);
-    } catch (error) {
-      if (error.code === 'EEXIST') throw new TransferError('name_taken');
-      throw error;
-    }
+    await publish(file.partialPath, file.destination);
     return { size: current.size, modifiedAt: current.mtime.toISOString(),
       checksum: file.sha256 === null ? 'not_published' : 'match' };
   } finally {

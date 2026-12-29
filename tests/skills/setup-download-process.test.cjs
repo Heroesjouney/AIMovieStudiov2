@@ -110,3 +110,32 @@ test('a new download of a confirmed model file removes the confirmation in the s
   assert.equal(record.models.image.confirmation, undefined);
   assert.equal(record.models.image.removal.reason, 'file_changed');
 });
+
+test('a disk without hard links still publishes a verified file and never overwrites a name', async (t) => {
+  for (const code of ['ENOTSUP', 'EPERM']) {
+    const link = t.mock.method(fs, 'link', async () => { throw Object.assign(new Error('no links'), { code }); });
+    const f = await fixture(t);
+    await f.run();
+    assert.equal(rules.readRecord(f.directory).download.files.length, 0, code);
+    assert.equal((await fs.stat(f.destination)).size, f.item.size);
+    await assert.rejects(fs.stat(f.partialPath), { code: 'ENOENT' });
+
+    const taken = await fixture(t);
+    link.mock.mockImplementation(async () => {
+      await fs.writeFile(taken.destination, 'mine');
+      throw Object.assign(new Error('no links'), { code });
+    });
+    await taken.run();
+    assert.equal(rules.readRecord(taken.directory).download.files[0].reason, 'name_taken');
+    assert.equal(await fs.readFile(taken.destination, 'utf8'), 'mine');
+    assert.equal((await fs.stat(taken.partialPath)).size, taken.item.size);
+
+    const broken = await fixture(t);
+    link.mock.mockImplementation(async () => { throw Object.assign(new Error('no links'), { code }); });
+    const rename = t.mock.method(fs, 'rename', async () => { throw Object.assign(new Error('failed'), { code: 'EIO' }); });
+    await broken.run();
+    rename.mock.restore();
+    await assert.rejects(fs.stat(broken.destination), { code: 'ENOENT' }, 'no empty placeholder stays behind');
+    link.mock.restore();
+  }
+});
