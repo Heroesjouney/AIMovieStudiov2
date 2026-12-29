@@ -109,3 +109,36 @@ test('selecting another source take reopens the finished continuation', async (t
   const changed = await film.ok(['call', 'select_video_take'], { query: { shot_id: 'prior', take_id: 'two' } }, ['--step', 'none']);
   assert.deepEqual(changed.recheck, [made.step.id]);
 });
+
+test('a new film with the name of a saved one is created and returned with the identity question', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'scene_saved')] });
+  film.fake.projects.delete('forest');
+  const before = await film.read();
+  const created = await film.ok(['call', 'create_project'], { project_id: undefined, body: { name: 'Forest' } });
+  assert.equal(created.outcome, 'done');
+  assert.equal(created.result.id, 'forest');
+  assert.equal(created.identity.code, 'project.identity_mismatch');
+  assert.deepEqual(created.identity.candidates.map(({ key }) => key), [film.key]);
+  assert.equal(created.identity.project.projectId, 'forest');
+  assert.equal(created.key, null);
+  assert.deepEqual(await film.read(), before);
+  const { projectId, createdAt, name } = created.identity.project;
+  film.write('other-film', { projectId, createdAt, name, revision: 0, otherKey: film.key, words: 'This is a new film' });
+  assert.equal((await film.ok(['call', 'create_scene'], { body: { name: 'Lake' } })).outcome, 'done');
+});
+
+test('a film without a stable creation date works after the director links it', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'scene_saved')] });
+  let reads = 0;
+  Object.defineProperty(film.fake.projects.get('forest'), 'created_at', { enumerable: true,
+    get: () => new Date(Date.UTC(2027, 0, 1) + 1000 * reads++).toISOString() });
+  const change = [['call', 'create_scene'], { body: { name: 'Lake' } }];
+  const question = await film.fails('project.identity_uncertain', ...change);
+  assert.equal(question.project.createdAt, null);
+  const { revision } = await film.read();
+  film.write('link-project', { key: film.key, revision, projectId: 'forest', createdAt: null, words: 'It is the same film' });
+  const made = await film.ok(...change);
+  assert.equal(made.key, film.key);
+  assert.equal(made.step.status, 'done');
+  assert.equal((await film.ok(['review'])).key, film.key);
+});

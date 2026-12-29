@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/journal.cjs",".agents/skills/
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T29 — Link projects without a date and check names before creation
@@ -34,8 +34,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] a refused creation leaves no project, and a confirmed link is not asked about again
-- [ ] the new tests fail before the fix and pass after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] a refused creation leaves no project, and a confirmed link is not asked about again
+- [x] the new tests fail before the fix and pass after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

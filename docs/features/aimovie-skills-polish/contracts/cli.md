@@ -221,7 +221,7 @@ Use it only after the director was told the finding and confirmed. Starting the 
 
 ### `link-project`
 
-Input: `{"key", "revision", "projectId", "createdAt", "words"}`. Keeps the folder, plan, and history. Done steps become `needs_recheck`. Output: `{"key", "revision", "recheck": [stepId]}`. Code: `project.identity_conflict` when another journal already holds this project.
+Input: `{"key", "revision", "projectId", "createdAt", "words"}`. `createdAt` is `null` when the studio gives no stable creation date; the link then holds for this `projectId` until the studio gives one. Keeps the folder, plan, and history. Done steps become `needs_recheck`. Output: `{"key", "revision", "recheck": [stepId]}`. Code: `project.identity_conflict` when another journal already holds this project.
 
 ### `other-film`
 
@@ -449,7 +449,7 @@ Input: `--project ID`, or `{"key"}` for a film without a project or when the stu
 | Code | Exit | `details` |
 |---|---|---|
 | `project.identity_mismatch` | 2 | `project`: `projectId`, `createdAt`, `name`; `candidates`: journals with `key`, `name`, `projectId`, `createdAt`. Nothing was changed |
-| `project.identity_uncertain` | 2 | Same, when a creation date is missing |
+| `project.identity_uncertain` | 2 | Same, when a creation date is missing or changes between reads. `link-project` with the shown `createdAt` settles it |
 
 Journals in `otherFilms` are not offered again. A review of a film never checks jobs.
 
@@ -495,6 +495,8 @@ Output: `{"key", "revision", "steps": [{"id", "status"}], "next"}`. The confirme
 ### New film with the same identity
 
 `call create_project` is refused with `project.identity_conflict` (exit 2) when the studio would give the new film the ID of an existing one. `details`: `project_id`, `existing_name`. The agent offers a name in Latin letters.
+
+When a saved journal has the same name or project ID, the film is still created and the result has `identity`: `code`, `project`, and `candidates`, with `key: null`. The agent asks the director and records the answer with `link-project` or `other-film` before other work.
 
 ## 4. Start (`start.cjs`)
 

@@ -66,6 +66,10 @@ function validate(project) {
     verifyPlan(project.draftPlan.steps, 'draft', new Set(project.plan?.steps.map(({ id }) => id)));
   }
   validateReservations(project);
+  if ('identityLink' in project) {
+    const link = project.identityLink;
+    check(object(link) && link.projectId === project.projectId && text(link.at) && text(link.words), 'Invalid film link');
+  }
   if ('otherFilms' in project) {
     check(Array.isArray(project.otherFilms) && project.otherFilms.every((entry) =>
       object(entry) && keyPattern.test(entry.key) && text(entry.at) && text(entry.words))
@@ -944,8 +948,9 @@ function filmIdentity({ key, projectId, createdAt, name }) {
 
 function findFilm(project, all = projects()) {
   refuseSetupTest(project);
-  const exact = all.filter((entry) => entry.projectId === project.projectId &&
-    text(entry.createdAt) && entry.createdAt === project.createdAt);
+  // Without a stable creation date, only the director can say which film this is.
+  const exact = all.filter((entry) => entry.projectId === project.projectId && (project.createdAt
+    ? entry.createdAt === project.createdAt : entry.identityLink?.projectId === project.projectId));
   check(exact.length <= 1, 'Multiple journals hold this film identity',
     'project.identity_conflict', { candidates: exact.map(filmIdentity) }, 2);
   if (exact.length) return exact[0];
@@ -960,17 +965,20 @@ function findFilm(project, all = projects()) {
 }
 
 function linkProject(input) {
-  return changeJournal(input, 'link-project', (data, history) => {
+  return changeJournal(input, 'link-project', (data, history, now) => {
     const { projectId, createdAt, words } = input;
     refuseSetupTest({ projectId, createdAt });
-    check(text(projectId) && text(createdAt) && text(words), 'Expected a film identity and the director’s words');
-    const conflict = projects().find((entry) => entry.key !== data.key
-      && entry.projectId === projectId && entry.createdAt === createdAt);
+    check(text(projectId) && (createdAt === null || text(createdAt)) && text(words),
+      'Expected a film identity and the director’s words');
+    const conflict = projects().find((entry) => entry.key !== data.key && entry.projectId === projectId
+      && (createdAt ? entry.createdAt === createdAt : entry.identityLink));
     check(!conflict, 'A different journal already holds this film identity',
       'project.identity_conflict', { key: conflict?.key, projectId, createdAt }, 2);
     history.before = filmIdentity(data);
     data.projectId = projectId;
-    data.createdAt = createdAt;
+    if (createdAt) data.createdAt = createdAt;
+    else delete data.createdAt;
+    data.identityLink = { projectId, at: now, words };
     data.verifiedAt = null;
     history.after = filmIdentity(data);
     history.words = words;

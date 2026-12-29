@@ -117,6 +117,7 @@ erDiagram
 | `draftPlan` | object | optional | At most one. A new proposal replaces it, and the replaced draft goes into the history |
 | `consents` | array | optional, default `[]` | Kept after use, as evidence |
 | `reservations` | array | optional, default `[]` | Only live ones. An ended reservation is removed and described in the history |
+| `identityLink` | object | optional | `projectId`, `at`, `words`: the director linked this journal to the studio project. It identifies the film while the studio gives no stable creation date |
 | `otherFilms` | array | optional, default `[]` | Journals the director said belong to another film |
 
 **Identity rules.**

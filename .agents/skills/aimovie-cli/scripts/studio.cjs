@@ -947,8 +947,16 @@ async function call(name, args = {}, internal = {}) {
     throw error;
   }
   if (name === 'create_project' && result?.id) {
-    const film = await activeFilm(result.id);
-    decision = { ...film, objects: [{ type: 'project', id: result.id }] };
+    try {
+      const film = await activeFilm(result.id);
+      decision = { ...film, objects: [{ type: 'project', id: result.id }] };
+    } catch (error) {
+      if (!error.code?.startsWith('project.identity_')) throw error;
+      // The film exists now, so the question about its journal must not look like a refusal.
+      lastMutation = { outcome: 'done', result, identity: { code: error.code, ...error.details },
+        key: null, revision: null, step: null, recheck: [], outsidePlan: false };
+      return result;
+    }
   }
   let running = false;
   if (decision?.reservation && !decision.jobCheck) {
