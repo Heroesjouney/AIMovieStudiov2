@@ -61,9 +61,12 @@ async function serve({ facts, log }) {
           case 'object_info':
             result = name ? (Object.hasOwn(nodes, name) ? { [name]: nodes[name] } : {}) : nodes;
             break;
-          case 'models':
-            result = name ? facts.files?.[name] ?? [] : Object.keys(facts.files ?? {});
+          case 'models': {
+            const folders = facts.modelDirs ?? {};
+            result = !name ? [...new Set([...Object.keys(facts.files ?? {}), ...Object.keys(folders)])]
+              : folders[name] ? await fs.readdir(folders[name]) : facts.files?.[name] ?? [];
             break;
+          }
           case 'folder_paths':
             result = facts.folders ?? {};
             break;

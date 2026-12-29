@@ -9,8 +9,8 @@ files_hint: ["tests/skills/setup-path.test.cjs"]
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T17 — Test the whole path for safety and repetition

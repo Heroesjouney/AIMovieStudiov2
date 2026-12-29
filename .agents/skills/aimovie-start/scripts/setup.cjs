@@ -65,16 +65,19 @@ function confirmationChanges(record) {
   return rules.assessConfirmationChanges(record, sources, { engine, files });
 }
 
-async function status() {
-  const record = rules.readRecord();
-  if (confirmationChanges(record).length === 0) return rules.statusFromRecord(record);
-  return rules.updateRecord((latest) => {
-    const now = new Date().toISOString();
-    for (const change of confirmationChanges(latest)) {
-      rules.removeConfirmation(latest, change.model, change.reason, change.detail, now);
-    }
-    return rules.statusFromRecord(latest);
-  });
+async function status(directory = rules.progressDirectory()) {
+  let record = rules.readRecord(directory);
+  if (confirmationChanges(record).length) {
+    record = await rules.updateRecord((latest) => {
+      const now = new Date().toISOString();
+      for (const change of confirmationChanges(latest)) {
+        rules.removeConfirmation(latest, change.model, change.reason, change.detail, now);
+      }
+      return latest;
+    }, directory);
+  }
+  const life = await downloadLife(record?.download, actualProcessIdentity);
+  return { ...rules.statusFromRecord(record), download: downloadView(record, life).state };
 }
 
 
@@ -145,7 +148,7 @@ function freeSpace(folders) {
 async function collectCheck(model, options = {}) {
   const directory = options.directory ?? rules.progressDirectory();
   const record = rules.readRecord(directory);
-  const sources = rules.readSources();
+  const sources = options.sources ?? rules.readSources();
   const specs = sources.models.filter(({ id }) => !model || id === model);
   const studio = await engine.readStudio(options.studio);
   const [observed, projects] = await Promise.all([
@@ -236,6 +239,12 @@ async function check(model, options) {
     ...facts.verdict, confirmed: Boolean(record.models[id].confirmation), ready: facts.ready,
     nodes: facts.nodes, files: facts.files.map((file) => file.report),
   }]));
+  const planningModels = Object.fromEntries(Object.entries(models).map(([id, facts]) => {
+    const { items } = downloadPlan(context, record, id);
+    const resumable = Boolean(items.length && items.every((item) => item.destination)
+      && rules.matchConsent(record, 'download', items, { satisfied: (item) => installedItem(context, item) }).consent);
+    return [id, { ...facts, resumable }];
+  }));
   return {
     scope: observed.scope,
     ...(observed.scope === 'local' ? {} : { scopeReasons: observed.scopeReasons }),
@@ -245,7 +254,7 @@ async function check(model, options) {
       ...(state === 'missing' ? { purpose: 'ComfyUI runs the local models.', instructions: comfyInstall } : {}) },
     models, volumes, settings, restartNeeded: studio.restartNeeded,
     hasProject: Array.isArray(projects) && projects.length > 0,
-    ...rules.nextStep({ scope: observed.scope, engine: state, settings, restartNeeded: studio.restartNeeded, models }),
+    ...rules.nextStep({ scope: observed.scope, engine: state, settings, restartNeeded: studio.restartNeeded, models: planningModels }),
   };
 }
 
@@ -1248,5 +1257,5 @@ if (require.main === module) {
   );
 }
 
-module.exports = { main, check, readStudio: engine.readStudio,
+module.exports = { main, status, check, collectCheck, readStudio: engine.readStudio,
   downloadList, downloadStart, downloadStatus, downloadStop, saveConsent, compare, testOffer, testStart, testStatus, testWait, testCancel, answerVideo, finish, removeTestProject };
