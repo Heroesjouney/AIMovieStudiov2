@@ -15,16 +15,22 @@ Run the commands in this section through the CLI from the [aimovie-cli](../../ai
 - If there is a screenplay, use the existing breakdown. For a new Fountain (`.fountain`, `.txt`, `.spmd`) or Final Draft (`.fdx`) file, suggest reviewing the breakdown before import. Import creates scenes and saves `script_breakdown`. Plan the storyboard through the scene recipe, establishing frame, and subsequent shots. For a short idea, a draft description and a breakdown of the action into shots are often enough.
 - Sources: `README.md` ("How to Use"), `CHANGELOG.md` ("Screenplay Import"), `backend/api/routes_screenplay.py`, `backend/core/logic/screenplay_parser.py`, `backend/core/schemas/scene.py`, `backend/core/schemas/style_bible.py`.
 
+- Use `scene_saved` for a saved scene or `director_confirmed` for a creative decision.
+
 ## 2. Library and scene recipe
 
 - Identify the required references from the action: location, characters, significant props, vehicles, style, or effects. Check the primary image (`primary_image`), whether the file is actually available, its link to the scene recipe, and the references of the specific shot. For each reference, explain what is being preserved: appearance, clothing, space, shape, or only style. When images are missing, suggest a suitable existing file, a new reference, or a clarification. When a recurring character needs different angles, consider a character sheet or turnaround.
 - For storyboarding, the current code prioritizes the establishing frame, locations, other required recipe materials, separately linked images, and previous shots if slots are free. An asset's active primary image takes priority over the link saved in the shot. Qwen Image Edit has three slots in its standard workflow. Check the limit against the active workflow. A missing asset image, or required references exceeding the limit, can stop generation. Suggest priorities for the specific shot or a compatible model with enough slots. Bear in mind that a manual prompt override bypasses the automatic linking instructions.
 - Sources: `README.md` ("Features", "How to Use"), `CHANGELOG.md` ("Recipe-to-Storyboard Reference Pipeline"), `backend/api/routes_assets.py`, `backend/api/routes_scenes.py`, `backend/api/routes_shots.py` (`_shot_reference_paths`), `backend/core/logic/prompt_builder.py`, `frontend/src/components/library/AssetDetailPanel.tsx`.
 
+- Use `asset_image_saved` for each needed image and `references_linked` for the scene or shot recipe.
+
 ## 3. Establishing frame and storyboard
 
-- Suggest a wide establishing frame as a visual anchor. If one already exists and matches the concept, use it. Check that the generated frame is actually saved as `establishing_frame_path`. Then plan the following shots around actions, dialogue, and cuts. For each required shot, describe the action, subject, shot size, angle, and connection to neighboring shots. Use cinematic presets, the 3D shot widget, and 180° axis warnings when they help. After reviewing the images, suggest variations, alternative angles, or regeneration only where they improve the result.
+- Suggest a wide establishing frame as a visual anchor. If one already exists and matches the concept, use it. Check that the generated frame is actually saved as `establishing_frame_path`. Then plan the following shots around actions, dialogue, and cuts with [aimovie-director](../../aimovie-director/SKILL.md), which chooses shot sizes, angles, staging, and camera movement and explains why. For each required shot, describe the action, subject, shot size, angle, and connection to neighboring shots. Use cinematic presets, the 3D shot widget, and 180° axis warnings when they help. After reviewing the images, suggest variations, alternative angles, or regeneration only where they improve the result.
 - Sources: `README.md` ("How to Use"), `frontend/src/components/shots/ShotCreatePanel.tsx`, `frontend/src/components/shots/ShotDetail.tsx`, `backend/api/routes_shots.py`.
+
+- Use `establishing_frame_set` for the scene anchor, `shot_saved` for a shot record, and `frame_saved` for a readable storyboard image.
 
 ## 4. Camera, motion, and continuity
 
@@ -32,8 +38,12 @@ Run the commands in this section through the CLI from the [aimovie-cli](../../ai
 - For complex motion, consider the experimental 3D Camera Previs: arrange objects, plan a trajectory, and suggest using the render as a motion reference if the driver accepts a video reference. For a continuation, check that the last frame of the relevant take is available; with the right configuration, the next video starts from the previous one's last frame. Distinguish it from the establishing frame, which anchors the scene's look. For the experimental Long Take, check `first_last_frame` support, at least two keyframes (image or description), the actions between them, and a compatible segment duration. With continuity enabled, the studio can insert the establishing frame as the first keyframe if no image is set for it. After generation, plan a review of the joins, motion, and character appearance, along with take selection and retakes where needed.
 - Sources: `README.md` ("3D Camera Previs", "Continuing Videos", "Available Video Models", "Settings & Configuration", "Required Model Files"), `CHANGELOG.md` ("Long Take Scene Continuity"), `frontend/src/components/camera/CameraDirector.tsx`, `backend/api/routes_shots.py`, `backend/core/drivers/`.
 
+- Use `take_approved` after the director approves the actual saved take. For continuation, use the earlier shot's selected take through the CLI.
+
 ## 5. Audio, editing, and export
 
 - Plan lines, voices, ambience, Foley, and music as needed. For Foley, check for a finished video clip; for dialogue, check the text, voice, and timeline position. Use available authorized materials. Plan music with the studio's audio drivers or a file the user supplies. Then arrange the takes on tracks and check trimming, synchronization, audio levels, and the final format.
 - Suggest MP4 for viewing, or XML / EDL for handoff to an editor if the required format is supported. For effects, transitions, speed, or a precise audio mix, check the render and export code, because the timeline's capabilities and the saved file may differ. Allow for a final review of the finished file's image and sound.
 - Sources: `README.md` ("Audio Tab Overview", "How to Use"), `frontend/src/components/timeline/TimelineEditor.tsx`, `backend/api/routes_audio.py`, `backend/api/routes_timeline.py`, `backend/api/routes_export.py`.
+
+- Use `sound_saved` for available sound, `clips_in_edit` for linked clips, and `export_matches` for a verified finished file. Run `export check` before asking about named losses.

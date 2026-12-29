@@ -1,30 +1,22 @@
 # Progress journal
 
-Use $guide from SKILL.md. The journal path is AIMovieProgress/<key>/<project-name>.json. Spaces and special characters are replaced with hyphens. After renaming a project, update name through save. The folder key stays the same. Before writing, read the current key and revision. For a new project, pass revision 0 without a key. If there is no ID, create a draft. After the project is created in the studio, add projectId and createdAt to the same draft using its key. For an existing project, check both drafts and entries by ID. Confirm that the draft matches by goal and scenes before linking it. Do not create a second entry. Store only the facts you need, without secrets, signed URLs, or full API responses.
+Run `node ./.agents/skills/aimovie-guide/scripts/progress.cjs list` from the repository root, then `read KEY` for the journal you need. Pass one UTF-8 JSON object on stdin for writes. Use the latest `key` and `revision` and keep the new values returned. An identity match uses the project ID and creation date. The folder key remains stable after renaming or linking.
 
-Here is an example of a new concept. Pass JSON through stdin, and pass the user's text as data. If PowerShell uses a different code page, set $OutputEncoding = [Text.UTF8Encoding]::new($false) for the current session.
+| Command | Input and use |
+| --- | --- |
+| `save` | `revision`, `source`, `note`, and `changes`. Use for facts outside the plan, including the film name, goal, or blockers. Start with revision 0 and omit the key. |
+| `draft` | `key`, `revision`, `note`, and the complete ordered `steps`. Use temporary names for new steps and permanent IDs for existing ones. |
+| `approve`, `reject` | `key`, `revision`, and `words`. Apply or decline the pending draft after the director answers. |
+| `step` | `key`, `revision`, `stepId`, and one change. Set `obstacle` with text or clear it with null. Use `skip` with reason and words, set status to todo or in_progress, or update links or notes. |
+| `approve-takes` | `key`, `revision`, `takes` as shotId and takeId pairs, and `words`. Run the studio's `confirm` for returned step IDs. |
+| `accept-losses` | `key`, `revision`, `stepId` or null, the exact `losses` from export check, and `words`. |
+| `consent` | Add the current journal identity and `words` to the `details.consent` from a refusal. For a new film, use projectId, createdAt, name, and revision 0. |
+| `release` | `key`, `revision`, `reservationId`, the review's `finding`, and `words`. |
+| `link-project` | `key`, `revision`, `projectId`, `createdAt`, and `words`. Keeps the journal and marks done steps for recheck. |
+| `other-film` | Current film identity, `otherKey`, and `words`. Records that the other journal is a different film. |
 
-```powershell
-$event = @{
-  revision = 0
-  source = 'user'
-  note = 'Agreed on the concept and format'
-  changes = @{
-    name = 'Night Forest'
-    goal = '15-second video, 16:9'
-    stages = @{ '1' = 'active' }
-    next = 'Describe the action in the first scene'
-  }
-}
-$event | ConvertTo-Json -Depth 30 -Compress | node $guide save
-```
+Use the director's own words for approval, refusal, consent, release, and accepted losses. A plan derives the stage and next action from step statuses. Use the plan commands for those steps and the studio command to confirm their criteria.
 
-In bash or zsh, pass the same JSON through a quoted heredoc: `node $guide save <<'JSON'`.
+For a new concept, pass `{"revision":0,"source":"user","note":"Agreed on the concept","changes":{"name":"Night Forest","goal":"15-second film, 16:9"}}` to `save`. Use the returned key and revision for `draft`. One step definition looks like `{"id":"scene","stage":"1","action":"Save the river scene","dependsOn":[],"criterion":{"text":"Scene exists in the studio","check":"scene_saved"}}`.
 
-To update, pass key and the latest revision. Change only the fields you need. The script keeps history and merges stages by number, and scenes, shots, and generations by id. The blockers array is replaced as a whole. Pass [] once the blockers are resolved. If nothing changed, save only a new decision or confirmation.
-
-- source = studio for the CLI, local for local files, user for messages, and plan for suggestions. In note, state the decision or verified fact and the source of evidence. Use separate events for different sources. Pass verified = true only after checking the project's current state through the CLI. This updates verifiedAt.
-- stages contains keys '1' through '5'. unknown means missing data, pending waiting, active work in progress, blocked an obstacle, done a confirmed result, and skipped omitted because of the goal. Mark done only when all required scenes have passed the stage. The script derives stage from the first unfinished stage. If that stage is unknown or all stages are closed, stage is null. Use stages to tell these cases apart.
-- scenes and shots accept arrays of objects with id, stage, status, and evidence. For a shot, add sceneId and, if known, selectedTakeId. For a removed object, record removed = true and skipped, with evidence. Then recheck the project summary.
-- generations accepts an array of objects with id, type, status, and, when available, shotId, modelId, error, result, takeId, and resumeFile. Statuses are described in [generation.md](generation.md). Do not replace historical IDs with new ones.
-- After a successful write, use the returned key and revision. On a conflict, re-read the file, compare the changes, and retry once if they are compatible. If there is a lock, corrupted JSON, or an access denial, do not overwrite the data by hand. If needed, request permission for the progress folder. A lock left by a process that no longer exists is cleared automatically. If the lock error persists, check the PID and time in .write.lock and find out whether the write is still running. If list or save warns about a skipped journal, tell the user which one: its project is missing from the list, so do not create a replacement entry for it.
+If the revision changed, read again before retrying. If a journal is damaged, report its key and leave its data in place. Keep credentials, signed links, and full API responses out of notes and history.

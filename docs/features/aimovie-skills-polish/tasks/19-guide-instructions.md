@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/SKILL.md", ".agents/skills/aimovie-gu
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T19 — Rewrite the guide skill around the saved plan

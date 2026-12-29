@@ -52,3 +52,24 @@ test('CLI references use guarded commands, valid operations, options, and error 
 });
 
 module.exports = { verifyExamples };
+
+test('guide instructions preserve the director handoff and use saved plan transitions', () => {
+  const files = ['aimovie-guide/SKILL.md', 'aimovie-guide/references/progress.md',
+    'aimovie-guide/references/generation.md', 'aimovie-guide/references/production.md'];
+  const guide = read(files[0]);
+  assert.match(guide, /`review --project P`/);
+  assert.match(guide, /aimovie-director[\s\S]*one per shot[\s\S]*story order/);
+  assert.match(guide, /`outsidePlan`/);
+  const progress = read(files[1]);
+  assert.match(progress, /director's own words/);
+  for (const command of ['draft', 'approve', 'reject', 'step', 'approve-takes', 'accept-losses', 'consent', 'release', 'link-project', 'other-film']) {
+    assert.ok(progress.includes('`' + command + '`'), command);
+    assert.ok(sources.includes("'" + command + "'"), command);
+  }
+  for (const file of files) {
+    const text = read(file);
+    verifyExamples(file, text);
+    assert.doesNotMatch(text, /\bresumeFile\b|--submit-only --out|stages\s*=\s*@|next\s*=\s*'/, file);
+  }
+  assert.match(read(files[3]), /`export_matches`/);
+});
