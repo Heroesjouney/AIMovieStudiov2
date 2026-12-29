@@ -86,7 +86,9 @@ test('help lists every command and option, and the contract lists every error co
   assert.doesNotMatch(help, /call: --out FILE for EDL/);
   const studioSources = ['aimovie-cli/scripts/studio.cjs', 'aimovie-cli/scripts/storyboard.cjs', 'aimovie-cli/scripts/start.cjs',
     'aimovie-guide/scripts/journal.cjs', 'aimovie-guide/scripts/progress.cjs'].map(read).join('\n');
-  const listed = contract.slice(contract.indexOf('## 6. Error codes'), contract.indexOf('## 7.'));
+  const flow = fs.readFileSync(path.join(__dirname, '../../docs/features/aimovie-guided-project/contracts/cli.md'), 'utf8');
+  const listed = contract.slice(contract.indexOf('## 6. Error codes'), contract.indexOf('## 7.'))
+    + flow.slice(flow.indexOf('## 9. Error codes'), flow.indexOf('## 10.'));
   for (const [, code] of studioSources.matchAll(/'((?:input|journal|project|plan|step|consent|reservation|operation|generation|export|studio)\.[a-z_]*[a-z])'/g)) {
     assert.ok(listed.includes('`' + code + '`'), code);
   }

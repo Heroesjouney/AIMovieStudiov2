@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const setup = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { sameScene } = require('./flow.cjs');
+const { filmState, missingSteps, sameScene } = require('./flow.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
@@ -331,8 +331,8 @@ const definitionFields = ['id', 'stage', 'action', 'dependsOn', 'criterion'];
 const linkFields = ['sceneId', 'shotId', 'assetId', 'takeId', 'path', 'sourceShotId'];
 const settled = new Set(['done', 'skipped']);
 
-function verifyPlan(steps, mode, existing = new Set()) {
-  const faults = [];
+function verifyPlan(steps, mode, existing = new Set(), otherFaults = []) {
+  const faults = [...otherFaults];
   const fault = (step, reason, refs = []) => faults.push({ step, reason, refs });
   if (!Array.isArray(steps) || steps.length === 0) {
     fault(null, 'invalid_field', ['steps']);
@@ -497,13 +497,129 @@ function changeJournal(input, operation, change, { allowCreate = false, requireR
   });
 }
 
+// Refuses a decision while an earlier step is open. Only the steps before the scenes can be checked here:
+// what is in the studio is not known, so the project counts as present once the journal is tied to one.
+function checkOrder(data, flowStep) {
+  check(data.flow?.openedAt, 'This film was started earlier. Run studio.cjs review to sort out its steps first',
+    'flow.intake_needed', {}, 2);
+  const project = data.projectId ? { id: data.projectId, createdAt: data.createdAt } : null;
+  const state = filmState({ setup: setup.readRecord(folder), journal: data,
+    studio: { project, scenes: [], shots: [], assets: [], files: {} } });
+  const missing = missingSteps(state, flowStep);
+  check(!missing.length, 'Earlier steps are not finished or skipped', 'flow.step_missing',
+    { flowStep, scene: null, position: state.position, missing, found: [] }, 2);
+}
+
+function approveIdea(input) {
+  return changeJournal(input, 'approve-idea', (data, history, now) => {
+    check(text(input.description) && text(input.words), 'Expected a description and the director’s words');
+    // This may be the first answer about a film that was started earlier.
+    if (data.flow?.openedAt) checkOrder(data, 4);
+    data.flow ??= { intake: { startedAt: now } };
+    data.flow.idea = { description: input.description, at: now, words: input.words };
+    Object.assign(history, { flowStep: 4, words: input.words, idea: data.flow.idea });
+    return { finished: [{ flowStep: 4, scene: null }], next: undefined };
+  });
+}
+
+function chooseModel(input) {
+  return changeJournal(input, 'model', (data, history, now) => {
+    const { kind, modelId, words } = input;
+    check(workKinds.includes(kind) && text(modelId) && text(words),
+      'Expected a kind of work, a model, and the director’s words');
+    checkOrder(data, 6);
+    check(!mainKinds.includes(kind) || !data.plan?.models, 'The plan names the main models. Change the plan',
+      'model.main_in_plan', { kind }, 2);
+    data.flow.models = [...(data.flow.models ?? []).filter((entry) => entry.kind !== kind),
+      { kind, modelId, at: now, words }];
+    Object.assign(history, { flowStep: 5, words, model: { kind, modelId } });
+    return { next: undefined };
+  });
+}
+
+function droppedScenes(plan, scenes) {
+  const kept = new Set(scenes.map(({ id }) => id));
+  return (plan?.scenes ?? []).filter(({ id, sceneId }) => sceneId && !kept.has(id))
+    .map(({ id, sceneId }) => ({ scene: id, reason: 'drops_saved_scene', refs: [sceneId] }));
+}
+
+// The models, scenes, and references of a draft. A part that it does not name comes from the approved plan,
+// without the links to the studio: approval takes those from the plan again.
+function draftParts(input, data) {
+  const { plan, draftPlan } = data;
+  const definition = (names, row) => Object.fromEntries(names.filter((name) => name in row).map((name) => [name, row[name]]));
+  const part = (name, names) => input[name] ?? plan?.[name]?.map((row) => definition(names, row));
+  const references = part('references', ['id', 'name', 'type']);
+  const scenes = part('scenes', ['id', 'name', 'references']);
+  for (const name of ['references', 'scenes']) {
+    check(!(name in input) || (Array.isArray(input[name]) && input[name].every((row) => object(row) && text(row.id))),
+      'Expected a list of ' + name + ' with IDs');
+  }
+  const models = 'models' in input ? input.models : plan?.models;
+  check(models === undefined || (object(models) && Object.values(models).every(text)), 'Expected main models');
+
+  const taken = new Set(Array.isArray(input.steps) ? input.steps.map((step) => step?.id) : []);
+  const ids = {};
+  const faults = [];
+  const nameRows = (rows, kind, prefix, known, invalidFields) => {
+    for (const row of rows ?? []) {
+      const invalid = invalidFields(row);
+      if (invalid.length) faults.push({ [kind]: row.id, reason: 'invalid_field', refs: invalid });
+      if (taken.has(row.id)) faults.push({ [kind]: row.id, reason: 'duplicate_id', refs: [row.id] });
+      taken.add(row.id);
+      ids[row.id] = known.some(({ id }) => id === row.id) ? row.id : prefix + randomUUID();
+    }
+  };
+  const known = (name) => [...(plan?.[name] ?? []), ...(draftPlan?.[name] ?? [])];
+  nameRows(references, 'reference', 'plan-reference-', known('references'), ({ name, type }) =>
+    [...(text(name) ? [] : ['name']), ...(referenceTypes.includes(type) ? [] : ['type'])]);
+  const inPlan = new Set(references?.map(({ id }) => id));
+  nameRows(scenes, 'scene', 'plan-scene-', known('scenes'), ({ name, references: used = [] }) =>
+    [...(text(name) ? [] : ['name']), ...(Array.isArray(used) ? [] : ['references'])]);
+  for (const { id, references: used } of scenes ?? []) {
+    const unknown = Array.isArray(used) ? used.filter((reference) => !inPlan.has(reference)) : [];
+    if (unknown.length) faults.push({ scene: id, reason: 'unknown_reference', refs: unknown });
+  }
+  faults.push(...droppedScenes(plan, scenes ?? []));
+  const renamed = (row) => ({ ...row, id: ids[row.id],
+    ...(Array.isArray(row.references) ? { references: row.references.map((id) => ids[id]) } : {}) });
+  return { ids, faults, parts: {
+    ...(models ? { models } : {}),
+    ...(references ? { references: references.map(renamed) } : {}),
+    ...(scenes ? { scenes: scenes.map(renamed) } : {}),
+  } };
+}
+
+// The parts of a draft as the new approved plan holds them, with the links that the plan before it has now.
+function approvedParts({ models = {}, scenes = [], references }, plan) {
+  const missing = [...mainKinds.filter((kind) => !models[kind]).map((kind) => 'models.' + kind),
+    ...(scenes.length ? [] : ['scenes'])];
+  check(!missing.length, 'The plan needs both main models and at least one scene', 'plan.incomplete', { missing }, 2);
+  const faults = droppedScenes(plan, scenes);
+  check(!faults.length, 'The draft drops a saved scene', 'plan.invalid', { faults }, 2);
+  const linked = (rows, before, field) => rows.map((row) => {
+    const link = before?.find(({ id }) => id === row.id)?.[field];
+    return link ? { ...row, [field]: link } : row;
+  });
+  return { models, scenes: linked(scenes, plan?.scenes, 'sceneId'),
+    ...(references ? { references: linked(references, plan?.references, 'assetId') } : {}) };
+}
+
+// The plan names the main models from now on, so that each has one place.
+function dropMainModels(flow) {
+  const others = flow.models?.filter(({ kind }) => !mainKinds.includes(kind));
+  if (others?.length) flow.models = others;
+  else delete flow.models;
+}
+
 function changePlan(input, operation) {
   return changeJournal(input, operation, (data, history, now) => {
     const previous = data.draftPlan;
     const approved = new Map(data.plan?.steps.map((step) => [step.id, step]));
     if (operation === 'draft') {
       check(text(input.note), 'Expected a note for the draft');
-      verifyPlan(input.steps, 'proposal', new Set(approved.keys()));
+      const { ids: partIds, faults, parts } = draftParts(input, data);
+      verifyPlan(input.steps, 'proposal', new Set(approved.keys()), faults);
       const proposed = new Map(previous?.steps.map((step) => [step.id, step]));
       const ids = Object.fromEntries(input.steps.map(({ id }) => [
         id, approved.has(id) || proposed.has(id) ? id : 'step-' + randomUUID(),
@@ -515,18 +631,22 @@ function changePlan(input, operation) {
           : { ...definition, status: initialStepStatus(step, data) };
       });
       preventDroppingReserved(data, previous?.steps ?? [], [...approved.values(), ...steps]);
-      data.draftPlan = { steps, proposedAt: now, note: input.note };
+      data.draftPlan = { steps, ...parts, proposedAt: now, note: input.note };
       history.note = input.note;
       history.draft = data.draftPlan;
       if (previous) history.previousDraft = previous;
-      return { ids, awaitingApproval: true, next: undefined };
+      return { ids: { ...ids, ...partIds }, awaitingApproval: true, next: undefined };
     }
 
     check(text(input.words), 'Expected the director’s words');
+    if (operation === 'approve') checkOrder(data, 5);
     check(previous, 'No draft awaits approval', 'plan.no_draft', {}, 2);
+    history.flowStep = 5;
     history.words = input.words;
     history.draft = previous;
+    let result;
     if (operation === 'approve') {
+      const parts = approvedParts(previous, data.plan);
       verifyPlan(previous.steps, 'draft', new Set(approved.keys()));
       preventDroppingReserved(data, [...approved.values()], previous.steps);
       const steps = previous.steps.map((step) => {
@@ -538,12 +658,15 @@ function changePlan(input, operation) {
         }
         return updated;
       });
-      data.plan = { steps, approval: { at: now, words: input.words } };
+      data.plan = { steps, ...parts, approval: { at: now, words: input.words } };
+      dropMainModels(data.flow);
       history.approval = data.plan.approval;
+      result = { models: parts.models, finished: [{ flowStep: 5, scene: null }] };
     } else {
       preventDroppingReserved(data, previous.steps, [...approved.values()]);
     }
     delete data.draftPlan;
+    return result;
   });
 }
 
@@ -1430,6 +1553,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

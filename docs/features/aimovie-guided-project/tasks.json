@@ -189,7 +189,7 @@
         "tests/skills/flow-decisions.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/09-idea-plan-models.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

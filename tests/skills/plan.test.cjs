@@ -1,15 +1,18 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { journalWorkspace, legacyJournal, planStep } = require('./helpers/journals.cjs');
+const { filmPlan, flowJournal, journalWorkspace, legacyJournal, planStep } = require('./helpers/journals.cjs');
+const { passedRecord } = require('./helpers/setup-records.cjs');
 
 const call = async (env, command, input) => env.run([command], input).result;
 
 test('drafts persist separately and approval assigns IDs, follows dependencies, and computes stages', async (t) => {
   const env = await journalWorkspace(t);
-  const { key } = legacyJournal();
-  await env.fixture(legacyJournal({ key }));
+  await env.setup(passedRecord());
+  const { key } = flowJournal();
+  await env.fixture(flowJournal({ plan: undefined }));
   const proposed = await call(env, 'draft', {
-    key, revision: 1, note: 'First plan', steps: [planStep('scene'), planStep('frame', ['scene'], { stage: '3' })],
+    key, revision: 1, note: 'First plan', models: { image: 'z_image', video: 'ltx_video_2_3' },
+    scenes: [{ id: 'forest', name: 'Forest' }], steps: [planStep('scene'), planStep('frame', ['scene'], { stage: '3' })],
   });
   assert.equal(proposed.code, 0, proposed.stderr);
   const { ids } = proposed.value;
@@ -50,9 +53,10 @@ test('plan changes retain live progress and refuse to drop a reserved step', asy
   const env = await journalWorkspace(t);
   const ids = Array.from({ length: 7 }, (_, index) => 'step-00000000-0000-4000-8000-' + String(index).padStart(12, '0'));
   const [blocked, active, done, skipped, recheck, unknown, todo] = ids;
-  const base = legacyJournal({
+  await env.setup(passedRecord());
+  const base = flowJournal({
     plan: {
-      approval: { at: '2026-01-01', words: 'Go ahead' },
+      ...filmPlan(), approval: { at: '2026-01-01', words: 'Go ahead' },
       steps: ['blocked', 'in_progress', 'done', 'skipped', 'needs_recheck', 'unknown_result', 'todo'].map((status, i) =>
         planStep(ids[i], [], { status, ...(status === 'done' ? { links: { shotId: 'shot' } } : {}) })),
     },

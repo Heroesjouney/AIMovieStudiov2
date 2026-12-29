@@ -87,6 +87,7 @@ async function journalWorkspace(t) {
     await writeFile(filename, JSON.stringify(journal));
     return filename;
   };
+  const setup = (record) => writeFile(join(directory, 'setup.json'), JSON.stringify(record));
   function run(args, input, preload) {
     const options = preload ? ['--require', preload] : [];
     const child = spawn(process.execPath, [...options, script, ...args], {
@@ -107,7 +108,7 @@ async function journalWorkspace(t) {
     child.stdin.end(input === undefined ? '' : JSON.stringify(input));
     return { child, result };
   }
-  return { directory, fixture, run, readFile };
+  return { directory, fixture, run, setup, readFile };
 }
 
 function planStep(id, dependsOn = [], overrides = {}) {

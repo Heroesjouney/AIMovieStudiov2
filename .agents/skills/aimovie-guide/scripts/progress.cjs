@@ -1,14 +1,16 @@
 'use strict';
 
 const fs = require('node:fs');
-const { JournalError, setupTestProject, projects, read, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm } = require('./journal.cjs');
+const { JournalError, setupTestProject, projects, read, save, approveIdea, chooseModel, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm } = require('./journal.cjs');
 
 const film = ['key', 'revision', 'projectId', 'createdAt', 'name'];
 const inputFields = {
   save: ['key', 'revision', 'source', 'note', 'changes', 'verified'],
-  draft: ['key', 'revision', 'note', 'steps'],
+  'approve-idea': ['key', 'revision', 'description', 'words'],
+  draft: ['key', 'revision', 'note', 'models', 'scenes', 'references', 'steps'],
   approve: ['key', 'revision', 'words'],
   reject: ['key', 'revision', 'words'],
+  model: ['key', 'revision', 'kind', 'modelId', 'words'],
   step: ['key', 'revision', 'stepId', 'obstacle', 'skip', 'status', 'links', 'notes'],
   'approve-takes': ['key', 'revision', 'words', 'takes'],
   'accept-losses': ['key', 'revision', 'stepId', 'words', 'losses'],
@@ -17,8 +19,12 @@ const inputFields = {
   'link-project': [...film, 'words'],
   'other-film': [...film, 'otherKey', 'words'],
 };
+// Fields of the rows in a list, or of a single object.
 const rowFields = {
-  takes: ['shotId', 'takeId'], losses: ['kind', 'detail'], items: ['object', 'loses', 'agreed'],
+  draft: { models: ['image', 'video'], scenes: ['id', 'name', 'references'], references: ['id', 'name', 'type'] },
+  'approve-takes': { takes: ['shotId', 'takeId'] },
+  'accept-losses': { losses: ['kind', 'detail'] },
+  consent: { items: ['object', 'loses', 'agreed'] },
 };
 
 function checkFields(value, allowed) {
@@ -31,14 +37,16 @@ function checkInput(action, input) {
   // A name only helps to start a new journal. An existing one keeps its own.
   const named = action !== 'link-project' || input?.key === undefined;
   checkFields(input, inputFields[action]?.filter((field) => named || field !== 'name'));
-  for (const [field, allowed] of Object.entries(rowFields)) {
-    if (Array.isArray(input?.[field])) input[field].forEach((row) => checkFields(row, allowed));
+  for (const [field, allowed] of Object.entries(rowFields[action] ?? {})) {
+    [input?.[field]].flat().forEach((row) => checkFields(row, allowed));
   }
 }
 
 const writes = new Map([
   ['save', save],
   ...['draft', 'approve', 'reject'].map((action) => [action, (input) => changePlan(input, action)]),
+  ['approve-idea', approveIdea],
+  ['model', chooseModel],
   ['step', changeStep],
   ['approve-takes', approveTakes],
   ['accept-losses', acceptLosses],

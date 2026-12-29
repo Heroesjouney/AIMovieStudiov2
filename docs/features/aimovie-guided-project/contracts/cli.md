@@ -190,7 +190,7 @@ Input: `{"words"}`. Output: `{"check": "skipped"}`. Covers every film on this co
 
 All writes except `files leave` take `key`, `revision`, and `words`, unless said otherwise, and return the new `key` and `revision`. Those that change the journal add a history entry. All can fail with the journal codes of the studio contract §2.
 
-**Order.** `approve-idea`, `approve`, `model`, and `skip` first check the steps they can see without the studio: the studio check, the project link, the idea, and the plan. A gap gives `flow.step_missing`. For a film started earlier, `skip`, `approve`, and `model` give `flow.intake_needed`.
+**Order.** `approve-idea`, `approve`, `model`, and `skip` first check the steps they can see without the studio: the studio check, the project link, the idea, and the plan. A gap gives `flow.step_missing`. For a film started earlier, `skip`, `approve`, and `model` give `flow.intake_needed`, without `details.intake`: only `studio.cjs review` can read it.
 
 `list`, `read`, `test-project`, `reject`, `step`, `accept-losses`, `consent`, `release`, `link-project`, and `other-film` do not change. `step` with `skip` still skips one unit of work in the plan and is not a flow skip.
 

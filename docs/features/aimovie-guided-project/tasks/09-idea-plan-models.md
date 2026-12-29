@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/journal.cjs", ".agents/skills
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Approve the idea, a plan with scenes and models, and extra models
@@ -150,11 +150,11 @@ It records the model for the whole film and needs no plan approval. A model for 
 
 ## Checklist
 
-- [ ] `progress.cjs`: allow the new fields of `draft`; add `approve-idea` and `model`
-- [ ] `journal.cjs`: permanent IDs for new scenes and references, returned in `ids`; absent parts come from the approved plan
-- [ ] `journal.cjs`: approval keeps `sceneId` and `assetId` and removes the film's own `image` and `video` entries in the same write
-- [ ] `progress.cjs`: read the setup record and ask `flow.cjs` which earlier step is open
-- [ ] `plan.test.cjs`: existing plans gain models and scenes where they are approved
+- [x] `progress.cjs`: allow the new fields of `draft`; add `approve-idea` and `model`
+- [x] `journal.cjs`: permanent IDs for new scenes and references, returned in `ids`; absent parts come from the approved plan
+- [x] `journal.cjs`: approval keeps `sceneId` and `assetId` and removes the film's own `image` and `video` entries in the same write
+- [x] `progress.cjs`: read the setup record and ask `flow.cjs` which earlier step is open
+- [x] `plan.test.cjs`: existing plans gain models and scenes where they are approved
 
 ## Edge cases
 
@@ -169,9 +169,9 @@ It records the model for the whole film and needs no plan approval. A model for 
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/flow-decisions.test.cjs` and `node --test tests/skills/plan.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] each code above has a test
-- [ ] every decision adds a history entry with the director's words and `flowStep`
-- [ ] approving a plan starts no request to the studio
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/flow-decisions.test.cjs` and `node --test tests/skills/plan.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] each code above has a test
+- [x] every decision adds a history entry with the director's words and `flowStep`
+- [x] approving a plan starts no request to the studio
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
