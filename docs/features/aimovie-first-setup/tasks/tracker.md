@@ -26,7 +26,18 @@
 | [T16](./16-start-instructions.md) | Write the setup instructions and the first-launch question | docs | neskor | M | T14 | done | COMMIT |
 | [T17](./17-whole-path-tests.md) | Test the whole path for safety and repetition | tests | neskor | S | T14 | done | COMMIT |
 | [T18](./18-live-run.md) | Prove setup in three live runs | tests | neskor | M | T3, T15, T16, T17 | done | COMMIT |
+| [T19](./19-reload-startup.md) | Recognize the studio server when it runs with reload | infra | neskor | M | T6 | todo | — |
+| [T20](./20-model-folder-choice.md) | Choose one model folder when old and new folder names both exist | app | neskor | S | T10 | todo | — |
+| [T21](./21-compare-keeps-truth.md) | Remove a confirmation when a compared or downloaded file differs, and compare linked files | app | neskor | M | T11 | todo | — |
+| [T22](./22-next-step.md) | Lead a one-model check to a step that is allowed | domain | neskor | S | T7, T8 | todo | — |
+| [T23](./23-collect-result.md) | Collect a finished test reliably and name its real cause | app | neskor | M | T13 | todo | — |
+| [T24](./24-cancel-fallback.md) | Cancel a test on ComfyUI versions without the job cancel route | app | neskor | M | T23 | todo | — |
+| [T25](./25-refused-start.md) | Tell a refused test start from a lost one | app | neskor | M | T12, T13 | todo | — |
+| [T26](./26-disk-without-links.md) | Finish a download on a disk without hard links | infra | neskor | S | T9 | todo | — |
+| [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | neskor | M | T16 | todo | — |
+| [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | neskor | M | T19, T20, T21, T22, T23, T24, T25, T26, T27 | todo | — |
+| [T29](./29-architecture-sync.md) | Describe compare and the corrected rules in the architecture | docs | neskor | S | T28 | todo | — |
 
-**Total:** 18 tasks: 4 of size S and 14 of size M. Sizes are relative; none is larger than one day.
+**Total:** 29 tasks: 8 of size S and 21 of size M. Sizes are relative; none is larger than one day. T19 to T29 fix the findings of the [review](../_review/review-2026-12-29.md).
 
 T18 was closed by owner decision. The [verification record](../_audit/live-run.md) documents the waived live runs.

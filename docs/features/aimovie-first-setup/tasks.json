@@ -372,6 +372,242 @@
       ],
       "file": "docs/features/aimovie-first-setup/tasks/18-live-run.md",
       "status": "done"
+    },
+    {
+      "id": "T19",
+      "title": "Recognize the studio server when it runs with reload",
+      "layer": "infra",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-12"
+      ],
+      "dod": "a server and its reload worker sharing one port give a readable start time, and two unrelated listeners do not",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/engine.cjs",
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-engine.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/19-reload-startup.md",
+      "status": "todo"
+    },
+    {
+      "id": "T20",
+      "title": "Choose one model folder when old and new folder names both exist",
+      "layer": "app",
+      "deps": [
+        "T10"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-11",
+        "AC-15"
+      ],
+      "dod": "a layout with all four folders gives a download offer with one exact destination per file",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-download.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/20-model-folder-choice.md",
+      "status": "todo"
+    },
+    {
+      "id": "T21",
+      "title": "Remove a confirmation when a compared or downloaded file differs, and compare linked files",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-10b",
+        "AC-11",
+        "AC-17"
+      ],
+      "dod": "a replaced file loses its confirmation in the same write, and a linked model file is compared",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        ".agents/skills/aimovie-start/scripts/download.cjs",
+        "tests/skills/setup-compare.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/21-compare-keeps-truth.md",
+      "status": "todo"
+    },
+    {
+      "id": "T22",
+      "title": "Lead a one-model check to a step that is allowed",
+      "layer": "domain",
+      "deps": [
+        "T7",
+        "T8"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-08",
+        "AC-15",
+        "AC-17"
+      ],
+      "dod": "a video-only check reaches the test when images are confirmed, and video is not suggested while it is withheld",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup-rules.cjs",
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-check-rules.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/22-next-step.md",
+      "status": "todo"
+    },
+    {
+      "id": "T23",
+      "title": "Collect a finished test reliably and name its real cause",
+      "layer": "app",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-13"
+      ],
+      "dod": "a job that finishes between two reads and a lost first reply both end as succeeded, and an engine error keeps its cleaned text",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-test-status.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/23-collect-result.md",
+      "status": "todo"
+    },
+    {
+      "id": "T24",
+      "title": "Cancel a test on ComfyUI versions without the job cancel route",
+      "layer": "app",
+      "deps": [
+        "T23"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "dod": "waiting and running tests are cancelled by identity on an older engine and other jobs stay",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        ".agents/skills/aimovie-start/scripts/engine.cjs",
+        "tests/skills/setup-test-status.test.cjs",
+        "tests/skills/helpers/fake-engine.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/24-cancel-fallback.md",
+      "status": "todo"
+    },
+    {
+      "id": "T25",
+      "title": "Tell a refused test start from a lost one",
+      "layer": "app",
+      "deps": [
+        "T12",
+        "T13"
+      ],
+      "acs": [
+        "AC-13",
+        "AC-14b"
+      ],
+      "dod": "a refusal before or at submission is failed, a lost answer stays unknown, and a failed image leaves neither model confirmed",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-test-start.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/25-refused-start.md",
+      "status": "todo"
+    },
+    {
+      "id": "T26",
+      "title": "Finish a download on a disk without hard links",
+      "layer": "infra",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "dod": "a verified file is published without hard links and an existing file is never overwritten",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/download.cjs",
+        "tests/skills/setup-download-process.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/26-disk-without-links.md",
+      "status": "todo"
+    },
+    {
+      "id": "T27",
+      "title": "Complete the director guidance and show the test shots",
+      "layer": "docs",
+      "deps": [
+        "T16"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-06",
+        "AC-10b",
+        "AC-11",
+        "AC-14b",
+        "AC-16"
+      ],
+      "dod": "the instructions name each missing next action, the settings advice can appear, and the test shots are visible",
+      "files_hint": [
+        ".agents/skills/aimovie-start/SKILL.md",
+        ".agents/skills/aimovie-start/references/setup.md",
+        ".agents/skills/aimovie-start/scripts/setup.cjs",
+        "tests/skills/setup-instructions.test.cjs",
+        "tests/skills/setup-check.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/27-guidance.md",
+      "status": "todo"
+    },
+    {
+      "id": "T28",
+      "title": "Test process detection, media proof, the worker launch, and repeated setup",
+      "layer": "tests",
+      "deps": [
+        "T19",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-12",
+        "AC-16"
+      ],
+      "dod": "the real process, media, and launch code runs in tests, and setup repeats ten times on one studio",
+      "files_hint": [
+        "tests/skills/setup-real-parts.test.cjs",
+        "tests/skills/setup-path.test.cjs"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/28-risky-code-tests.md",
+      "status": "todo"
+    },
+    {
+      "id": "T29",
+      "title": "Describe compare and the corrected rules in the architecture",
+      "layer": "docs",
+      "deps": [
+        "T28"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-10b",
+        "AC-13"
+      ],
+      "dod": "sad.md lists compare, and its flows match the contract",
+      "files_hint": [
+        "docs/features/aimovie-first-setup/sad.md",
+        "docs/features/aimovie-first-setup/contracts/api-sync-report.md"
+      ],
+      "file": "docs/features/aimovie-first-setup/tasks/29-architecture-sync.md",
+      "status": "todo"
     }
   ]
 }

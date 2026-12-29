@@ -85,6 +85,17 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T16](./16-start-instructions.md) | Write the setup instructions and the first-launch question | docs | T14 | every command and code is documented and exists |
 | [T17](./17-whole-path-tests.md) | Test the whole path for safety and repetition | tests | T14 | 10 runs change nothing outside the test project |
 | [T18](./18-live-run.md) | Prove setup in three live runs | tests | T3, T15, T16, T17 | 3 of 3 live runs give an image and a video |
+| [T19](./19-reload-startup.md) | Recognize the studio server when it runs with reload | infra | T6 | a server and its reload worker sharing one port give a readable start time, and two unrelated listeners do not |
+| [T20](./20-model-folder-choice.md) | Choose one model folder when old and new folder names both exist | app | T10 | a layout with all four folders gives a download offer with one exact destination per file |
+| [T21](./21-compare-keeps-truth.md) | Remove a confirmation when a compared or downloaded file differs, and compare linked files | app | T11 | a replaced file loses its confirmation in the same write, and a linked model file is compared |
+| [T22](./22-next-step.md) | Lead a one-model check to a step that is allowed | domain | T7, T8 | a video-only check reaches the test when images are confirmed, and video is not suggested while it is withheld |
+| [T23](./23-collect-result.md) | Collect a finished test reliably and name its real cause | app | T13 | a job that finishes between two reads and a lost first reply both end as succeeded, and an engine error keeps its cleaned text |
+| [T24](./24-cancel-fallback.md) | Cancel a test on ComfyUI versions without the job cancel route | app | T23 | waiting and running tests are cancelled by identity on an older engine and other jobs stay |
+| [T25](./25-refused-start.md) | Tell a refused test start from a lost one | app | T12, T13 | a refusal before or at submission is failed, a lost answer stays unknown, and a failed image leaves neither model confirmed |
+| [T26](./26-disk-without-links.md) | Finish a download on a disk without hard links | infra | T9 | a verified file is published without hard links and an existing file is never overwritten |
+| [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | T16 | the instructions name each missing next action, the settings advice can appear, and the test shots are visible |
+| [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | T19, T20, T21, T22, T23, T24, T25, T26, T27 | the real process, media, and launch code runs in tests, and setup repeats ten times on one studio |
+| [T29](./29-architecture-sync.md) | Describe compare and the corrected rules in the architecture | docs | T28 | sad.md lists compare, and its flows match the contract |
 
 ## Risks / Hard rules
 
