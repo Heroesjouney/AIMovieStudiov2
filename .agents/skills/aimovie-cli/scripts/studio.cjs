@@ -9,7 +9,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
 const { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses } = require('./policy.cjs');
 const path = require('node:path');
-const { parseArgs } = require('node:util');
+const { isDeepStrictEqual, parseArgs } = require('node:util');
 const { pipeline } = require('node:stream/promises');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
@@ -156,7 +156,42 @@ function refuse(code, message, details = {}, exitCode = 2) {
   throw new journal.JournalError(code, message, details, exitCode);
 }
 
-function workStep(data, name, references, body) {
+// The link that says which object a step is about. Its scene alone does not.
+const ownLink = {
+  scene_saved: 'sceneId', establishing_frame_set: 'sceneId', shot_saved: 'shotId', frame_saved: 'shotId',
+  take_approved: 'shotId', asset_image_saved: 'assetId', sound_saved: 'path',
+};
+
+function workCheck(name, body) {
+  if (name === 'render_timeline') return 'export_matches';
+  if (name === 'update_scene' && Object.hasOwn(body ?? {}, 'establishing_frame_path')) return 'establishing_frame_set';
+  if (name === 'update_shot' && body?.frame_image_path) return 'frame_saved';
+  if (name === 'update_shot' && Array.isArray(body?.assets)) return 'references_linked';
+  return stepChecks[name];
+}
+
+function changedAssets(ids, body, before) {
+  if (ids.assetId) return new Set([ids.assetId]);
+  const list = (assets) => new Map((assets ?? []).map((asset) => [asset.asset_id, asset]));
+  const old = list(before?.assets ?? before?.reference_assets);
+  const next = list(body?.assets ?? before?.reference_assets);
+  const all = [...new Set([...old.keys(), ...next.keys()])];
+  const changed = all.filter((id) => !isDeepStrictEqual(old.get(id), next.get(id)));
+  return new Set(changed.length ? changed : all);
+}
+
+function editClips(timeline) {
+  return [...(timeline?.videoTracks ?? []), ...(timeline?.audioTracks ?? [])].flatMap((track) => track.clips ?? []);
+}
+
+function clipFits(links, clip) {
+  return Boolean(links.path || links.shotId || links.takeId)
+    && (!links.path || clip.sourceUrl === links.path)
+    && (!links.shotId || clip.sourceId === links.shotId)
+    && (!links.takeId || clip.sourceId === links.takeId || clip.takeId === links.takeId);
+}
+
+function workStep(data, name, references, body, before) {
   if (flags.step === 'none') return null;
   const steps = journal.workingSteps(data);
   if (flags.step) {
@@ -164,16 +199,31 @@ function workStep(data, name, references, body) {
     if (!explicit) refuse('step.not_found', 'The named step is missing', { stepId: flags.step });
     return explicit;
   }
-  const criterion = name === 'render_timeline' ? 'export_matches' : name === 'update_scene' && Object.hasOwn(body ?? {}, 'establishing_frame_path')
-    ? 'establishing_frame_set' : name === 'update_shot' && body?.frame_image_path ? 'frame_saved' : stepChecks[name];
+  const criterion = workCheck(name, body);
   if (!criterion) return null;
   const matches = steps.filter(({ criterion: check }) => check.check === criterion);
-  const linked = matches.filter(({ links }) => links && references.some(({ type, id }) =>
-    links[type + 'Id'] === id || (type === 'media' && links.path === id)));
-  const open = matches.filter(({ links, status }) =>
-    (!links || Object.keys(links).length === 0) && !['done', 'skipped'].includes(status));
+  const ids = Object.fromEntries(references.map(({ type, id }) => [type === 'media' ? 'path' : type + 'Id', id]));
+  // A variation of a shot is saved as a new shot.
+  if (name === 'generate_shot_variation') delete ids.shotId;
+  const settled = ({ status }) => ['done', 'skipped'].includes(status);
+  const assets = criterion === 'references_linked' ? changedAssets(ids, body, before) : null;
+  const forAsset = ({ assetId }) => !assetId || assets.has(assetId);
+  const own = matches.filter(({ links = {}, status }) => {
+    if (criterion === 'export_matches') return !settled({ status });
+    if (criterion === 'clips_in_edit') return editClips(body).some((clip) => clipFits(links, clip));
+    if (criterion === 'references_linked') {
+      const target = ids.shotId ? links.shotId === ids.shotId : links.sceneId === ids.sceneId && !links.shotId;
+      return target && Boolean(ids.shotId ?? ids.sceneId) && forAsset(links);
+    }
+    const field = ownLink[criterion];
+    return Boolean(ids[field]) && links[field] === ids[field];
+  });
+  const open = matches.filter((step) => !settled(step) && Object.entries(step.links ?? {}).every(([field, id]) =>
+    field === 'assetId' && assets ? assets.has(id) : ids[field] === id));
+  const planned = open.filter(({ links }) => Object.keys(links ?? {}).length);
   const approved = open.filter((step) => !journal.outsidePlan(data, step));
-  const available = linked.length ? linked : approved.length ? approved : open;
+  const unfinished = own.filter((step) => !settled(step));
+  const available = [unfinished, own, planned, approved, open].find(({ length }) => length) ?? [];
   if (available.length > 1) {
     refuse('step.ambiguous', 'Several steps fit this action', { steps: available.map(({ id, action }) => ({ id, action })) });
   }
@@ -455,15 +505,15 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   const objects = actionObjects(name, projectId, { ...args, query: { ...args.query,
     ...(sceneId ? { scene_id: sceneId } : {}), ...(shotId ? { shot_id: shotId } : {}) } }, startingShot);
   if (assetToSave) objects.unshift({ type: 'asset', id: assetToSave });
-  const step = workStep(data, name, objects, args.body);
-  if (name === 'generate_shot_frame') await checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId });
-  if (continuation) {
-    assertAvailable(data, { session, objects: [{ type: 'shot', id: continuation }] });
-  }
   const upload = uploadFolders[name] && objects.find(({ type }) => type === 'media');
   const before = upload ? await mediaHash(upload.id) && { id: upload.id, file: upload.id }
     : startingShot || /^(?:create_|upload_)/.test(name) ? undefined
     : await previousState(name, projectId, objects, project);
+  const step = workStep(data, name, objects, args.body, before);
+  if (name === 'generate_shot_frame') await checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId });
+  if (continuation) {
+    assertAvailable(data, { session, objects: [{ type: 'shot', id: continuation }] });
+  }
   const policy = classify(name, before, args.body ?? args.query);
   if (assetToSave && before?.primary_image) {
     policy.losses.push({ type: 'media', id: before.primary_image, value: before.primary_image });
@@ -630,11 +680,7 @@ function confirmationFailure(step, snapshot, data, words) {
       confirmed = readable(links.path);
       break;
     case 'clips_in_edit': {
-      const clips = [...(timeline?.videoTracks ?? []), ...(timeline?.audioTracks ?? [])].flatMap((track) => track.clips ?? []);
-      confirmed = clips.some((clip) => (links.path || links.shotId || links.takeId) &&
-        (!links.path || clip.sourceUrl === links.path) &&
-        (!links.shotId || clip.sourceId === links.shotId) &&
-        (!links.takeId || clip.sourceId === links.takeId || clip.takeId === links.takeId));
+      confirmed = editClips(timeline).some((clip) => clipFits(links, clip));
       break;
     }
     case 'export_matches':
@@ -1015,6 +1061,11 @@ async function jobHolder(input) {
   return { project, data, key: data.key, entry };
 }
 
+// Generated library images are saved as assets; other results are files, shots, or takes.
+function libraryAsset(saved) {
+  return Array.isArray(saved) && saved[0]?.primary_image ? saved[0].id : undefined;
+}
+
 function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation } = {}) {
   const { key, entry } = holder;
   const rowId = record?.result?.job_id ?? entry.id;
@@ -1041,6 +1092,7 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
       if (discoveredShot) step.links = { ...step.links, shotId: discoveredShot };
       if (filePath) step.links = { ...step.links, path: filePath };
       if (saved?.takeId) step.links = { ...step.links, takeId: saved.takeId };
+      if (libraryAsset(saved)) step.links = { ...step.links, assetId: libraryAsset(saved) };
       if (confirmation && outcome === 'done') journal.markConfirmed(step, confirmation, at);
       else step.status = outcome === 'unknown' ? 'unknown_result' : outcome === 'done' ? 'needs_recheck'
         : outcome === 'failed' ? 'todo' : 'in_progress';
@@ -1159,6 +1211,7 @@ async function resumeJob(input, immediate, finishOnly = false) {
     if (record.shot_id) step.links.shotId = record.shot_id;
     if (filePath) step.links.path = filePath;
     if (saved?.takeId) step.links.takeId = saved.takeId;
+    if (libraryAsset(saved)) step.links.assetId = libraryAsset(saved);
     const snapshot = await stepSnapshot(project.projectId, step);
     if (!confirmationFailure(step, snapshot, holder.data)) confirmation = snapshot;
   }

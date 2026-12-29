@@ -321,7 +321,7 @@ A safe change skips check 5 and makes no reservation, but it is refused with `re
 | Scene created or changed | `scene_saved` |
 | Shot created or changed | `shot_saved` |
 | Asset image added, uploaded, or generated | `asset_image_saved` |
-| Reference linked | `references_linked` |
+| Reference linked to a scene or shot | `references_linked` |
 | Establishing frame set | `establishing_frame_set` |
 | Shot frame generated or set | `frame_saved` |
 | Video generated | `take_approved` |
@@ -329,8 +329,9 @@ A safe change skips check 5 and makes no reservation, but it is refused with `re
 | Edit saved | `clips_in_edit` |
 | Film exported | `export_matches` |
 
-3. A step linked to the same object wins. If there is none, unfinished steps without a link are considered.
-4. One match is used and gets the link. No match, or a match only in an open draft beside an approved plan, means work outside the plan. Several matches are refused with `step.ambiguous` and the list, and the caller repeats the command with `--step`.
+3. A step linked to the same object wins, and an unfinished one wins over a finished one. The object is the one being made or changed: a shared scene is not enough, and a new shot or variation has no linked step yet. A `references_linked` step must match the scene or shot and, if it names one, the asset. A `clips_in_edit` step matches when its shot, take, or file is in the saved edit. A finished `export_matches` step is never matched.
+4. If there is none, unfinished steps whose links all fit the work are considered, such as a step planned for the scene of a new shot, and then unfinished steps without a link.
+5. One match is used and gets the link. No match, or a match only in an open draft beside an approved plan, means work outside the plan. Several matches are refused with `step.ambiguous` and the list, and the caller repeats the command with `--step`.
 
 When a reserved change is saved but its step cannot be confirmed yet, the step becomes `needs_recheck`, or `todo` after a deletion.
 

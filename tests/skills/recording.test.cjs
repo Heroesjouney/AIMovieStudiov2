@@ -186,3 +186,84 @@ test('an agreed edit change that does not finish its step leaves the step free t
   assert.deepEqual(journal.reservations, []);
   assert.equal((await film.ok(['review'])).next.id, step(1, 'x').id);
 });
+
+const credited = (reply) => [reply.step?.id ?? null, reply.step?.status ?? null];
+const sid = (number) => step(number, 'x').id;
+
+test('a new shot is not credited to a finished step for another shot in its scene', async (t) => {
+  const film = await localFilm(t, { steps: [
+    step(1, 'shot_saved', { status: 'done', links: { sceneId: 'scene', shotId: 'opening' } }), step(2, 'shot_saved'),
+  ] });
+  filmShot(film);
+  const created = await film.ok(['call', 'create_shot'], { body: { name: 'River', scene_id: 'scene' } });
+  assert.deepEqual(credited(created), [sid(2), 'done']);
+  const extra = await film.ok(['call', 'create_shot'], { body: { name: 'Lake', scene_id: 'scene' } });
+  assert.deepEqual(credited(extra), [null, null]);
+  assert.equal(extra.outsidePlan, true);
+  const { steps } = (await film.read()).plan;
+  assert.equal(steps[0].links.shotId, 'opening');
+  assert.equal(steps[1].links.shotId, created.result.id);
+});
+
+test('a new shot fills the unfinished step planned for its scene', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'shot_saved'), step(2, 'shot_saved', { links: { sceneId: 'scene' } }),
+    step(3, 'shot_saved', { links: { sceneId: 'other' } })] });
+  filmShot(film);
+  assert.deepEqual(credited(await film.ok(['call', 'create_shot'], { body: { name: 'River', scene_id: 'scene' } })), [sid(2), 'done']);
+});
+
+test('linked references are credited to the step for that asset and target', async (t) => {
+  const film = await localFilm(t, { steps: [
+    step(1, 'references_linked', { status: 'done', links: { sceneId: 'scene', assetId: 'hero' } }),
+    step(2, 'references_linked', { links: { sceneId: 'scene', assetId: 'lamp' } }),
+    step(3, 'references_linked', { links: { sceneId: 'scene', shotId: 'opening' } }),
+    step(4, 'shot_saved', { links: { shotId: 'opening' } }),
+  ] });
+  filmShot(film);
+  film.fake.assets.set('forest', new Map(['hero', 'lamp'].map((id) => {
+    const primary_image = '/assets/forest/' + id + '.png';
+    film.fake.media.set(primary_image, Buffer.from(id));
+    return [id, { id, name: id, type: 'prop', primary_image }];
+  })));
+  film.fake.respond('add_reference_asset_api_scenes__project_id___scene_id__reference_assets_post', ({ body }) => {
+    const scene = film.fake.scenes.get('forest').get('scene');
+    scene.reference_assets = [...(scene.reference_assets ?? []), body];
+    return scene;
+  });
+  assert.deepEqual(credited(await film.ok(['link'], { scene_id: 'scene', asset_id: 'lamp' })), [sid(2), 'done']);
+  assert.deepEqual(credited(await film.ok(['link'], { shot_id: 'opening', asset_id: 'hero' })), [sid(3), 'done']);
+  assert.equal((await film.read()).plan.steps[3].status, 'todo');
+});
+
+test('saving the edit completes the step for the clip it adds', async (t) => {
+  const film = await localFilm(t, { steps: [
+    step(1, 'clips_in_edit', { links: { shotId: 'opening' } }), step(2, 'clips_in_edit', { links: { shotId: 'later' } }),
+  ] });
+  filmShot(film);
+  const clips = [{ id: 'one', sourceId: 'opening', sourceType: 'shot', startTime: 0, trimInSeconds: 0, trimOutSeconds: 2, speed: 1 }];
+  const saved = await film.ok(['call', 'save_timeline'], { body: { videoTracks: [{ id: 'video', clips }], audioTracks: [] } });
+  assert.deepEqual(credited(saved), [sid(1), 'done']);
+});
+
+test('a variation makes a new shot, so it is not credited to the step of its source', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'frame_saved', { status: 'done', links: { shotId: 'opening' } }), step(2, 'frame_saved')] });
+  filmShot(film, { frame_image_path: '/assets/forest/frame.png' });
+  const started = await film.ok(['job', 'generate_shot_variation'], {
+    body: { source_shot_id: 'opening', name: 'Closer', prompt: 'Closer' } }, ['--submit-only']);
+  assert.equal(started.step.id, sid(2));
+});
+
+test('an image generated into the library links its asset and completes the step', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'asset_image_saved')] });
+  const picture = '/assets/forest/lamp.png';
+  film.fake.media.set(picture, Buffer.from('lamp'));
+  film.fake.respond('save_generated_image_api_assets_save_generated_post', () => {
+    const asset = { id: 'lamp', name: 'Lamp', primary_image: picture };
+    film.fake.assets.set('forest', new Map([['lamp', asset]]));
+    return asset;
+  });
+  film.fake.scriptJob([{ status: 'completed', image_urls: ['http://127.0.0.1:8188/lamp.png'] }]);
+  const done = await film.ok(['job', 'generate_image'], { query: { prompt: 'A lamp' }, save: { name: 'Lamp', asset_type: 'prop' } });
+  assert.deepEqual(credited(done), [sid(1), 'done']);
+  assert.deepEqual((await film.read()).plan.steps[0].links, { path: picture, assetId: 'lamp' });
+});

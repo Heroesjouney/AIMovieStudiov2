@@ -34,7 +34,7 @@
 | [T24](./24-collect-results.md) | Collect finished turnaround sheets and sounds | app | neskor | S | T12, T21 | done | COMMIT |
 | [T25](./25-abandoned-jobs.md) | Find saved results of abandoned and partly finished jobs | app | neskor | M | T15, T21 | done | COMMIT |
 | [T26](./26-draft-progress.md) | Keep progress when a draft is revised or a reservation ends | domain | neskor | M | T6, T7, T11 | done | COMMIT |
-| [T27](./27-match-steps.md) | Credit work to the step it belongs to | app | neskor | M | T11, T12 | todo | — |
+| [T27](./27-match-steps.md) | Credit work to the step it belongs to | app | neskor | M | T11, T12 | done | COMMIT |
 | [T28](./28-reopen-steps.md) | Reopen steps when what they were made from changes | app | neskor | M | T9, T13 | todo | — |
 | [T29](./29-film-identity.md) | Link projects without a date and check names before creation | app | neskor | S | T8, T10 | todo | — |
 | [T30](./30-continuation-source.md) | Continue only from the selected take | app | neskor | M | T13 | todo | — |

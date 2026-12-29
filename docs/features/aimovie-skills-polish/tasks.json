@@ -587,7 +587,7 @@
         "tests/skills/confirm.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/27-match-steps.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T28",
