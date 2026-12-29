@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const { JournalError, setupTestProject, projects, read, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes,
   chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject,
   otherFilm } = require('./journal.cjs');
+const { SetupError } = require('../../aimovie-start/scripts/setup-rules.cjs');
+const { findFiles, leaveFiles, moveFiles, removeFolder, saveFile, showFolder } = require('./files.cjs');
 
 const film = ['key', 'revision', 'projectId', 'createdAt', 'name'];
 const inputFields = {
@@ -25,6 +27,10 @@ const inputFields = {
   release: ['key', 'revision', 'reservationId', 'finding', 'words'],
   'link-project': [...film, 'words'],
   'other-film': [...film, 'otherKey', 'words'],
+  'files save': ['key', 'name', 'kind', 'text', 'source', 'place'],
+  'files move': ['key', 'files', 'words'],
+  'files leave': ['files', 'words'],
+  'files remove-folder': ['key', 'version', 'words'],
 };
 // Fields of the rows in a list, or of a single object.
 const rowFields = {
@@ -68,33 +74,42 @@ const writes = new Map([
   ['release', releaseReservation],
   ['link-project', linkProject],
   ['other-film', otherFilm],
+  ['files save', saveFile],
+  ['files move', moveFiles],
+  ['files leave', leaveFiles],
+  ['files remove-folder', removeFolder],
 ]);
 
-try {
-  const [action, key, ...extra] = process.argv.slice(2);
-  let output;
+async function run([first, ...rest]) {
+  const [action, key, ...extra] = first === 'files' ? ['files ' + rest[0], ...rest.slice(1)] : [first, ...rest];
   if (action === 'test-project' && key === undefined) {
     const saved = setupTestProject(true);
     const testProject = saved ? { id: saved.id ?? null, createdAt: saved.createdAt ?? null,
       name: saved.name, requestedAt: saved.requestedAt } : null;
-    output = { testProject };
-  } else if (action === 'list' && key === undefined) {
+    return { testProject };
+  }
+  if (action === 'list' && key === undefined) {
     setupTestProject();
-    output = projects().map(({ key, projectId, name, stage, stages, next, updatedAt, verifiedAt, revision }) =>
+    return projects().map(({ key, projectId, name, stage, stages, next, updatedAt, verifiedAt, revision }) =>
       ({ key, projectId, name, stage, stages, next, updatedAt, verifiedAt, revision }));
-  } else if (action === 'read' && key && !extra.length) {
+  }
+  if (action === 'read' && key && !extra.length) {
     setupTestProject();
-    output = read(key);
-  } else if (writes.has(action) && key === undefined) {
+    return read(key);
+  }
+  if (action === 'files folder' && key && !extra.length) return showFolder(key);
+  if (action === 'files find' && key === undefined) return findFiles();
+  if (writes.has(action) && key === undefined) {
     const input = JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
     checkInput(action, input);
-    output = writes.get(action)(input);
-  } else {
-    throw new JournalError('input.invalid', 'Use list, read KEY, test-project, or a write command with JSON on stdin: ' + [...writes.keys()].join(', '));
+    return writes.get(action)(input);
   }
-  console.log(JSON.stringify(output, null, 2));
-} catch (error) {
-  const code = error instanceof JournalError || error.code === 'record.damaged' ? error.code : 'input.invalid';
-  console.error(JSON.stringify({ code, message: error.message, details: error.details ?? {} }));
-  process.exitCode = error.exitCode ?? 1;
+  throw new JournalError('input.invalid', 'Use list, read KEY, test-project, files folder KEY, files find, '
+    + 'or a write command with JSON on stdin: ' + [...writes.keys()].join(', '));
 }
+
+run(process.argv.slice(2)).then((output) => console.log(JSON.stringify(output, null, 2)), (error) => {
+  const known = error instanceof JournalError || error instanceof SetupError;
+  console.error(JSON.stringify({ code: known ? error.code : 'input.invalid', message: error.message, details: error.details ?? {} }));
+  process.exitCode = error.exitCode ?? 1;
+});

@@ -499,17 +499,26 @@ function changeJournal(input, operation, change, { allowCreate = false, requireR
   });
 }
 
-// Refuses a decision while an earlier step is open. Only the steps before the scenes can be checked here:
-// what is in the studio is not known, so the project counts as present once the journal is tied to one.
+// What a journal alone says about its film. What is in the studio is not known, so the project counts as present
+// once the journal is tied to one.
+function journalFacts(data) {
+  const project = data.projectId ? { id: data.projectId, createdAt: data.createdAt } : null;
+  return { setup: setup.readRecord(folder), journal: data, studio: { project, scenes: [], shots: [], assets: [], files: {} } };
+}
+
+function refuseMissing(facts, missing, flowStep) {
+  if (missing.length) {
+    throw new JournalError('flow.step_missing', 'Earlier steps are not finished or skipped',
+      { flowStep, scene: null, position: filmState(facts).position, missing, found: [] }, 2);
+  }
+}
+
+// Refuses a decision while an earlier step is open. Only the steps before the scenes can be checked here.
 function checkOrder(data, flowStep) {
   check(data.flow?.openedAt, 'This film was started earlier. Run studio.cjs review to sort out its steps first',
     'flow.intake_needed', {}, 2);
-  const project = data.projectId ? { id: data.projectId, createdAt: data.createdAt } : null;
-  const state = filmState({ setup: setup.readRecord(folder), journal: data,
-    studio: { project, scenes: [], shots: [], assets: [], files: {} } });
-  const missing = missingSteps(state, Math.min(flowStep, 6));
-  check(!missing.length, 'Earlier steps are not finished or skipped', 'flow.step_missing',
-    { flowStep, scene: null, position: state.position, missing, found: [] }, 2);
+  const facts = journalFacts(data);
+  refuseMissing(facts, missingSteps(filmState(facts), Math.min(flowStep, 6)), flowStep);
 }
 
 function approveIdea(input) {
@@ -1670,6 +1679,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { check, text, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

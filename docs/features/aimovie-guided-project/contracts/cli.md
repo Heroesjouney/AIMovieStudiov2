@@ -317,19 +317,19 @@ Only reads.
 
 ```json
 {"folder": "/path/to/AIMovieProgress/project-<sha256>", "filesFolder": "/path/to/AIMovieProgress/project-<sha256>/files",
- "name": "Night Forest", "contents": [{"path": "files/style.md", "size": 2100}], "version": "<sha256>"}
+ "name": "Night Forest", "tracked": false, "contents": [{"path": "files/style.md", "size": 2100}], "version": "<sha256>"}
 ```
 
-The agent may write its own working files straight into `filesFolder`, and edits them there. `version` is a hash of the paths and contents of all files in the folder.
+The agent may write its own working files straight into `filesFolder`, and edits them there. `version` is a hash of the paths and contents of all files in the folder. `tracked` is `true` if git would track this folder, which can happen only when `AIMOVIE_PROGRESS_DIR` moves it into the repository. Then nothing may be written there, and `files save` and `files move` give `file.folder_tracked`.
 
 ### `files save`
 
-Input: `{"key", "name", "kind", "text" or "source", "place"?}`, without `revision` and `words`, because the journal does not change. `kind` is `working_file` or `screenplay`. `source` is the full path of an existing file, which is copied and stays where it was. `place` is a full path outside the film folder, only if the director asked for it.
+Input: `{"key", "name", "kind", "text" or "source", "place"?}`, without `revision` and `words`, because the journal does not change. `kind` is `working_file` or `screenplay`. `source` is the full path of an existing file, which is copied and stays where it was. `name` may contain folders, such as `look/style.md`, but never leads out. `place` is the full path of a folder outside the film folder, only if the director asked for it.
 
 Output: `{"file", "place": "film_folder", "askedPlaceTracked": true, "usedAtStep": 6}`.
 
-- `file` is the full path, so that the agent can give a link.
-- A `place` inside the repository is used only if git ignores it. Otherwise, or if git does not answer, the film folder is used and `askedPlaceTracked` is `true`, or `null` when it could not be checked. A `place` outside the repository is used as asked. The tool never changes the ignore rules.
+- `file` is the full path, so that the agent can give a link. `place` is `film_folder` or `asked`.
+- A `place` inside the repository is used only if git ignores it. Otherwise, or if git does not answer, the film folder is used and `askedPlaceTracked` is `true`, or `null` when it could not be checked. In all other cases it is `false`. A `place` outside the repository is used as asked. The tool never changes the ignore rules.
 - `usedAtStep` is 6 for a screenplay, otherwise `null`. No scene is created from it.
 
 | Code | When |
@@ -358,7 +358,7 @@ No input. Run when a film is opened and when a flow step is finished.
 
 Output: `{"moved": [{"from", "file"}], "kept": [{"path", "reason"}]}`. `reason` is `name_taken`, `copy_differs`, `gone`, or `not_misplaced`: the last is a file that `files find` would not list, such as a tracked one. A kept file stays where it was. The exit code is 0.
 
-`files leave` takes `{"files": [...], "words"}`, saves the paths in the setup record, and returns `{"left": [...]}`. These files are not named again.
+`files leave` takes `{"files": [...], "words"}`, saves the paths in the setup record, and returns `{"left": [...]}`. These files are not named again, but `files move` still takes them if the person changes their mind.
 
 Without an answer from the person, neither command is run and the question returns next time.
 
@@ -769,6 +769,7 @@ New codes, and codes with a new meaning. All others stay as in the two existing 
 | `export.draft_holds_unready` | 2 | The edit holds clips of scenes that are not ready |
 | `file.name_taken` | 2 | A file with this name exists |
 | `file.not_found` | 1 | The file cannot be read |
+| `file.folder_tracked` | 2 | Git would track the film folder, so nothing is saved there |
 | `file.folder_changed` | 2 | The film folder changed since it was shown |
 
 ## 10. Compatibility

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/files.cjs", ".agents/skills/a
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Keep a film's working files in its folder and find misplaced ones
@@ -158,11 +158,11 @@ The studio project is not touched. No record of the consent remains, because it 
 
 ## Checklist
 
-- [ ] `files.cjs`: ask git with fixed arguments and file names passed as data, never through a shell
-- [ ] `files.cjs`: folder, save, find, move, leave, and remove-folder
-- [ ] `files.cjs`: keep every path inside the film folder; refuse names that lead out of it, and do not follow links out of it
-- [ ] `progress.cjs`: connect the `files` commands
-- [ ] `helpers/repository.cjs`: a temporary git repository with tracked, ignored, and new files
+- [x] `files.cjs`: ask git with fixed arguments and file names passed as data, never through a shell
+- [x] `files.cjs`: folder, save, find, move, leave, and remove-folder
+- [x] `files.cjs`: keep every path inside the film folder; refuse names that lead out of it, and do not follow links out of it
+- [x] `progress.cjs`: connect the `files` commands
+- [x] `helpers/repository.cjs`: a temporary git repository with tracked, ignored, and new files
 
 ## Edge cases
 
@@ -178,9 +178,9 @@ The studio project is not touched. No record of the consent remains, because it 
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/film-files.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] `git status` of the temporary repository is the same before and after saving
-- [ ] `.gitignore` is never written
-- [ ] `remove-folder` is refused for a wrong `version` and for a reserved film
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/film-files.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] `git status` of the temporary repository is the same before and after saving
+- [x] `.gitignore` is never written
+- [x] `remove-folder` is refused for a wrong `version` and for a reserved film
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

@@ -232,7 +232,7 @@
         "tests/skills/film-files.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/11-film-files.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",
