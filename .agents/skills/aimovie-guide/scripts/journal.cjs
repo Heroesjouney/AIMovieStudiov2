@@ -773,6 +773,7 @@ function attachJob(input) {
     check(text(input.session) && object(input.job), 'Expected the session and a job record');
     const entry = heldReservation(data, input.reservationId, input.session);
     entry.job = cleanJobRecord(input.job);
+    if (input.export) entry.export = input.export;
     history.source = 'studio';
     history.reservationId = entry.id;
     return { reservation: entry };

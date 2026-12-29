@@ -74,3 +74,25 @@ test('an empty timeline is never ready', async (t) => {
   const result = await check();
   assert.equal(result.ready, false);
 });
+
+const { execFileSync, spawnSync } = require('node:child_process');
+const noTools = ['ffmpeg', 'ffprobe'].some((binary) => spawnSync(binary, ['-version']).status !== 0)
+  && 'FFmpeg and ffprobe are required for file checks';
+
+test('sound inside a video clip is named as lost unless a sound track carries it', { skip: noTools }, async (t) => {
+  const { fake, check } = await fixture(t);
+  for (const [name, sound] of [['talking.mp4', true], ['silent.mp4', false]]) {
+    const file = path.join(fake.progressDir, name);
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=160x90:r=24',
+      ...(sound ? ['-f', 'lavfi', '-i', 'sine=r=48000'] : []), '-t', '2', '-pix_fmt', 'yuv420p', file]);
+    fake.media.set(media(name), await readFile(file));
+  }
+  const size = { width: 160, height: 90 };
+  const timeline = { format: { aspectRatio: '16:9', ...size }, audioTracks: [],
+    videoTracks: [{ id: 'v', clips: [clip('talk', 0, 'talking.mp4', size), clip('quiet', 2, 'silent.mp4', size)] }] };
+  fake.timelines.set(project.id, timeline);
+  const lost = await check();
+  assert.deepEqual(lost.losses, [{ kind: 'other', detail: 'talk (talk) has sound in its video file that the export leaves out' }]);
+  timeline.audioTracks = [{ id: 'a', clips: [clip('talk-sound', 0, 'talking.mp4')] }];
+  assert.deepEqual((await check()).losses, []);
+});

@@ -677,7 +677,7 @@
         "tests/skills/export-film.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/31-export-proof.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T32",

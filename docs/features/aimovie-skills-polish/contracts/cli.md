@@ -482,16 +482,16 @@ Output: `{"key", "revision", "steps": [{"id", "status"}], "next"}`. The confirme
 | `export edl --project P --out FILE`, `export xml ...` | — | `{"file", "media", "soundIncluded": false, "relinkNeeded": true}` |
 
 - `preset` is `source` (default), `720p`, `1080p`, or `4k`.
-- `losses` is a list of `{kind, detail}` in the form that `accept-losses` takes. `edit` holds the expected shape, resolution, and length.
+- `losses` is a list of `{kind, detail}` in the form that `accept-losses` takes. `edit` holds the expected shape, resolution, and length, and `sound`: whether the edit has sound tracks. The renderer keeps only the sound tracks, so sound inside a video file is a loss of kind `other` unless a sound track carries the same file at that time.
 - `editorHandoff` repeats `soundIncluded` and `relinkNeeded`, so that the director hears both before the export.
 - `media` lists the files to pass on.
-- `film` and `draft` reserve the edit and need `--session`.
+- `film` and `draft` reserve the edit and need `--session`. If the render outlasts the timeout, the answer is `in_progress`. `resume` then makes the same checks against the edit, preset, and accepted losses of the original request, and a draft stays a draft.
 
 | Code | Exit | When |
 |---|---|---|
 | `export.not_ready` | 2 | `film` only. `details.unavailable` and `details.unapproved` name the shots and clips |
 | `export.losses_not_accepted` | 2 | `film` only. `details.losses` |
-| `export.mismatch` | 1 | The file was made, but shape, resolution, or length (more than 0.5 seconds) differs, or a new loss was found. `details.file`, `details.differences`. The step stays open |
+| `export.mismatch` | 1 | The file was made, but shape, resolution, or length (more than 0.5 seconds) differs, expected sound is missing, the edit changed, or a new loss was found. `details.file`, `details.differences`. The step stays open |
 | `generation.failed`, `generation.unknown_result` | 1, 3 | As for other jobs |
 
 ### New film with the same identity
