@@ -200,8 +200,8 @@ async function collectCheck(model, options = {}) {
     modelFacts.set(spec.id, { spec, files, nodes, verdict, ready });
   }
   const settings = [];
-  if (observed.scope === 'local' && !roots.length) {
-    settings.push({ name: 'ComfyUI models folder', current: null, needed: 'The local ComfyUI models folder',
+  if (observed.scope === 'local' && !existingDirectories(roots).length) {
+    settings.push({ name: 'ComfyUI models folder', current: studio.engine.models_dir || null, needed: 'The local ComfyUI models folder',
       where: 'Open a project, then Settings → ComfyUI.' });
   }
   return { directory, studio, sources, observed, folder, state, projects, modelFacts, settings,
@@ -787,7 +787,7 @@ async function submitTest(context, reserved, project, sending) {
     return studio.request('/api/generate/image?' + params, { method: 'POST' });
   }
   const shot = await studio.request('/api/shots/', { method: 'POST', body: {
-    project_id: project.id, name: 'Setup video test', description: 'Local four-second test', hidden: true,
+    project_id: project.id, name: 'Setup video test', description: 'Local four-second test',
   } });
   segment(shot.id);
   await updateTest(directory, model, id, (test) => { test.shotId = shot.id; });
@@ -971,7 +971,7 @@ async function collectTestResult(studio, record, model, test, options) {
     const captured = Array.isArray(existing) && existing.find((item) => item.frame_image_path === result.path);
     if (!captured) {
       const reference = await studio.request('/api/shots/', { method: 'POST', body: {
-        project_id: project.id, name: 'Setup image test', description: 'Verified local setup image', hidden: true,
+        project_id: project.id, name: 'Setup image test', description: 'Verified local setup image',
       } });
       await studio.request('/api/shots/' + segment(project.id) + '/' + segment(reference.id), {
         method: 'PUT', body: { frame_image_path: result.path },

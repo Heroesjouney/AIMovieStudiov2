@@ -84,3 +84,17 @@ test('a video-only check knows that images are confirmed', async (t) => {
   assert.equal(report.models.video.ready, true);
   assert.equal(report.nextStep, 'test');
 });
+
+test('an engine without any known model folder leads to the setting that needs a value', async (t) => {
+  const { check } = load();
+  const engine = await startFakeEngine();
+  t.after(engine.stop);
+  const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: '/no/such/folder' } });
+  t.after(studio.stop);
+  const report = await check(undefined, { directory: studio.progressDir, studio: { origin: studio.url },
+    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } });
+  assert.equal(report.nextStep, 'setting');
+  assert.equal(report.settings[0].current, '/no/such/folder');
+  assert.match(report.settings[0].where, /Settings/);
+  assert.ok(studio.requests.every((request) => request.method === 'GET'));
+});

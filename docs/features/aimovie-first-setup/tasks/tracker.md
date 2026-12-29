@@ -34,7 +34,7 @@
 | [T24](./24-cancel-fallback.md) | Cancel a test on ComfyUI versions without the job cancel route | app | neskor | M | T23 | done | COMMIT |
 | [T25](./25-refused-start.md) | Tell a refused test start from a lost one | app | neskor | M | T12, T13 | done | COMMIT |
 | [T26](./26-disk-without-links.md) | Finish a download on a disk without hard links | infra | neskor | S | T9 | done | COMMIT |
-| [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | neskor | M | T16 | todo | — |
+| [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | neskor | M | T16 | done | COMMIT |
 | [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | neskor | M | T19, T20, T21, T22, T23, T24, T25, T26, T27 | todo | — |
 | [T29](./29-architecture-sync.md) | Describe compare and the corrected rules in the architecture | docs | neskor | S | T28 | todo | — |
 

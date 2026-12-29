@@ -24,7 +24,7 @@ async function fixture(t) {
 }
 
 test('parallel starts use one consent once and a four-second video uses the confirmed image twice', async (t) => {
-  const { app, studio, directory, options } = await fixture(t);
+  const { app, client, studio, directory, options } = await fixture(t);
   studio.respond('generate_image_api_generate_image_post', () => ({
     job_id: 'image-studio-job', metadata: { prompt_id: 'image-engine-job' }, status: 'pending',
   }));
@@ -49,8 +49,11 @@ test('parallel starts use one consent once and a four-second video uses the conf
     record.models.image.confirmation = { at, studioModelId: 'z_image', testId: previous.id, provenBy: 'tool',
       result: { path: image, sha256: 'a'.repeat(64) } };
   }, directory);
+  const testShots = () => client.request('/api/shots/' + before.testProject.id);
   const video = await app.testStart(options);
   assert.equal(video.model, 'video');
+  const [shot] = await testShots();
+  assert.ok(!shot.hidden, 'the director can find the test shot in the studio');
   const request = studio.requests.find(({ operationId }) => operationId === 'generate_shot_video_api_shots_video_post');
   assert.equal(request.body.duration_seconds, 4);
   assert.equal(request.body.first_frame_path, image);

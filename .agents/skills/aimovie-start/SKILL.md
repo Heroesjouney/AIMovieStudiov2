@@ -13,14 +13,14 @@ Run `node ./.agents/skills/aimovie-start/scripts/setup.cjs status` before openin
 
 - With `first_launch`, ask before starting anything: “Would you like to set up local generation or just open the studio? The first check downloads nothing.” Open the studio after either answer. If they choose setup, run the read-only computer check after startup. If they choose to just launch or work in the cloud, record their exact words using `answer`. For an unanswered question, open the studio and leave the choice open.
 - With `continue`, open the studio, name what is confirmed in one sentence, and offer to continue from the first unconfirmed step. With `recheck`, open it, say what changed, and offer to check only those models. With `null`, open it directly.
-- With `record.damaged`, briefly say why the setup reminder is unavailable and still open the studio. If the director explicitly asks for setup, run the check after startup even if they previously declined.
+- With `record.damaged`, briefly say why the setup reminder is unavailable and still open the studio. If the director then asks for setup, follow the recovery for this code in [first setup](references/setup.md). An explicit request for setup also counts after an earlier refusal: run the check after startup.
 
 ## Discover the current installation
 
 - Read applicable AGENTS.md and the current README.md sections “Running the App (Day-to-Day)”, “Quick Start”, and “Troubleshooting”. Treat the installed documentation and configuration as authoritative if commands change. Do not fork, pull, stage, commit, or edit application source as part of routine startup.
 - Check existing listeners and HTTP responses before starting anything. Reuse healthy services belonging to this app. Identify a port's owning process before treating it as this app; do not kill unrelated processes or quietly let Next.js switch ports.
 - Find the existing Python environment and Node/npm installation. Inspect only relevant non-secret configuration values for ComfyUI location/URL; never print entire .env or settings.json files containing keys. Look for configured COMFY_DIR / COMFY_MODELS_DIR and existing ComfyUI process command lines, then common install folders on Desktop, Documents, and user home. Avoid an unbounded disk scan. Verify main.py belongs to ComfyUI, not this repository's backend.
-- ComfyUI is a separate installation, not included in this repository. Prefer its existing launcher and Python environment, including a portable bundled Python if present. If its location remains unknown, ask in plain language where ComfyUI is installed; continue independent backend/frontend checks while waiting. Do not invent a path or install GPU packages/models blindly.
+- ComfyUI is a separate installation, not included in this repository. Prefer its existing launcher and Python environment, including a portable bundled Python if present. If the director chose setup, let `check` decide what to ask, because it first establishes whether ComfyUI answers or is installed at all. Otherwise, if its location remains unknown, ask in plain language where ComfyUI is installed; continue independent backend/frontend checks while waiting. Do not invent a path or install GPU packages/models blindly.
 
 ## Start and verify
 

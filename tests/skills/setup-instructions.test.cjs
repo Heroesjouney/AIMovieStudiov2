@@ -43,3 +43,15 @@ test('the startup skill asks first and gives the director words for every error'
   for (const state of ['continue', 'recheck', 'not_checked', 'not_proven', 'awaiting_director',
     'download_resume', 'image_first', 'studio_unavailable']) assert.ok(guide.includes('`' + state + '`'), state);
 });
+
+test('the guidance names the next action where the director could get stuck', () => {
+  const guide = read(path.join(skill, 'references/setup.md'));
+  const start = read(path.join(skill, 'SKILL.md'));
+  const line = (body, ...words) => body.split('\n').some((row) => words.every((word) => word.test(row)));
+  assert.ok(line(guide, /`mismatch`/, /move (it|the file)/i, /`check`/), 'AC-10b: the director can move the file');
+  assert.ok(line(guide, /`record\.damaged`/, /rename/i, /`details\.file`/, /agree/i), 'damaged record recovery');
+  assert.ok(line(start, /`record\.damaged`/, /references\/setup\.md/), 'the start skill leads to the recovery');
+  assert.ok(line(guide, /test image/i, /one new image (test|attempt)/i, /both models/i), 'AC-14b: offer one new attempt');
+  assert.ok(line(guide, /`awaiting_director`/, /open the test project/i), 'a place to play the video');
+  assert.ok(line(start, /setup/i, /`check`/, /where ComfyUI is installed/i), 'AC-06: the check asks about the engine first');
+});
