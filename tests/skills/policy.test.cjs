@@ -74,3 +74,13 @@ test('timeline additions are safe only when existing clips remain in place and t
     ]) assert.equal(classify(operation, original, after).kind, 'loss');
   }
 });
+
+test('uploads that replace a file or start captioning are not unconditionally safe', () => {
+  const { captionedOperations, classify, operationClasses } = policy();
+  assert.deepEqual([...captionedOperations].sort(), ['save_generated_image', 'upload_asset']);
+  for (const operation of ['upload_audio_reference', 'upload_foley_video']) {
+    assert.equal(operationClasses[operation], 'dependent');
+    assert.equal(classify(operation, undefined, {}).kind, 'safe');
+    assert.equal(classify(operation, { id: 'voice.wav', file: '/assets/f/voice.wav' }, {}).kind, 'loss');
+  }
+});

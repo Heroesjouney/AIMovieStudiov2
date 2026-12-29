@@ -94,3 +94,22 @@ test('completed sound with no file is a known failure and does not close the ste
   assert.equal(data.reservations.length, 0);
   assert.equal(data.consents[0].items[0].used, 1);
 });
+
+const { localFilm, remoteStudio } = require('./helpers/film.cjs');
+
+test('saving a generated image to the library never captions it on another computer', async (t) => {
+  const film = await localFilm(t, { studio: remoteStudio });
+  const stored = '/assets/forest/images/lamp.png';
+  film.fake.respond('save_image_from_url_api_assets_images_save_from_url_post', () => {
+    film.fake.media.set(stored, Buffer.from('lamp'));
+    return { image_url: stored };
+  });
+  const request = { query: { prompt: 'A lamp' }, save: { name: 'Lamp', asset_type: 'prop' } };
+  await film.consent(await film.fails('consent.required', ['job', 'generate_image'], request));
+  film.fake.scriptJob([{ status: 'completed', image_urls: ['http://render.example/lamp.png'] }]);
+  await film.ok(['job', 'generate_image'], request);
+  assert.equal(film.fake.count('save_generated_image_api_assets_save_generated_post'), 0);
+  const [asset] = film.fake.assets.get('forest').values();
+  assert.equal(asset.name, 'Lamp');
+  assert.equal(asset.primary_image, stored);
+});

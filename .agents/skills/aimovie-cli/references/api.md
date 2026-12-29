@@ -23,8 +23,8 @@ Contents: [Projects and screenplays](#projects-and-screenplays) · [Library](#li
 | `list_assets` | optional query.asset_type | |
 | `get_asset`, `update_asset`, `delete_asset` | path.asset_id | |
 | `create_asset` | `{"body":{"name":"Lantern","type":"prop","tags":["night"]}}` | Types: character, location, prop, vehicle, style, effect. |
-| `upload_asset` | `{"form":{"file":"C:/refs/lamp.png","asset_type":"prop","name":"Lantern"}}` | Creates an asset with an image. |
-| `upload_image`, `upload_video`, `upload_audio_file`, `upload_audio_reference`, `upload_foley_video` | form.file | Use the returned URL for editing. |
+| `upload_asset` | `{"form":{"file":"C:/refs/lamp.png","asset_type":"prop","name":"Lantern"}}` | Creates an asset with an image. The studio then describes the image with `qwen_vl_caption`. If ComfyUI runs on another computer, this needs consent as paid work. |
+| `upload_image`, `upload_video`, `upload_audio_file`, `upload_audio_reference`, `upload_foley_video` | form.file | Use the returned URL for editing. A voice reference or Foley video with the same name as an existing file replaces it and needs consent. |
 | `list_images`, `list_videos`, `list_audio_files`, `list_audio_references`, `list_foley_videos` | — | |
 | `delete_image`, `delete_video`, `delete_audio_file`, `delete_audio_reference` | path.filename | |
 | `get_waveform`, `get_video_thumbnails` | path.filename | Thumbnails accept query.count from 1 to 20. |

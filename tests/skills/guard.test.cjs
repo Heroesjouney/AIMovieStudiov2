@@ -85,3 +85,64 @@ test('paid long takes and studio-wide destructive operations are refused before 
   assert.equal(fake.count('generate_long_take_api_shots_long_take_post'), 0);
   assert.equal(fake.count('delete_api_key_api_settings_api_keys__key_name__delete'), 0);
 });
+
+const { localFilm, remoteStudio } = require('./helpers/film.cjs');
+const { writeFile } = require('node:fs/promises');
+const uploads = {
+  asset: 'upload_asset_api_assets_upload_post',
+  save: 'save_generated_image_api_assets_save_generated_post',
+  reference: 'upload_audio_reference_api_audio_references__project_id__post',
+  foley: 'upload_foley_video_api_audio_foley_video__project_id__post',
+};
+
+test('a library image is not sent to a remote captioner without consent', async (t) => {
+  const film = await localFilm(t, { studio: remoteStudio });
+  const file = path.join(film.fake.progressDir, 'lamp.png');
+  await writeFile(file, 'lamp');
+  film.fake.respond(uploads.asset, () => {
+    const asset = { id: 'lamp', primary_image: '/assets/forest/lamp/primary.png' };
+    film.fake.assets.set('forest', new Map([[asset.id, asset]]));
+    return asset;
+  });
+  const upload = { form: { file, asset_type: 'prop', name: 'Lamp' } };
+  const refusal = await film.fails('consent.required', ['call', 'upload_asset'], upload);
+  assert.equal(refusal.consent.modelId, 'qwen_vl_caption');
+  await film.fails('consent.required', ['call', 'save_generated_image'], { body: { image_url: '/x.png', name: 'Lamp' } });
+  assert.deepEqual([film.fake.count(uploads.asset), film.fake.count(uploads.save)], [0, 0]);
+  await film.consent(refusal);
+  assert.equal((await film.ok(['call', 'upload_asset'], upload)).outcome, 'done');
+  assert.equal(film.fake.count(uploads.asset), 1);
+  assert.deepEqual((await film.read()).reservations, []);
+});
+
+test('a library image is described at once when captioning is local', async (t) => {
+  const film = await localFilm(t);
+  const file = path.join(film.fake.progressDir, 'lamp.png');
+  await writeFile(file, 'lamp');
+  film.fake.respond(uploads.asset, () => ({ id: 'lamp', primary_image: null }));
+  await film.ok(['call', 'upload_asset'], { form: { file, asset_type: 'prop', name: 'Lamp' } });
+  assert.equal(film.fake.count(uploads.asset), 1);
+});
+
+for (const [operation, folder, name] of [
+  ['upload_audio_reference', 'audio_references', 'voice.wav'], ['upload_foley_video', 'foley_videos', 'steps.mp4'],
+]) {
+  test(operation + ' does not replace a file with the same name without consent', async (t) => {
+    const film = await localFilm(t);
+    const id = operation === 'upload_foley_video' ? uploads.foley : uploads.reference;
+    const saved = `/assets/forest/${folder}/${name}`;
+    const file = path.join(film.fake.progressDir, name);
+    await writeFile(file, 'new');
+    film.fake.respond(id, () => {
+      film.fake.media.set(saved, Buffer.from('new'));
+      return { filename: name };
+    });
+    await film.ok(['call', operation], { form: { file } });
+    const refusal = await film.fails('consent.required', ['call', operation], { form: { file } });
+    assert.deepEqual(refusal.consent.items[0].loses.map(({ id }) => id), [saved]);
+    assert.equal(film.fake.count(id), 1);
+    await film.consent(refusal);
+    await film.ok(['call', operation], { form: { file } });
+    assert.equal(film.fake.count(id), 2);
+  });
+}

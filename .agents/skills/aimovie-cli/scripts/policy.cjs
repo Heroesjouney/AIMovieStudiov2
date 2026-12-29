@@ -9,13 +9,14 @@ const groups = {
     get_image_drivers get_video_drivers get_audio_drivers list_loras list_models list_audio_files
     list_audio_references list_foley_videos get_timeline list_renders get_api_keys get_comfy_config
     list_workflows analyze_workflow check_workflow_models preview_screenplay get_previs_scene`,
-  safe: `create_project create_asset create_scene create_shot upload_video upload_image upload_asset
-    upload_audio_file upload_audio_reference upload_foley_video save_image_from_url add_reference_asset
+  safe: `create_project create_asset create_scene create_shot upload_video upload_image
+    upload_audio_file save_image_from_url add_reference_asset
     remove_reference_asset update_reference_asset_retention sync_recipe_to_shots reorder_shots
     select_video_take import_screenplay upload_screenplay save_previs_scene render_previs_to_mp4`,
   loss: `delete_project delete_asset delete_image delete_video delete_audio_file delete_audio_reference
     delete_scene delete_all_scenes delete_shot delete_video_take cleanup_stale_video_refs`,
-  dependent: 'update_scene update_shot update_asset save_generated_image save_timeline save_timeline_post',
+  dependent: `update_scene update_shot update_asset save_generated_image save_timeline save_timeline_post
+    upload_asset upload_audio_reference upload_foley_video`,
   generation: `generate_image generate_asset_sheet generate_character_sheet generate_turnaround_sheet
     analyze_character generate_shot_frame generate_shot_variation generate_camera_angles
     generate_shot_video generate_retake render_video start_audio_job generate_tts`,
@@ -54,6 +55,10 @@ const localModels = new Set([
   'qwen_vl_caption', 'ltx_video_2_3', 'minimax_h3', 'comfy_audio', 'minimax_music3',
   'chatterbox_tts', 'hunyuan_foley',
 ]);
+
+// The studio describes a new library image with this model by itself, wherever ComfyUI runs.
+const captionModel = 'qwen_vl_caption';
+const captionedOperations = new Set(['upload_asset', 'save_generated_image']);
 
 function isFree(modelId, drivers, comfyConfig) {
   if (!localModels.has(modelId) || !comfyConfig?.url || comfyConfig.is_remote) return false;
@@ -105,10 +110,13 @@ function timelineLosses(before, after) {
   });
 }
 
+const alwaysReplaces = new Set(['save_generated_image', 'upload_audio_reference', 'upload_foley_video']);
 const mediaFields = {
   update_shot: ['frame_image_path', 'video_clip_path', 'last_frame_path', 'video_takes'],
   update_asset: ['primary_image', 'thumbnail', 'image_path', 'video_path', 'file_path'],
   save_generated_image: ['primary_image', 'thumbnail'],
+  upload_audio_reference: ['file'],
+  upload_foley_video: ['file'],
   generate_shot_frame: ['frame_image_path'],
   generate_shot_variation: ['frame_image_path'],
 };
@@ -117,7 +125,7 @@ function replacedMedia(operation, before, after, generating) {
   return (mediaFields[operation] ?? []).flatMap((field) => {
     const value = before?.[field];
     const replaces = generating || (after && Object.hasOwn(after, field) && !isDeepStrictEqual(value, after[field]))
-      || operation === 'save_generated_image';
+      || alwaysReplaces.has(operation);
     if (!value || (Array.isArray(value) && !value.length) || !replaces) return [];
     return [{ type: field, id: before.id ?? field, value }];
   });
@@ -137,4 +145,4 @@ function classify(operation, before, after) {
   return { kind, losses };
 }
 
-module.exports = { classify, defaultModels, isFree, operationClasses };
+module.exports = { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses };

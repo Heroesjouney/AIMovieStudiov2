@@ -7,7 +7,7 @@ const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
 const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
-const { classify, defaultModels, isFree, operationClasses } = require('./policy.cjs');
+const { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses } = require('./policy.cjs');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 const { pipeline } = require('node:stream/promises');
@@ -207,6 +207,18 @@ function modelFor(name, op, query, body) {
   return defaultModels[name];
 }
 
+const uploadFolders = { upload_audio_reference: 'audio_references', upload_foley_video: 'foley_videos' };
+
+function uploadedFile(name, projectId, file) {
+  return ['/assets', projectId, uploadFolders[name], path.basename(file)].map((part, index) =>
+    index ? encodeURIComponent(part) : part).join('/');
+}
+
+async function runsLocally(modelId) {
+  const [drivers, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
+  return isFree(modelId, drivers, comfyConfig);
+}
+
 function actionObjects(name, projectId, args, startingShot) {
   const fields = { ...args.form, ...args.query, ...args.body, ...args.path };
   const references = [];
@@ -219,6 +231,7 @@ function actionObjects(name, projectId, args, startingShot) {
   add('scene', fields.scene_id);
   if (/timeline|^export_/.test(name)) add('edit', projectId);
   if (fields.filename) add('media', fields.filename);
+  if (uploadFolders[name] && fields.file) add('media', uploadedFile(name, projectId, fields.file));
   if (!references.length) add('project', projectId);
   return references;
 }
@@ -404,7 +417,9 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   if (continuation) {
     assertAvailable(data, { session, objects: [{ type: 'shot', id: continuation }] });
   }
-  const before = startingShot || /^(?:create_|upload_)/.test(name) ? undefined
+  const upload = uploadFolders[name] && objects.find(({ type }) => type === 'media');
+  const before = upload ? await mediaHash(upload.id) && { id: upload.id, file: upload.id }
+    : startingShot || /^(?:create_|upload_)/.test(name) ? undefined
     : await previousState(name, projectId, objects, project);
   const policy = classify(name, before, args.body ?? args.query);
   if (assetToSave && before?.primary_image) {
@@ -418,10 +433,11 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     return { type, id, sha256: journal.hashValue(value) };
   }));
   if (base === 'loss' && !losses.length) losses.push({ ...target, sha256: journal.hashValue(before ?? target) });
-  const kind = generation && !free ? 'paid' : losses.length ? 'loss' : undefined;
+  const remoteCaption = captionedOperations.has(name) && !await runsLocally(captionModel);
+  const kind = remoteCaption || (generation && !free) ? 'paid' : losses.length ? 'loss' : undefined;
   const count = kind === 'paid' && name === 'generate_camera_angles' ? Math.max(1, args.body?.angles?.length ?? 0)
     : kind === 'paid' && name === 'generate_turnaround_sheet' ? 4 : 1;
-  const request = { key: data?.key, ...project, kind, modelId, stepId: step?.id ?? null,
+  const request = { key: data?.key, ...project, kind, modelId: remoteCaption ? captionModel : modelId, stepId: step?.id ?? null,
     object: target, objects, operation: name, loses: losses, session, count };
   if (!kind && !generation) {
     assertAvailable(data, request);
@@ -1098,6 +1114,17 @@ async function resumeJob(input, immediate, finishOnly = false) {
   return { outcome: 'done', result: saved, ...result };
 }
 
+async function saveToLibrary(write, project_id, body) {
+  if (await runsLocally(captionModel)) return write('save_generated_image', { project_id, body });
+  // Saving through the studio's own operation would send the picture to a remote captioner.
+  const { image_url, name, asset_type = 'character', description, prompt, asset_id } = body;
+  const file = await write('save_image_from_url', { project_id, query: { image_url } });
+  const id = asset_id ?? (await write('create_asset', { project_id,
+    body: { project_id, name, type: asset_type, description: description ?? prompt } })).id;
+  return write('update_asset', { project_id, path: { asset_id: id }, body: { primary_image: file.image_url,
+    thumbnail: file.image_url, status: 'ready', ...(prompt ? { generation_prompt: prompt } : {}) } });
+}
+
 async function materialize(record) {
   const {name,project_id,shot_id,result,save} = record;
   check(jobs[name] && result?.job_id, 'Expected job record');
@@ -1150,8 +1177,7 @@ async function materialize(record) {
     check(!info.asset_id || images.length===1, 'Choose one image for an existing asset');
     for (const [index,image_url] of images.entries()) {
       const label = images.length === 1 ? info.name : info.name + ' ' + (index + 1);
-      const asset = await write('save_generated_image',{project_id,body:{prompt:record.prompt,...info,name:label,image_url}});
-      record.saved.push(asset);
+      record.saved.push(await saveToLibrary(write, project_id, {prompt:record.prompt,...info,name:label,image_url}));
     }
     if (original) await write('update_asset',{project_id,path:{asset_id:record.asset_id},
       body:{character_sheet_path:record.saved[0].primary_image}});

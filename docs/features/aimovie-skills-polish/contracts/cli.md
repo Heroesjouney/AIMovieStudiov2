@@ -270,9 +270,9 @@ Classes of the current studio operations. An operation in "depends on data" gets
 | Class | Operations |
 |---|---|
 | Read | `health_check`, `root`, `list_projects`, `get_project`, `list_videos`, `list_images`, `list_assets`, `get_asset`, `get_waveform`, `get_video_thumbnails`, `list_scenes`, `get_scene`, `list_shots`, `get_shot`, `get_all_drivers`, `get_image_drivers`, `get_video_drivers`, `get_audio_drivers`, `list_loras`, `list_models`, `list_audio_files`, `list_audio_references`, `list_foley_videos`, `get_timeline`, `list_renders`, `get_api_keys`, `get_comfy_config`, `list_workflows`, `analyze_workflow`, `check_workflow_models`, `preview_screenplay`, `get_previs_scene` |
-| Safe | `create_project`, `create_asset`, `create_scene`, `create_shot`, `upload_video`, `upload_image`, `upload_asset`, `upload_audio_file`, `upload_audio_reference`, `upload_foley_video`, `save_image_from_url`, `add_reference_asset`, `remove_reference_asset`, `update_reference_asset_retention`, `sync_recipe_to_shots`, `reorder_shots`, `select_video_take`, `import_screenplay`, `upload_screenplay`, `save_previs_scene`, `render_previs_to_mp4` |
+| Safe | `create_project`, `create_asset`, `create_scene`, `create_shot`, `upload_video`, `upload_image`, `upload_audio_file`, `save_image_from_url`, `add_reference_asset`, `remove_reference_asset`, `update_reference_asset_retention`, `sync_recipe_to_shots`, `reorder_shots`, `select_video_take`, `import_screenplay`, `upload_screenplay`, `save_previs_scene`, `render_previs_to_mp4` |
 | Loses work | `delete_project`, `delete_asset`, `delete_image`, `delete_video`, `delete_audio_file`, `delete_audio_reference`, `delete_scene`, `delete_all_scenes`, `delete_shot`, `delete_video_take`, `cleanup_stale_video_refs` |
-| Depends on data: safe, or loses work | `update_scene`, `update_shot`, `update_asset`, `save_generated_image`, `save_timeline`, `save_timeline_post` |
+| Depends on data: safe, or loses work | `update_scene`, `update_shot`, `update_asset`, `save_generated_image`, `save_timeline`, `save_timeline_post`, `upload_asset`, `upload_audio_reference`, `upload_foley_video` |
 | Generation, free or paid by model | `generate_image`, `generate_asset_sheet`, `generate_character_sheet`, `generate_turnaround_sheet`, `analyze_character`, `generate_shot_frame`, `generate_shot_variation`, `generate_camera_angles`, `generate_shot_video`, `generate_retake`, `render_video`, `start_audio_job`, `generate_tts` |
 | Long take, free or refused by model | `generate_long_take` |
 | Job check | `check_status`, `check_generation_status`, `check_angles_status`, `check_video_status`, `check_long_take_status`, `check_analysis_status`, `check_render_status`, `get_audio_job_status`, `get_render_status`, `download_video` |
@@ -282,6 +282,8 @@ Classes of the current studio operations. An operation in "depends on data" gets
 Data rules:
 
 - `update_shot`, `update_asset`, and `save_generated_image` lose work when they replace an image or video that is already there. Text, links, and take selection are safe.
+- `upload_audio_reference` and `upload_foley_video` lose work when the film already has a file with the same name, because the studio replaces it.
+- `upload_asset` and `save_generated_image` make the studio describe the new image with `qwen_vl_caption`. They are safe while that model is free. Otherwise they are paid work and need consent for that model. A generated image saved to the library by `job` is stored without that description instead, so it needs no second consent.
 - `update_scene` with another `establishing_frame_path` is safe while the old file stays in the studio.
 - Saving an edit is safe when every existing clip keeps its content and place and each new clip stands at the end or in an empty place. Anything else loses work.
 - The model is always sent by name. If the caller gives none, the gateway uses its own default for the operation, never the studio's.
