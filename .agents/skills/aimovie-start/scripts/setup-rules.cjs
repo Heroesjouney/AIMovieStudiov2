@@ -497,8 +497,11 @@ function fileReport(entry, { disk, checked, partial, seen } = {}) {
   if (disk.size !== entry.size) return { ...base, state: 'mismatch' };
   const current = checked && checked.path === disk.path && checked.size === disk.size
     && checked.modifiedAt === disk.modifiedAt && checked.expectedSha256 === entry.sha256;
+  if (current && checked.checksum === 'mismatch') return { ...base, state: 'mismatch', checksum: 'mismatch' };
+  // Named before a comparison, so that a large file is not read in vain.
+  if (seen === false) return { ...base, state: 'not_seen', path: disk.path };
   if (!current) return { ...base, state: 'not_compared' };
-  return { ...base, state: checked.checksum === 'mismatch' ? 'mismatch' : 'installed', checksum: checked.checksum };
+  return { ...base, state: 'installed', checksum: checked.checksum };
 }
 
 function missingNodes(declarations, reported) {
@@ -510,7 +513,7 @@ function missingNodes(declarations, reported) {
 function modelStep(model) {
   if (model.confirmed) return 'finish';
   if (model.nodes.length > 0 || model.files.some(({ state, blocked }) =>
-    state === 'mismatch' || state === 'not_checked' || (blocked && !['installed', 'not_compared'].includes(state)))) {
+    ['mismatch', 'not_seen', 'not_checked'].includes(state) || (blocked && !['installed', 'not_compared'].includes(state)))) {
     return 'attention';
   }
   if (model.files.some(({ state }) => state === 'not_compared')) return 'compare';
@@ -625,14 +628,18 @@ function downloadSelection(models, videoAllowed) {
     const outstanding = files.filter(({ state }) => state !== 'installed');
     const restricted = outstanding.filter(({ blocked }) => blocked);
     const mismatched = outstanding.filter(({ state }) => state === 'mismatch');
+    const unseen = outstanding.filter(({ state }) => state === 'not_seen');
     const comparisons = restricted.filter(({ state }) => state === 'not_compared');
-    const missingBlocked = restricted.filter(({ state }) => state !== 'not_compared' && state !== 'mismatch');
+    const missingBlocked = restricted.filter(({ state }) => !['not_compared', 'mismatch', 'not_seen'].includes(state));
     const downloadFiles = outstanding.filter(({ state, blocked }) => !blocked && ['missing', 'partial'].includes(state));
     let reason;
     let named = [];
     if (mismatched.length) {
       reason = 'mismatch';
       named = mismatched;
+    } else if (unseen.length) {
+      reason = 'not_seen';
+      named = unseen;
     } else if (missingBlocked.length) {
       reason = 'blocked_file';
       named = missingBlocked;

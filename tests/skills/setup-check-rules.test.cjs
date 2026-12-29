@@ -28,6 +28,11 @@ test('file state preserves the difference between silent, unknown, unverified, a
     [{ disk, seen: true }, 'not_compared'],
     [{ disk, checked: verified, seen: true }, 'installed'],
     [{ disk, checked: { ...verified, checksum: 'mismatch' } }, 'mismatch'],
+    [{ disk, checked: verified, seen: false }, 'not_seen'],
+    [{ disk, seen: false }, 'not_seen'],
+    [{ disk, checked: verified }, 'installed'],
+    [{ disk: { ...disk, size: 4 }, seen: false }, 'mismatch'],
+    [{ disk, checked: { ...verified, checksum: 'mismatch' }, seen: false }, 'mismatch'],
   ]) assert.equal(rules.fileReport(entry, observed).state, expected);
   assert.equal(rules.fileReport({ ...entry, access: 'account' }, {}).blocked, 'account');
   assert.equal(rules.fileReport({ ...entry, access: 'terms' }, {}).blocked, 'terms');
@@ -35,6 +40,7 @@ test('file state preserves the difference between silent, unknown, unverified, a
   assert.equal(rules.fileReport({ ...entry, sha256: null }, {
     disk, checked: { ...verified, expectedSha256: null, checksum: 'not_published' },
   }).checksum, 'not_published');
+  assert.equal(rules.fileReport(entry, { disk, seen: false }).path, disk.path);
 });
 
 test('node checks distinguish an unanswered engine and report only nodes needing attention', () => {
@@ -59,6 +65,7 @@ test('the first unconfirmed step follows the contract priority', () => {
     [{ models: { video: model([file('missing')]) }, imageConfirmed: true, videoAllowed: true }, 'download_list'],
     [{ models: { video: model([], { ready: true }) } }, 'attention'],
     [{ models: { image: model([file('not_compared'), file('missing')]) } }, 'compare'],
+    [{ models: { image: model([file('not_seen'), file('not_compared'), file('missing')]) } }, 'attention'],
     [{ models: { image: model([file('partial')], { resumable: true }) } }, 'download_resume'],
     [{ models: { image: model([file('missing')]) } }, 'download_list'],
     [{ models: { image: model([], { ready: true }) } }, 'test'],
@@ -67,5 +74,16 @@ test('the first unconfirmed step follows the contract priority', () => {
   for (const [facts, nextStep, continueWith] of cases) {
     assert.deepEqual(rules.nextStep({ scope: 'local', engine: 'running', models: {}, ...facts }),
       { nextStep, ...(continueWith ? { continueWith } : {}) });
+  }
+});
+
+test('a file that the engine does not see is withheld instead of downloaded a second time', () => {
+  const file = (name, state, blocked = null) => ({ item: { name, model: 'image' }, state, blocked });
+  for (const blocked of [null, 'account']) {
+    const { items, withheld } = rules.downloadSelection({
+      image: [file('old', 'not_seen', blocked), file('fresh', 'missing'), file('unread', 'not_compared')],
+    }, true);
+    assert.deepEqual(items, []);
+    assert.deepEqual(withheld, [{ model: 'image', reason: 'not_seen', files: [{ name: 'old', blocked }] }]);
   }
 });

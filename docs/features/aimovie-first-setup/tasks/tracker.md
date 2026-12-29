@@ -38,7 +38,7 @@
 | [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | neskor | M | T19, T20, T21, T22, T23, T24, T25, T26, T27 | done | COMMIT |
 | [T29](./29-architecture-sync.md) | Describe compare and the corrected rules in the architecture | docs | neskor | S | T28 | done | COMMIT |
 | [T30](./30-engine-model-folder.md) | Download into the models folder of the running ComfyUI | app | neskor | M | — | done | COMMIT |
-| [T31](./31-unseen-files.md) | Name files that ComfyUI does not see, and the setting behind them | app | neskor | M | T30 | todo | — |
+| [T31](./31-unseen-files.md) | Name files that ComfyUI does not see, and the setting behind them | app | neskor | M | T30 | done | COMMIT |
 | [T32](./32-text-encoder-folder.md) | Find the video text encoder in the older clip folder | app | neskor | S | — | todo | — |
 | [T33](./33-submission-time-limit.md) | Give the test submission its own time limit | app | neskor | S | — | todo | — |
 | [T34](./34-uncollected-result.md) | End a finished test whose result the studio cannot collect | app | neskor | M | — | todo | — |

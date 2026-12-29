@@ -649,7 +649,7 @@
         "tests/skills/setup-check-rules.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/31-unseen-files.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T32",

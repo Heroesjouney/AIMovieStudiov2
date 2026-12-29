@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", ".agents/skills/a
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T31 — Name files that ComfyUI does not see, and the setting behind them
@@ -94,11 +94,11 @@ New values, added to `contracts/cli.md` in this task:
 
 ## Checklist
 
-- [ ] Write failing rule tests for `not_seen` in `fileReport`, `modelStep`, and `downloadSelection` — `tests/skills/setup-check-rules.test.cjs`
-- [ ] Write a failing check of the layout from S1: verified files only in the old root — `tests/skills/setup-check.test.cjs`
-- [ ] Report `not_seen` when `seen` is `false` for a file on disk whose size matches the approved entry; a `mismatch` stays a `mismatch` — `scripts/setup-rules.cjs`
-- [ ] Add the settings entry, and include `not_seen` files in `model.not_ready` — `scripts/setup.cjs`
-- [ ] Document the state and what the director can do: move the file or change the setting — `contracts/cli.md`, `references/setup.md`
+- [x] Write failing rule tests for `not_seen` in `fileReport`, `modelStep`, and `downloadSelection` — `tests/skills/setup-check-rules.test.cjs`
+- [x] Write a failing check of the layout from S1: verified files only in the old root — `tests/skills/setup-check.test.cjs`
+- [x] Report `not_seen` when `seen` is `false` for a file on disk whose size matches the approved entry; a `mismatch` stays a `mismatch` — `scripts/setup-rules.cjs`
+- [x] Add the settings entry, and include `not_seen` files in `model.not_ready` — `scripts/setup.cjs`
+- [x] Document the state and what the director can do: move the file or change the setting — `contracts/cli.md`, `references/setup.md`
 
 ## Edge cases
 
@@ -111,8 +111,8 @@ New values, added to `contracts/cli.md` in this task:
 
 ## Definition of Done
 
-- [ ] Tests in setup-check.test.cjs and setup-check-rules.test.cjs show that model.not_ready and attention always name a file, a node, or a setting
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Tests in setup-check.test.cjs and setup-check-rules.test.cjs show that model.not_ready and attention always name a file, a node, or a setting
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

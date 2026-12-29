@@ -207,8 +207,22 @@ async function collectCheck(model, options = {}) {
     settings.push({ name: 'ComfyUI models folder', current: studio.engine.models_dir || null, needed: 'The local ComfyUI models folder',
       where: 'Open a project, then Settings → ComfyUI.' });
   }
+  const unseen = [...modelFacts.values()].flatMap(({ files }) => files)
+    .filter(({ report }) => report.state === 'not_seen').map(({ disk }) => disk.path);
+  const [own] = observed.folder ? existingDirectories([path.join(observed.folder, 'models')]) : [];
+  const [configured] = rules.absolute(studio.engine.models_dir) ? existingDirectories([studio.engine.models_dir]) : [];
+  if (own && configured && own !== configured && unseen.some((file) => file.startsWith(configured + path.sep))) {
+    settings.push({ name: 'ComfyUI models folder', current: studio.engine.models_dir, needed: own,
+      where: 'Open a project, then Settings → ComfyUI.' });
+  }
   return { directory, studio, sources, observed, folder, state, projects, modelFacts, settings,
     volumes: freeSpace([...locations.values()].flat()) };
+}
+
+// A verified file cannot be called ready while the answering engine did not return its file list.
+function shownFile({ report, seen, disk }, state) {
+  return state === 'running' && report.state === 'installed' && seen === undefined
+    ? { ...report, state: 'not_checked', path: disk?.path } : report;
 }
 
 function saveCheck(latest, context, now) {
@@ -240,7 +254,7 @@ async function check(model, options) {
   const { studio, observed, state, projects, modelFacts, settings, volumes } = context;
   const models = Object.fromEntries([...modelFacts].map(([id, facts]) => [id, {
     ...facts.verdict, confirmed: Boolean(record.models[id].confirmation), ready: facts.ready,
-    nodes: facts.nodes, files: facts.files.map((file) => file.report),
+    nodes: facts.nodes, files: facts.files.map((file) => shownFile(file, state)),
   }]));
   const planningModels = Object.fromEntries(Object.entries(models).map(([id, facts]) => {
     const { items } = downloadPlan(context, record, id);
@@ -417,10 +431,11 @@ function chooseDownload(context, record) {
     if (reasons.reason === 'none_recorded' || matched.reason === 'used_up') reasons = matched;
   }
   const withheld = full.withheld.find(({ reason }) => reason === 'mismatch')
+    ?? full.withheld.find(({ reason }) => reason === 'not_seen')
     ?? full.withheld.find(({ reason }) => reason === 'blocked_file')
     ?? full.withheld.find(({ reason }) => reason === 'image_first');
   if (withheld && !full.items.length) {
-    const code = { mismatch: 'file.mismatch', blocked_file: 'download.file_blocked',
+    const code = { mismatch: 'file.mismatch', not_seen: 'model.not_ready', blocked_file: 'download.file_blocked',
       image_first: 'model.image_first' }[withheld.reason];
     throw new rules.SetupError(code, 'The requested model files are not available for download.',
       { files: withheld.files }, 2);
@@ -651,13 +666,13 @@ function assertNoTest(record) {
 
 function modelNotReady(context, chosen) {
   const models = [...context.modelFacts].filter(([model]) => !chosen || model === chosen);
-  const files = models.flatMap(([, spec]) => spec.files.map(({ report }) => report))
+  const files = models.flatMap(([, spec]) => spec.files.map((file) => shownFile(file, context.state)))
     .filter((entry) => entry && entry.state !== 'installed');
   const nodes = models.flatMap(([, spec]) => spec.nodes);
   if (files.some((file) => file.state === 'mismatch')) {
     throw new rules.SetupError('file.mismatch', 'A file differs from its approved source.', { files }, 2);
   }
-  if (files.some((file) => file.state === 'not_compared')) {
+  if (files.some((file) => file.state === 'not_compared') && !files.some((file) => file.state === 'not_seen')) {
     throw new rules.SetupError('file.not_compared', 'Compare the starter file checksums first.', { files }, 2);
   }
   throw new rules.SetupError('model.not_ready', 'No selected model is ready to test.', { files, nodes }, 2);

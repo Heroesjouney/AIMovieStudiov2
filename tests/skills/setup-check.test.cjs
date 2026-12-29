@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const { createHash } = require('node:crypto');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { startFakeEngine } = require('./helpers/fake-engine.cjs');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
@@ -97,4 +98,94 @@ test('an engine without any known model folder leads to the setting that needs a
   assert.equal(report.settings[0].current, '/no/such/folder');
   assert.match(report.settings[0].where, /Settings/);
   assert.ok(studio.requests.every((request) => request.method === 'GET'));
+});
+
+// The image model lies in the folder of an older install, which the studio's settings still name.
+async function oldInstall(t, { unreadable } = {}) {
+  const root = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'aimovie-old-install-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const own = join(root, 'ComfyUI/models');
+  const stale = join(root, 'OldComfyUI/models');
+  const all = readSources();
+  const [spec] = all.models;
+  const data = Buffer.alloc(64, 5);
+  const files = spec.files.map((file) => ({ ...file, size: data.length,
+    sha256: createHash('sha256').update(data).digest('hex') }));
+  const names = { unet: 'diffusion_models', clip: 'text_encoders', vae: 'vae' };
+  const modelDirs = {};
+  for (const folder of Object.values(names)) {
+    for (const base of [own, stale]) await fs.mkdir(join(base, folder), { recursive: true });
+    modelDirs[folder] = folder === unreadable ? join(root, 'nowhere') : join(own, folder);
+  }
+  for (const { folder, name } of files) await fs.writeFile(join(stale, names[folder], name), data);
+  const workflow = join(__dirname, '../../backend/core/workflows', spec.workflow);
+  const nodes = Object.fromEntries(Object.values(JSON.parse(await fs.readFile(workflow, 'utf8')))
+    .filter(({ class_type }) => class_type).map(({ class_type }) => [class_type, {}]));
+  const engine = await startFakeEngine({ nodes, modelDirs });
+  t.after(engine.stop);
+  const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: stale } });
+  t.after(studio.stop);
+  const options = { directory: studio.progressDir, studio: { origin: studio.url }, report: () => {},
+    sources: { ...all, models: all.models.map((model) => model.id === 'image' ? { ...spec, files } : model) },
+    engine: { probe: async () => ({ folder: join(root, 'ComfyUI'), startedAt: Date.now() - 1000 }) },
+    async inspect(chosen) {
+      const context = await load().collectCheck(chosen, options);
+      context.studio.fresh = true; // The fake server runs in-process.
+      return context;
+    } };
+  const move = async () => {
+    for (const { folder, name } of files) {
+      await fs.rename(join(stale, names[folder], name), join(own, names[folder], name));
+    }
+  };
+  return { own, stale, files, options, move };
+}
+
+test('files left in the folder of an older install are named with the setting behind them', async (t) => {
+  const { check, compare, downloadList, testOffer } = load();
+  const { own, stale, files, options, move } = await oldInstall(t);
+  await compare('image', options);
+  const report = await check('image', options);
+  assert.deepEqual(report.models.image.files.map(({ state }) => state), files.map(() => 'not_seen'));
+  assert.ok(report.models.image.files.every((file) => file.path.startsWith(stale + '/')));
+  assert.equal(report.nextStep, 'setting');
+  assert.equal(report.settings.length, 1);
+  assert.equal(report.settings[0].current, stale);
+  assert.equal(report.settings[0].needed, own);
+  assert.match(report.settings[0].where, /Settings/);
+  await assert.rejects(testOffer('image', options), (error) => {
+    assert.equal(error.code, 'model.not_ready');
+    assert.deepEqual(error.details.files.map(({ name, state }) => [name, state]).sort(),
+      files.map(({ name }) => [name, 'not_seen']).sort());
+    return true;
+  });
+  const list = await downloadList('image', options);
+  assert.equal(list.offerId, null);
+  assert.deepEqual(list.items, []);
+  assert.equal(list.withheld[0].reason, 'not_seen');
+
+  await move();
+  assert.equal((await check('image', options)).nextStep, 'compare');
+  await compare('image', options);
+  const moved = await check('image', options);
+  assert.equal(moved.nextStep, 'test');
+  assert.deepEqual(moved.settings, [], 'another configured folder is legitimate while the engine sees every file');
+});
+
+test('a file list that the engine did not return proves nothing but is still named', async (t) => {
+  const { check, compare, testOffer } = load();
+  const { files, options, move } = await oldInstall(t, { unreadable: 'vae' });
+  await move();
+  await compare('image', options);
+  const report = await check('image', options);
+  const { name } = files.find(({ folder }) => folder === 'vae');
+  assert.deepEqual(report.models.image.files.filter(({ state }) => state !== 'installed')
+    .map((file) => [file.name, file.state]), [[name, 'not_checked']]);
+  assert.deepEqual(report.settings, []);
+  assert.equal(report.nextStep, 'attention');
+  await assert.rejects(testOffer('image', options), (error) => {
+    assert.equal(error.code, 'model.not_ready');
+    assert.deepEqual(error.details.files.map((file) => file.name), [name]);
+    return true;
+  });
 });

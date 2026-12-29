@@ -186,17 +186,18 @@ Marks setup as started and clears an earlier choice to just launch and earlier r
 | `files[].blocked` | `null`, `no_entry`, `account`, or `terms`. The director must put this file in place |
 | `ready` | All files are verified and all nodes are present |
 | `volumes` | Free space on each disk that holds a model folder |
-| `settings` | Settings the director would have to change: `{name, current, needed, where}`. The tool never changes them. `hasProject: false` means that the settings panel cannot be opened until the director creates a project |
+| `settings` | Settings the director would have to change: `{name, current, needed, where}`. The tool never changes them. The models folder is listed when no model folder is known, or when a `not_seen` file lies in the configured folder and the running engine has its own; `needed` is then the engine's folder. `hasProject: false` means that the settings panel cannot be opened until the director creates a project |
 | `restartNeeded` | The studio's settings are newer than its running server part. The agent warns of a short pause and restarts it |
 
 | File state | Meaning |
 |---|---|
 | `installed` | Verified. `checksum` says `match`, or `not_published` when only the size was checked |
 | `not_compared` | In place with the right size, but the checksum was not compared yet. Run `compare` |
+| `not_seen` | In place with the right size, but the engine that answers does not list it. `path` says where it lies. Named before `not_compared` |
 | `mismatch` | In place but different from the approved source list. It stays untouched, and the director can move it |
 | `partial` | Setup's own unfinished or damaged download |
 | `missing` | An engine that answers does not have it |
-| `not_checked` | Not found while the engine is silent. It is not called missing |
+| `not_checked` | Not found while the engine is silent, or in place (`path`) while the answering engine did not return its file list. It is not called missing |
 
 `nextStep` is the first unconfirmed step, the same rule for a first check and for continuing later (AC-15):
 
@@ -259,6 +260,7 @@ The tool cannot check that the director really agreed. Saving it truthfully is t
 | `blocked_file` | A file has no approved entry, or needs an account or acceptance of terms. `files` holds the name and `blocked` value. No substitute is offered |
 | `not_compared` | The director put a blocked file in place. Run `compare` first |
 | `mismatch` | A file in place differs from its entry |
+| `not_seen` | A file is in place where the engine does not look. It is not downloaded a second time. `check` names its path |
 | `image_first` | The video files wait for a confirmed test image |
 
 | Code | When |
@@ -276,6 +278,7 @@ Starts the background process, or continues unfinished files from the last saved
 | `download.not_enough_space` | `volumes` as above |
 | `download.file_blocked` | `files` with their `blocked` value |
 | `file.mismatch` | `files`. They stay untouched |
+| `model.not_ready` | `files` that are in place but not seen by the engine. `check` names their paths |
 | `model.image_first` | The video files are agreed, but the test image is not confirmed and an earlier verdict or image failure holds them back |
 | `engine.not_local`, `engine.not_responding`, `engine.missing` | As for `download list` |
 | `download.destination_unknown` | As for `download list` |
@@ -521,7 +524,7 @@ After a damaged record is set aside, an existing test project looks like a film.
 | `download.start_failed` | 1 | The background process did not start |
 | `file.mismatch` | 2 | A file in place differs from the approved source list |
 | `file.not_compared` | 2 | A checksum must be compared first |
-| `model.not_ready` | 2 | Files or nodes are missing |
+| `model.not_ready` | 2 | Files or nodes are missing, or the engine does not see a file |
 | `model.image_first` | 2 | The video waits for a confirmed test image |
 | `test.in_progress` | 2 | Another test is not finished |
 | `test.not_running` | 2 | There is no unfinished test |
