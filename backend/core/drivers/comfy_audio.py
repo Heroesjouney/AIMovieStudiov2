@@ -145,9 +145,9 @@ class ComfyAudioDriver(AudioDriver):
     ) -> dict:
         """Inject generation parameters into the workflow JSON.
 
-        Handles three workflow patterns:
+        Handles four workflow patterns:
         - MiniMax Music 3: class_type-based injection (MiniMaxMusic3TextEncode, SeedNode, KSampler, SaveAudioAdvanced)
-        - Chatterbox TTS: pattern-based injection (UNKNOWN fields, LoadAudio, SaveAudioMP3)
+        - Chatterbox TTS: current ``ChatterboxTTS`` schema, LoadAudio, SaveAudioMP3
         - HunyuanVideo Foley: VHS_LoadVideoPath, HunyuanFoleySampler, PreviewAudio
         """
         wf = json.loads(json.dumps(workflow))  # deep copy
@@ -189,6 +189,25 @@ class ComfyAudioDriver(AudioDriver):
                 # Inject the uploaded reference audio filename
                 if comfy_reference_filename:
                     inputs["audio"] = comfy_reference_filename
+
+            elif class_type == "ChatterboxTTS":
+                # The old preset used a node without a class_type and generic
+                # UNKNOWN widgets.  Current ComfyUI-Chatterbox exposes a real
+                # ChatterboxTTS schema, so inject by field name and only attach
+                # the optional reference clip when one was provided.
+                inputs["text"] = request.text
+                inputs["seed"] = seed
+                if request.duration_seconds is not None:
+                    # Chatterbox uses roughly 25 audio tokens per second.
+                    inputs["max_new_tokens"] = max(16, int(float(request.duration_seconds) * 25))
+                if request.cfg is not None:
+                    inputs["flow_cfg_scale"] = request.cfg
+                if request.steps is not None:
+                    inputs["num_steps"] = max(1, int(request.steps))
+                if comfy_reference_filename:
+                    inputs["audio_prompt"] = ["6", 0]
+                else:
+                    inputs.pop("audio_prompt", None)
 
             # --- HunyuanVideo Foley nodes ---
             elif class_type == "VHS_LoadVideoPath":

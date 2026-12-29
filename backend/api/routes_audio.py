@@ -163,6 +163,11 @@ async def start_audio_job(req: AudioJobRequest):
 
         if response_status_val == "processing":
             # Async driver (e.g. ComfyUI) — job will be polled via /status/{job_id}
+            # The route owns the public job id, while the driver may maintain
+            # its own in-memory job id. Keep that mapping so a later poll can
+            # address the same driver job instead of the route id.
+            if getattr(response, "job_id", None):
+                job["driver_job_id"] = response.job_id
             job["status"] = "processing"
             job["updated_at"] = datetime.utcnow().isoformat()
             return {
@@ -263,7 +268,8 @@ async def get_audio_job_status(job_id: str):
         if driver:
             _audio_status_inflight.add(job_id)
             try:
-                response = await driver.check_status(job_id)
+                driver_job_id = job.get("driver_job_id") or job_id
+                response = await driver.check_status(driver_job_id)
                 if response.status.value == "completed":
                     # Transition to "finalizing" before the download so a
                     # concurrent poll doesn't re-enter this block and download
