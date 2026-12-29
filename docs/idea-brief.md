@@ -34,7 +34,7 @@ The owner's first live test of the merged skills failed in this way (owner-repor
 ## 5. Out of scope
 
 - Changing the studio's engine, core logic, or where the studio stores its media. Owner's constraint: the studio must keep working as it was designed.
-- Downloading MiniMax H3 through setup. Setup only recognizes a model that is already installed and has produced a real result (owner decision, 2026-12-29).
+- Downloading MiniMax H3 through the studio's skills. A model that is already installed is recognized once it has produced a real result (owner decision, 2026-12-29).
 - A separate top-level folder for projects. Rejected because it adds a third location beside the studio's storage and the film journals (owner chose the journal folder, 2026-12-29).
 
 Constraints to preserve:
@@ -70,10 +70,10 @@ Give the studio one fixed flow that every skill follows and that the script oper
 | # | Step | Skill | Finished when |
 |---|---|---|---|
 | 1 | Open the studio | `aimovie-start` | The studio answers |
-| 2 | Set up models | `aimovie-start` | A model produced a real test result, or the director chose to skip |
+| 2 | Check the studio, first launch only | `aimovie-start` | The general check that the studio works has passed, or the director chose to skip |
 | 3 | Create or choose the project | `aimovie-guide` | The project exists in the studio and has its own folder and journal |
 | 4 | Idea and style | `aimovie-guide` | The director approved a short description of the film and its look |
-| 5 | Film plan | `aimovie-guide` | The director approved the plan |
+| 5 | Film plan, including the film's models | `aimovie-guide` | The director approved the plan and the models chosen for this film |
 | 6 | Screenplay and scenes | `aimovie-guide` | The scenes are saved |
 | 7 | Characters, places, references | `aimovie-cli` | Images are in the studio's library and linked to the scenes |
 | 8 | Storyboard | `aimovie-director`, then `aimovie-cli` | The frames are saved |
@@ -84,11 +84,13 @@ Give the studio one fixed flow that every skill follows and that the script oper
 
 Owner decisions (2026-12-29):
 
-- Steps 1 to 5 run in order, once per film. After that each scene moves at its own pace and keeps the order inside the scene.
+- Setup belongs to the studio, not to a film. It checks in general that the studio works, once, at the first launch. Later launches open the studio and go straight to the project.
+- Models are chosen per film, and different films can use different models. This replaces the earlier choice of models during setup.
+- Steps 3 to 5 run in order, once per film. After that each scene moves at its own pace and keeps the order inside the scene.
 - When a request jumps ahead, the agent says where the film is and what is missing, and offers that step. Only the director can skip a step, explicitly, and the skip is recorded. The agent never leaves the flow on its own.
 - The order is held by instructions and by a check in the script, not by instructions alone.
 - Only jumping ahead is held back. Safe edits to the current and earlier steps still run at once. This narrows US-03 of `aimovie-skills-polish`.
-- An installed local model that produced a real result counts as confirmed in setup, and setup works on Windows.
+- An installed local model that produced a real result counts as confirmed, whichever model it is. Setup works on Windows.
 - The studio keeps media and references in `backend/assets/`. The agent's working files (style description, analysis, prompts, comparisons) go into the film's folder in `AIMovieProgress/`. Nothing of a project is written elsewhere in the repository.
 - Size S, quick route.
 
@@ -102,6 +104,8 @@ Next action: finish the draft in `docs/features/aimovie-guided-project/spec.md`.
 
 ## 8. Open questions
 
+- What exactly does the general check include? Consequence: how long the first launch takes and what "the studio works" promises | nonblocking | decide in the specification; proposal: the studio and ComfyUI answer and the installed models are listed, while a model is tested only when a film first chooses it | neskor
+- What happens to the existing download and test of Z-Image and LTX 2.3 in setup? Consequence: changes accepted behaviour of `aimovie-first-setup` | nonblocking | decide in the specification; proposal: keep them, but offer them when a film chooses a model that is missing or untested | neskor
 - Does the flow hold in a real session on Windows? Consequence: whether the feature is finished | nonblocking for the specification, blocking for merge | repeat the owner's test from the first launch to an approved plan | neskor
 - Where does a film started before this change enter the flow? Consequence: existing projects could be held back wrongly | nonblocking | decide in the specification; proposal: work out the position from what the studio and journal already confirm | neskor
 - Does LASAR'S ANIME move into the new layout? Consequence: the test copy uses a slightly different folder, made by the other agent | nonblocking | inspect that copy on the Windows computer after the feature is ready | neskor
