@@ -192,8 +192,11 @@ When an approved plan exists, a draft step that keeps an existing `id` holds onl
 | `at` | string | required | When it was confirmed |
 | `result` | object, name → SHA-256 | required, may be empty | One entry for each field or file in "Result part" |
 | `inputs` | object, name → SHA-256 | required, may be empty | One entry for each field or file in "Input part" |
+| `awaitsDescription` | `true` | optional | Only for `asset_image_saved`, when the studio is about to describe a new image itself |
 
 Names look like `shot.description` or `file:/assets/night_forest/shots/s1/frame.png`. A separate hash for each name lets the review say what changed without copying the text. Field values are hashed as JSON with sorted keys. A missing file is stored as `null`, never as an error.
+
+The studio describes a new library image in the background. While `awaitsDescription` is set, the first other description saved within 5 minutes of the confirmation replaces the stored hash and the step stays done. Any later description, and any description the director changes through the tool, reopens the step.
 
 ### `consent` and `consent_item`
 

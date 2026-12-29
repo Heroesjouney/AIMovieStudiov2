@@ -877,7 +877,7 @@ async function recordMutation(name, args, decision, result) {
     let snapshot;
     if (step) {
       const linked = { ...step, links: { ...step.links, ...links } };
-      snapshot = await stepSnapshot(projectId, linked, read);
+      snapshot = { ...await stepSnapshot(projectId, linked, read), awaitsDescription: captionedOperations.has(name) };
       confirmed = !name.startsWith('delete_') && !confirmationFailure(linked, snapshot, data);
     }
     const recorded = journal.recordStudioChange({
@@ -1384,7 +1384,7 @@ async function resumeJob(input, immediate, finishOnly = false) {
     if (libraryAsset(saved)) step.links.assetId = libraryAsset(saved);
     if (record.source_shot_id) step.links.sourceShotId = record.source_shot_id;
     else if (videoJobs.includes(name)) delete step.links.sourceShotId;
-    const snapshot = await stepSnapshot(project.projectId, step, read);
+    const snapshot = { ...await stepSnapshot(project.projectId, step, read), awaitsDescription: Boolean(libraryAsset(saved)) };
     if (effects) effects.snapshot = snapshot;
     if (!confirmationFailure(step, snapshot, holder.data)) confirmation = snapshot;
   }
@@ -1521,11 +1521,6 @@ function offlineJournal(projectId) {
   return candidates[0] ?? null;
 }
 
-// The studio writes take times in UTC without saying so.
-function studioTime(value) {
-  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(value ?? '') ? value : value + 'Z');
-}
-
 async function confirmSavedOutcome(data, entry, parts = []) {
   const { projectId } = data;
   const recorded = entry.job?.result ?? {};
@@ -1539,7 +1534,7 @@ async function confirmSavedOutcome(data, entry, parts = []) {
   for (const take of stored?.takes ?? []) {
     const matches = results.some((result) => (result.take_id && take.id === result.take_id)
       || (result.video_url && take.path === result.video_url))
-      || (studioTime(take.created_at) >= since && (!entry.modelId || take.model_id === entry.modelId));
+      || (journal.studioTime(take.created_at) >= since && (!entry.modelId || take.model_id === entry.modelId));
     if (matches && await mediaHash(take.path)) output.push(take);
   }
   // Work the director agreed to replace was there before the job, so it is not the result.
@@ -1631,14 +1626,16 @@ async function reviewFilm(args) {
         .map(({ id, path }) => ({ shotId: shot.id, takeId: id, path })));
     if (!data) return { ...reviewSummary(null, 'available', [], takes), name: project.name };
     const differences = [];
+    const descriptions = [];
     const steps = journal.workingSteps(data);
     for (const step of steps) {
       if (step.status !== 'done' || !step.fingerprint) continue;
       const snapshot = await stepSnapshot(projectId, step);
-      const changed = journal.compareFingerprints(step.fingerprint, journal.buildFingerprint(step, snapshot));
+      const { changed, description } = journal.stepChanges(step, snapshot);
+      if (description !== undefined) descriptions.push({ stepId: step.id, description });
       if (changed.length) differences.push({ stepId: step.id, changed });
     }
-    const updated = journal.recordReview({ key: data.key, revision: data.revision, differences });
+    const updated = journal.recordReview({ key: data.key, revision: data.revision, differences, descriptions });
     return reviewSummary(updated.data, 'available', differences, takes);
   } catch (error) {
     if (error.code !== 'studio.unavailable' || args.reservation_id) throw error;

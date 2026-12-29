@@ -818,7 +818,7 @@
         "tests/skills/review.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/37-studio-description.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T38",

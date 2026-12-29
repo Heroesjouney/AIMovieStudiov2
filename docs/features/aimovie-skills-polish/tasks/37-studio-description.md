@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs",".agents/skills/aim
 owner: "neskor"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T37 — Accept the first description that the studio writes
@@ -41,8 +41,8 @@ A fix from the [second review of 2026-12-29](../_review/review-2026-12-29-2.md).
 
 ## Definition of Done
 
-- [ ] the background description does not reopen a finished image step, and a later edit of it still does
-- [ ] the new tests fail before the fix and pass after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] the background description does not reopen a finished image step, and a later edit of it still does
+- [x] the new tests fail before the fix and pass after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

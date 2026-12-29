@@ -198,3 +198,46 @@ test('an abandoned long take without a result can be released after the director
   film.write('release', { key: found.key, revision: found.revision, reservationId, finding: found.finding, words: 'It has stopped' });
   assert.deepEqual((await film.read()).reservations, []);
 });
+
+const { step, stepId } = require('./helpers/film.cjs');
+
+async function libraryImage(t, how) {
+  const film = await localFilm(t, { steps: [step(1, 'asset_image_saved')] });
+  const image_url = 'http://127.0.0.1:8188/lamp.png';
+  film.fake.scriptJob([{ status: 'completed', image_urls: [image_url] }]);
+  const made = how === 'job'
+    ? await film.ok(['job', 'generate_image'], { query: { prompt: 'A lamp' }, save: { name: 'Lamp', asset_type: 'prop' } })
+    : await film.ok(['call', 'save_generated_image'], { body: { image_url, name: 'Lamp', asset_type: 'prop' } });
+  assert.deepEqual(made.step, { id: stepId(1), status: 'done' });
+  const [asset] = film.fake.assets.get('forest').values();
+  return { film, asset };
+}
+
+for (const how of ['job', 'call']) {
+  test('the description the studio writes for a new image keeps the step done, saved by ' + how, async (t) => {
+    const { film, asset } = await libraryImage(t, how);
+    film.fake.finishCaptions('A brass lamp with a green shade');
+    const review = await film.ok(['review']);
+    assert.deepEqual([review.differences, review.recheck], [[], []]);
+    asset.description = 'A red lamp';
+    assert.deepEqual((await film.ok(['review'])).differences, [{ stepId: stepId(1), changed: ['asset.description'] }]);
+  });
+}
+
+test('the studio description is accepted while other work is recorded, but not the director’s own change', async (t) => {
+  const { film, asset } = await libraryImage(t, 'job');
+  film.fake.finishCaptions('A brass lamp with a green shade');
+  assert.deepEqual((await film.ok(['call', 'create_scene'], { body: { name: 'Lake' } })).recheck, []);
+  const reworded = await film.ok(['call', 'update_asset'], { path: { asset_id: asset.id }, body: { description: 'A red lamp' } });
+  assert.deepEqual(reworded.recheck, [stepId(1)]);
+});
+
+test('a description changed by hand before the studio wrote one reopens the step', async (t) => {
+  const own = await libraryImage(t, 'job');
+  const reworded = await own.film.ok(['call', 'update_asset'],
+    { path: { asset_id: own.asset.id }, body: { description: 'A red lamp' } });
+  assert.deepEqual(reworded.recheck, [stepId(1)]);
+  const late = await libraryImage(t, 'job');
+  late.film.fake.finishCaptions('Changed in the browser an hour later', 3600_000);
+  assert.equal((await late.film.ok(['review'])).differences.length, 1);
+});

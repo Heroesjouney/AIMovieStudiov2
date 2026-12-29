@@ -938,7 +938,33 @@ function buildFingerprint(step, snapshot, at = new Date().toISOString()) {
     default:
       throw new JournalError('step.invalid_change', 'Unknown criterion check', { stepId: step.id }, 2);
   }
-  return { at, result, inputs };
+  return { at, result, inputs,
+    ...(snapshot.awaitsDescription && step.criterion.check === 'asset_image_saved' ? { awaitsDescription: true } : {}) };
+}
+
+// The studio writes take and asset times in UTC without saying so.
+function studioTime(value) {
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(value ?? '') ? value : value + 'Z');
+}
+
+const descriptionWait = 5 * 60 * 1000;
+
+// Names what changed since the step was confirmed. The studio describes a new library image
+// in the background for up to a few minutes. That first description is not a change to the work.
+function stepChanges(step, snapshot, now, { ownDescription = false } = {}) {
+  const current = buildFingerprint(step, snapshot, now);
+  const changed = compareFingerprints(step.fingerprint, current);
+  const field = 'asset.description';
+  const described = changed.includes(field) && step.fingerprint.awaitsDescription && !ownDescription
+    && studioTime(snapshot.asset?.updated_at) - Date.parse(step.fingerprint.at) <= descriptionWait;
+  if (!described) return { changed };
+  return { changed: changed.filter((name) => name !== field), description: current.inputs[field] };
+}
+
+function acceptDescription(step, description) {
+  if (description === undefined) return;
+  step.fingerprint.inputs['asset.description'] = description;
+  delete step.fingerprint.awaitsDescription;
 }
 
 function compareFingerprints(previous, current) {
@@ -1062,7 +1088,8 @@ function confirmJournalSteps(input) {
 
 // Reopens finished steps whose evidence changed, and finished work that depends on them.
 // The step being worked on is not finished, but its old result may still have dependents.
-function reopenChanged(data, history, { snapshots, snapshot, step, links }, now) {
+function reopenChanged(data, history, { snapshots, snapshot, step, links, change }, now) {
+  const { object: target, before, after } = change ?? {};
   const steps = workingSteps(data);
   const changed = [];
   for (const current of steps) {
@@ -1070,7 +1097,10 @@ function reopenChanged(data, history, { snapshots, snapshot, step, links }, now)
     const evidence = own ? snapshot : current.status === 'done' ? snapshots?.[current.id] : null;
     if (!current.fingerprint || !evidence) continue;
     const linked = own ? { ...current, links: { ...current.links, ...links } } : current;
-    const names = compareFingerprints(current.fingerprint, buildFingerprint(linked, evidence, now));
+    const ownDescription = target?.type === 'asset' && target.id === linked.links?.assetId
+      && after?.description !== undefined && !isDeepStrictEqual(before?.description, after.description);
+    const { changed: names, description } = stepChanges(linked, evidence, now, { ownDescription });
+    acceptDescription(current, description);
     if (names.length) changed.push({ stepId: current.id, changed: names });
   }
   if (changed.length) history.differences = changed;
@@ -1093,7 +1123,8 @@ function recordStudioChange(input) {
   return changeJournal(input, input.operation, (data, history, now) => {
     const steps = workingSteps(data);
     const step = input.stepId ? steps.find(({ id }) => id === input.stepId) : null;
-    const recheck = reopenChanged(data, history, { ...input, step }, now);
+    const { object: target, before, after } = input;
+    const recheck = reopenChanged(data, history, { ...input, step, change: { object: target, before, after } }, now);
     if (step && input.links) step.links = { ...step.links, ...input.links };
     if (step && input.confirmed && !recheck.includes(step.id) && step.status !== 'skipped') {
       markConfirmed(step, input.snapshot, now, input.words);
@@ -1123,6 +1154,7 @@ function recordStudioChange(input) {
 function recordReview(input) {
   return changeJournal(input, 'review', (data, history, now) => {
     const steps = workingSteps(data);
+    for (const { stepId, description } of input.descriptions ?? []) acceptDescription(findStep(data, stepId), description);
     const recheck = invalidateSteps(steps, input.differences.map(({ stepId }) => stepId));
     history.source = 'studio';
     history.note = 'Reviewed the film against current studio evidence';
@@ -1276,5 +1308,5 @@ function save(input) {
 }
 
 module.exports = { cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
-  buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
+  buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

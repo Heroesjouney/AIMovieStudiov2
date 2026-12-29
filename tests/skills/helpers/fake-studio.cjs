@@ -101,6 +101,28 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
     return '"' + versions.get(content) + '"';
   }
 
+  // Like the real studio, a saved library image gets its description later, in the background.
+  const captions = new Set();
+  function saveGenerated({ project_id: projectId, image_url, asset_type: type, name, description, prompt, asset_id: known }) {
+    const collection = rows(assets, projectId);
+    const id = known ?? randomUUID();
+    const primary_image = `/assets/${projectId}/${id}/primary.png`;
+    const asset = known ? findOrFail(collection, id) : { id, project_id: projectId, type, name, description: description ?? prompt };
+    Object.assign(asset, { primary_image, thumbnail: primary_image, updated_at: studioDate() });
+    collection.set(id, asset);
+    media.set(primary_image, Buffer.from(image_url));
+    captions.add(asset);
+    return asset;
+  }
+  // The studio writes UTC times without a zone.
+  function studioDate(delay = 0) {
+    return new Date(now().getTime() + delay).toISOString().replace('Z', '');
+  }
+  function finishCaptions(text, delay) {
+    for (const asset of captions) Object.assign(asset, { description: text, updated_at: studioDate(delay) });
+    captions.clear();
+  }
+
   function pickTake(shot, take) {
     if (!extraction.works) return;
     shot.last_frame_path = `/assets/${shot.project_id}/shots/${shot.id}/last_frame.png`;
@@ -155,6 +177,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
       for (const path of media.keys()) if (path.startsWith(`/assets/${id}/`)) media.delete(path);
       return { status: 'deleted', project_id: id };
     }
+    if (operationId.startsWith('save_generated_image_')) return saveGenerated(body);
     if (operationId.startsWith('get_timeline_')) {
       return timelines.get(params.project_id) ?? {
         projectId: params.project_id, fps: 24,
@@ -259,7 +282,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
   }
   const url = `http://127.0.0.1:${server.address().port}`;
   return {
-    url, progressDir, requests, projects, scenes, shots, assets, timelines, media, extraction,
+    url, progressDir, requests, projects, scenes, shots, assets, timelines, media, extraction, finishCaptions,
     count: (operationId) => requests.filter((request) => request.operationId === operationId).length,
     restart: () => jobs.clear(),
     respond: (operationId, responder) => responses.set(operationId, responder),
