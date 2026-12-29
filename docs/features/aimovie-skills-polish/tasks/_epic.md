@@ -91,6 +91,21 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | T13, T15, T17 | every documented operation, command, and code exists and behaves as described |
 | [T19](./19-guide-instructions.md) | Rewrite the guide skill around the saved plan | docs | T18 | the guide uses review, draft, and approve; no hand-set stages with a plan |
 | [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | T4, T19 | five of five stages verified live; zero paid submissions |
+| [T21](./21-fake-studio-models.md) | Make the fake studio check jobs by model and offer local generation | tests | T1 | a status check with the wrong model gets no job, and gateway tests can run local generation |
+| [T22](./22-guard-uploads.md) | Guard uploads that caption remotely or replace a file | app | T10 | zero uploads reach a remote captioner or replace a same-name file without consent, and the contract says so |
+| [T23](./23-loss-scope.md) | Name every affected object in consent and reservations | app | T10, T12 | deleting a parent respects reserved children, angles name their shot, and consent ends when the file changes |
+| [T24](./24-collect-results.md) | Collect finished turnaround sheets and sounds | app | T12, T21 | a finished sheet and an immediately finished sound are both saved with one submission |
+| [T25](./25-abandoned-jobs.md) | Find saved results of abandoned and partly finished jobs | app | T15, T21 | saved frames, sounds, angles, and takes are found in every time zone, and a long take has a documented way out |
+| [T26](./26-draft-progress.md) | Keep progress when a draft is revised or a reservation ends | domain | T6, T7, T11 | a revised draft keeps confirmed and reserved steps, and no step stays in progress without a reservation |
+| [T27](./27-match-steps.md) | Credit work to the step it belongs to | app | T11, T12 | two steps in one scene each get their own work, and a generated library image completes its step |
+| [T28](./28-reopen-steps.md) | Reopen steps when what they were made from changes | app | T9, T13 | a new frame, asset image, or source take reopens dependent steps, and saved video recipes are checked |
+| [T29](./29-film-identity.md) | Link projects without a date and check names before creation | app | T8, T10 | a refused creation leaves no project, and a confirmed link is not asked about again |
+| [T30](./30-continuation-source.md) | Continue only from the selected take | app | T13 | a stale or missing last frame stops before consent is spent, and the establishing frame is still used |
+| [T31](./31-export-proof.md) | Check every render and name sound that export loses | app | T16, T17 | a resumed render passes the same checks as a direct one, and lost sound is named before export |
+| [T32](./32-command-contract.md) | Refuse unknown fields and align commands with the contract | app | T18, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31 | a misspelled field is refused by name, and help, errors, and the contract agree |
+| [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | T4 | each of the three criteria has a test that fails when the behaviour is removed |
+
+T21 to T33 fix the findings of the [review](../_review/review-2026-12-29.md). They are not drawn in the task map; their dependencies are in the table.
 
 ## Risks / Hard rules
 

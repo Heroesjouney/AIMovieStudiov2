@@ -28,5 +28,18 @@
 | [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | neskor | M | T13, T15, T17 | done | COMMIT |
 | [T19](./19-guide-instructions.md) | Rewrite the guide skill around the saved plan | docs | neskor | M | T18 | done | COMMIT |
 | [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | neskor | M | T4, T19 | done | COMMIT |
+| [T21](./21-fake-studio-models.md) | Make the fake studio check jobs by model and offer local generation | tests | neskor | S | T1 | todo | — |
+| [T22](./22-guard-uploads.md) | Guard uploads that caption remotely or replace a file | app | neskor | M | T10 | todo | — |
+| [T23](./23-loss-scope.md) | Name every affected object in consent and reservations | app | neskor | M | T10, T12 | todo | — |
+| [T24](./24-collect-results.md) | Collect finished turnaround sheets and sounds | app | neskor | S | T12, T21 | todo | — |
+| [T25](./25-abandoned-jobs.md) | Find saved results of abandoned and partly finished jobs | app | neskor | M | T15, T21 | todo | — |
+| [T26](./26-draft-progress.md) | Keep progress when a draft is revised or a reservation ends | domain | neskor | M | T6, T7, T11 | todo | — |
+| [T27](./27-match-steps.md) | Credit work to the step it belongs to | app | neskor | M | T11, T12 | todo | — |
+| [T28](./28-reopen-steps.md) | Reopen steps when what they were made from changes | app | neskor | M | T9, T13 | todo | — |
+| [T29](./29-film-identity.md) | Link projects without a date and check names before creation | app | neskor | S | T8, T10 | todo | — |
+| [T30](./30-continuation-source.md) | Continue only from the selected take | app | neskor | M | T13 | todo | — |
+| [T31](./31-export-proof.md) | Check every render and name sound that export loses | app | neskor | M | T16, T17 | todo | — |
+| [T32](./32-command-contract.md) | Refuse unknown fields and align commands with the contract | app | neskor | M | T18, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31 | todo | — |
+| [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | neskor | S | T4 | todo | — |
 
-**Total:** 20 tasks: 1 of size S and 19 of size M. Sizes are relative; none is larger than one day.
+**Total:** 33 tasks: 5 of size S and 28 of size M. Sizes are relative; none is larger than one day. T21 to T33 fix the findings of the [review](../_review/review-2026-12-29.md).
