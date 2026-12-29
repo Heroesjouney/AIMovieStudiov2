@@ -1,0 +1,4968 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Movie Studio 2",
+    "description": "Professional AI Filmmaking Workstation API",
+    "version": "2.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Health Check",
+        "operationId": "health_check_health_get"
+      }
+    },
+    "/": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Root",
+        "operationId": "root__get"
+      }
+    },
+    "/api/projects/": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "List Projects",
+        "description": "List all projects in the Vault.",
+        "operationId": "list_projects_api_projects__get"
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Create Project",
+        "description": "Create a new project directory in the Vault.",
+        "operationId": "create_project_api_projects__post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCreate"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/projects/{project_id}": {
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Delete Project",
+        "description": "Delete a project and all its data.",
+        "operationId": "delete_project_api_projects__project_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Get Project",
+        "description": "Get details for a single project.",
+        "operationId": "get_project_api_projects__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/videos/upload": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Upload Video",
+        "operationId": "upload_video_api_assets_videos_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_video_api_assets_videos_upload_post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/assets/videos/list": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "List Videos",
+        "operationId": "list_videos_api_assets_videos_list_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "default",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/videos/{project_id}/{filename}": {
+      "delete": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Delete Video",
+        "operationId": "delete_video_api_assets_videos__project_id___filename__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/images/upload": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Upload Image",
+        "operationId": "upload_image_api_assets_images_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_image_api_assets_images_upload_post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/assets/images/list": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "List Images",
+        "operationId": "list_images_api_assets_images_list_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "default",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/images/save-from-url": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Save Image From Url",
+        "description": "Download a generated image from a remote URL and save it to the vault's images/ directory.\n\nUsed to persist generated storyboard frames so they appear in the Library.",
+        "operationId": "save_image_from_url_api_assets_images_save_from_url_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "image_url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Image Url"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Filename"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/images/{project_id}/{filename}": {
+      "delete": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Delete Image",
+        "operationId": "delete_image_api_assets_images__project_id___filename__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/{project_id}": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "List Assets",
+        "operationId": "list_assets_api_assets__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "asset_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Type"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Create Asset",
+        "operationId": "create_asset_api_assets__post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetCreateRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/assets/{project_id}/{asset_id}": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Get Asset",
+        "operationId": "get_asset_api_assets__project_id___asset_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Update Asset",
+        "operationId": "update_asset_api_assets__project_id___asset_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Updates"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Delete Asset",
+        "operationId": "delete_asset_api_assets__project_id___asset_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/upload": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Upload Asset",
+        "operationId": "upload_asset_api_assets_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_asset_api_assets_upload_post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/assets/save-generated": {
+      "post": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Save Generated Image",
+        "description": "Download a generated image from a URL (ComfyUI or cloud) and save it to the Vault.\n\nCreates a new asset or updates an existing one with the downloaded image\nas primary_image and thumbnail.",
+        "operationId": "save_generated_image_api_assets_save_generated_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveGeneratedRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/assets/waveform/{project_id}/{filename}": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Get Waveform",
+        "description": "Generate waveform peaks from an audio/video file using ffmpeg.",
+        "operationId": "get_waveform_api_assets_waveform__project_id___filename__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ]
+      }
+    },
+    "/api/assets/thumbnails/{project_id}/{filename}": {
+      "get": {
+        "tags": [
+          "Assets"
+        ],
+        "summary": "Get Video Thumbnails",
+        "description": "Generate thumbnail strip from a video file using ffmpeg.",
+        "operationId": "get_video_thumbnails_api_assets_thumbnails__project_id___filename__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "default": 6,
+              "title": "Count"
+            }
+          }
+        ]
+      }
+    },
+    "/api/scenes/{project_id}": {
+      "get": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "List Scenes",
+        "operationId": "list_scenes_api_scenes__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/scenes/": {
+      "post": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Create Scene",
+        "operationId": "create_scene_api_scenes__post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SceneCreateRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/scenes/{project_id}/{scene_id}": {
+      "get": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Get Scene",
+        "operationId": "get_scene_api_scenes__project_id___scene_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Update Scene",
+        "operationId": "update_scene_api_scenes__project_id___scene_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Updates"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Delete Scene",
+        "operationId": "delete_scene_api_scenes__project_id___scene_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/scenes/{project_id}/all": {
+      "delete": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Delete All Scenes",
+        "description": "Delete every scene in a project along with all of their shots.\n\nUsed to discard an entire imported screenplay (or any full scene set).\nRemoves scene records, shot records, and each shot's on-disk folder\n(frames, angle images, video takes, audio). The project itself is kept.",
+        "operationId": "delete_all_scenes_api_scenes__project_id__all_delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/scenes/{project_id}/{scene_id}/reference-assets": {
+      "post": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Add Reference Asset",
+        "description": "Add a reference asset to the scene recipe.",
+        "operationId": "add_reference_asset_api_scenes__project_id___scene_id__reference_assets_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SceneAssetRef"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scenes/{project_id}/{scene_id}/reference-assets/{asset_id}": {
+      "delete": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Remove Reference Asset",
+        "description": "Remove a reference asset from the scene recipe.",
+        "operationId": "remove_reference_asset_api_scenes__project_id___scene_id__reference_assets__asset_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/scenes/{project_id}/{scene_id}/reference-assets/{asset_id}/retention": {
+      "put": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Update Reference Asset Retention",
+        "description": "Update the retention level of a recipe asset.",
+        "operationId": "update_reference_asset_retention_api_scenes__project_id___scene_id__reference_assets__asset_id__retention_put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/scenes/{project_id}/{scene_id}/sync-recipe": {
+      "post": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Sync Recipe To Shots",
+        "description": "Re-bind the scene's recipe assets to all existing shots in the scene.\n\nFor each shot belonging to this scene, replaces its assets with the\ncurrent recipe assets (preserving retention levels set on the recipe).\nShots that have no scene_id or a different scene_id are untouched.",
+        "operationId": "sync_recipe_to_shots_api_scenes__project_id___scene_id__sync_recipe_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Scene Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/{project_id}": {
+      "get": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "List Shots",
+        "operationId": "list_shots_api_shots__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scene Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Create Shot",
+        "operationId": "create_shot_api_shots__post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotCreateRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/shots/frame": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Generate Shot Frame",
+        "description": "Generate a storyboard frame for a shot using the selected image driver.",
+        "operationId": "generate_shot_frame_api_shots_frame_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotFrameGenerateRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/shots/status/{job_id}": {
+      "get": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Check Generation Status",
+        "description": "Check the status of a generation job.",
+        "operationId": "check_generation_status_api_shots_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "qwen_image_edit",
+              "title": "Model Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/{project_id}/{shot_id}": {
+      "get": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Get Shot",
+        "operationId": "get_shot_api_shots__project_id___shot_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "shot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Shot Id"
+            }
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Update Shot",
+        "operationId": "update_shot_api_shots__project_id___shot_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "shot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Shot Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Updates"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Delete Shot",
+        "operationId": "delete_shot_api_shots__project_id___shot_id__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "shot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Shot Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/{project_id}/reorder": {
+      "put": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Reorder Shots",
+        "description": "Bulk reorder shots by providing an ordered list of shot IDs.",
+        "operationId": "reorder_shots_api_shots__project_id__reorder_put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Shot Ids"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shots/video/take": {
+      "delete": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Delete Video Take",
+        "description": "Delete a video take from a shot.\n\nRemoves the take from video_takes[], deletes the MP4 file from the vault.\nIf the deleted take was the active (selected) one:\n- Promotes the most recent remaining take to active (re-extracts last frame)\n- If no takes remain, clears video_clip_path, last_frame_path, and resets status",
+        "operationId": "delete_video_take_api_shots_video_take_delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "shot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Shot Id"
+            }
+          },
+          {
+            "name": "take_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Take Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/variation": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Generate Shot Variation",
+        "description": "Create a new shot as a variation of an existing shot's frame.\n\nCopies the source shot's frame as a reference image and generates a new\nframe with the variation prompt (different angle, composition, or action).\nThe new shot inherits the scene_id and assets from the source shot.",
+        "operationId": "generate_shot_variation_api_shots_variation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotVariationRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/shots/angles": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Generate Camera Angles",
+        "description": "Generate multiple camera angles from a reference frame.\n\nSupports two methods:\n- qwen_multiangle: Uses Qwen Image Edit + Multiple-Angles-LoRA with <sks> prompt format\n- 3d_camera: Uses depth-based 3D camera reconstruction",
+        "operationId": "generate_camera_angles_api_shots_angles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MultiAngleRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/shots/angles/status/{job_id}": {
+      "get": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Check Angles Status",
+        "description": "Check the status of a multi-angle generation job.",
+        "operationId": "check_angles_status_api_shots_angles_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "qwen_multiangle",
+              "title": "Model Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/video": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Generate Shot Video",
+        "description": "Generate a video clip (take) for a shot using the selected video driver.\n\nSupports T2V, I2V (first/last frame), and R2V (subject/scene/motion/audio lock).\nThe result is stored as a new take in shot.video_takes. The first take is\nauto-selected as video_clip_path; subsequent takes require explicit selection.",
+        "operationId": "generate_shot_video_api_shots_video_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotVideoGenerateRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/shots/video/status/{job_id}": {
+      "get": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Check Video Status",
+        "description": "Check the status of a video generation job.\n\nWhen the job completes, the video is downloaded to the Vault and stored as a\nnew take in the shot's video_takes list. The first take is auto-selected.",
+        "operationId": "check_video_status_api_shots_video_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "fal_seedance_2_5",
+              "title": "Model Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/video/take/select": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Select Video Take",
+        "description": "Select a specific take as the shot's active video clip.\n\nUpdates shot.video_clip_path to the selected take's path and marks it as selected.",
+        "operationId": "select_video_take_api_shots_video_take_select_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "shot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Shot Id"
+            }
+          },
+          {
+            "name": "take_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Take Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/retake": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Generate Retake",
+        "description": "Regenerate a portion of a shot's video and splice it back.\n\n1. Extract the frame at start_seconds as first_frame anchor.\n2. Extract the frame at end_seconds as last_frame anchor.\n3. Generate a new video segment with the given prompt.\n4. Splice the new segment back into the original video.\n5. Save as a new take with retake_of metadata.",
+        "operationId": "generate_retake_api_shots_retake_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "shot_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Shot Id"
+            }
+          },
+          {
+            "name": "start_seconds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "title": "Start Seconds"
+            }
+          },
+          {
+            "name": "end_seconds",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "title": "End Seconds"
+            }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "minimax_h3",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seed"
+            }
+          },
+          {
+            "name": "extra_params",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Extra Params"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/video/cleanup": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Cleanup Stale Video Refs",
+        "description": "Remove video take references for files that no longer exist on disk.\n\nFor each shot, checks every take's file path. Removes takes whose MP4 is\nmissing. If the active video_clip_path points to a missing file, clears it\nand promotes a remaining take (or resets status if none survive).",
+        "operationId": "cleanup_stale_video_refs_api_shots_video_cleanup_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/shots/long-take": {
+      "post": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Generate Long Take",
+        "description": "Generate a long take via keyframe interpolation.\n\nSplits the keyframes into pairs and generates a FLF2V segment for each pair.\nEach segment uses keyframe[i] as first_frame and keyframe[i+1] as last_frame.\nAfter all segments complete, they are stitched together with ffmpeg.\n\nReturns a job_id that can be polled via /long-take/status/{job_id}.",
+        "operationId": "generate_long_take_api_shots_long_take_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LongTakeRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/shots/long-take/status/{job_id}": {
+      "get": {
+        "tags": [
+          "Shots"
+        ],
+        "summary": "Check Long Take Status",
+        "description": "Poll the status of a long take generation.\n\nChecks the current segment's ComfyUI job. When it completes, starts the next\nsegment. When all segments are done, stitches them with ffmpeg and stores\nthe result as a single take on the shot.",
+        "operationId": "check_long_take_status_api_shots_long_take_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/generate/drivers": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Get All Drivers",
+        "description": "List all available drivers (image, video, audio) for frontend dropdowns.",
+        "operationId": "get_all_drivers_api_generate_drivers_get"
+      }
+    },
+    "/api/generate/drivers/image": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Get Image Drivers",
+        "operationId": "get_image_drivers_api_generate_drivers_image_get"
+      }
+    },
+    "/api/generate/drivers/video": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Get Video Drivers",
+        "operationId": "get_video_drivers_api_generate_drivers_video_get"
+      }
+    },
+    "/api/generate/drivers/audio": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Get Audio Drivers",
+        "operationId": "get_audio_drivers_api_generate_drivers_audio_get"
+      }
+    },
+    "/api/generate/loras": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "List Loras",
+        "description": "List available LoRA models from the local ComfyUI instance.",
+        "operationId": "list_loras_api_generate_loras_get"
+      }
+    },
+    "/api/generate/loras/upload": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Upload Lora",
+        "description": "Upload a LoRA file (.safetensors) to ComfyUI's models/loras directory.\n\nThe target directory is determined by (in order):\n1. COMFY_LORAS_DIR env var\n2. COMFY_MODELS_DIR env var + /loras\n3. COMFY_DIR env var + /models/loras\n4. Fallback: ./ComfyUI/models/loras relative to CWD\n\nPass overwrite=true to replace an existing LoRA with the same name.",
+        "operationId": "upload_lora_api_generate_loras_upload_post",
+        "parameters": [
+          {
+            "name": "overwrite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Overwrite"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_lora_api_generate_loras_upload_post"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generate/models": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "List Models",
+        "description": "List available model files from the local ComfyUI instance.\n\nScans checkpoints, unet, and diffusion_models directories.\nFalls back to filesystem scan if ComfyUI API is offline or returns empty.",
+        "operationId": "list_models_api_generate_models_get"
+      }
+    },
+    "/api/generate/models/upload": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Upload Model",
+        "description": "Upload a checkpoint model file to ComfyUI's models/checkpoints directory.\n\nThe target directory is determined by (in order):\n1. COMFY_CHECKPOINTS_DIR env var\n2. COMFY_MODELS_DIR env var + /checkpoints\n3. COMFY_DIR env var + /models/checkpoints\n4. Fallback: ./ComfyUI/models/checkpoints relative to CWD\n\nPass overwrite=true to replace an existing model with the same name.",
+        "operationId": "upload_model_api_generate_models_upload_post",
+        "parameters": [
+          {
+            "name": "overwrite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Overwrite"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_model_api_generate_models_upload_post"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generate/models/upload-to": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Upload Model To Subdir",
+        "description": "Upload a model file to a specific ComfyUI models subdirectory.\n\nSupports: checkpoints, loras, vae, clip, unet, controlnet, upscale_models,\ngligen, hypernetworks, style_models, etc.",
+        "operationId": "upload_model_to_subdir_api_generate_models_upload_to_post",
+        "parameters": [
+          {
+            "name": "subdirectory",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Subdirectory"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_model_to_subdir_api_generate_models_upload_to_post"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generate/image": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Generate Image",
+        "description": "Generate an image using the selected driver.\n\nextra_params: JSON-encoded string with optional keys like {\"loras\": [...], \"cfg\": ..., \"steps\": ...}",
+        "operationId": "generate_image_api_generate_image_post",
+        "parameters": [
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "qwen_image",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "negative_prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Negative Prompt"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1024,
+              "title": "Width"
+            }
+          },
+          {
+            "name": "height",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1024,
+              "title": "Height"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seed"
+            }
+          },
+          {
+            "name": "extra_params",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Extra Params"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Reference Image Paths"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/generate/status/{job_id}": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Check Status",
+        "description": "Check generation status.",
+        "operationId": "check_status_api_generate_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "qwen_image",
+              "title": "Model Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/generate/asset-sheet": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Generate Asset Sheet",
+        "description": "Generate a multi-view design sheet from an existing asset (character, prop, vehicle, location).",
+        "operationId": "generate_asset_sheet_api_generate_asset_sheet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetSheetRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/generate/character-sheet": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Generate Character Sheet",
+        "description": "Alias for /generate/asset-sheet (backwards compatible).",
+        "operationId": "generate_character_sheet_api_generate_character_sheet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetSheetRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/generate/turnaround-sheet": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Generate Turnaround Sheet",
+        "description": "Generate a high-detail 4-view turnaround sheet (front, side, back, three-quarter) from a single character image.\n\nSubmits 4 separate generations using the Multiangle LoRA, then composites them side-by-side.\nReturns a job_id that can be polled via /generate/status/{job_id}?model_id=qwen_image_edit.\nThe response metadata includes completed_views/total_views progress during polling.",
+        "operationId": "generate_turnaround_sheet_api_generate_turnaround_sheet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnaroundSheetRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/generate/analyze-character": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Analyze Character",
+        "description": "Analyze a character image using Qwen2.5-VL and return a text description.\n\nSubmits a VLM captioning job to ComfyUI. Poll with /generate/analyze-status/{job_id}.\nRequires ComfyUI-QwenVL custom node installed in ComfyUI.",
+        "operationId": "analyze_character_api_generate_analyze_character_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeCharacterRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/generate/analyze-status/{job_id}": {
+      "get": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Check Analysis Status",
+        "description": "Check the status of a character analysis (VLM captioning) job.",
+        "operationId": "check_analysis_status_api_generate_analyze_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/generate/previs/render": {
+      "post": {
+        "tags": [
+          "Generate"
+        ],
+        "summary": "Render Previs To Mp4",
+        "description": "Convert a recorded previs WebM clip to MP4 (H.264/AAC) and store it in\nthe project's video library.\n\nUses the bundled ffmpeg from imageio_ffmpeg — no system ffmpeg installation\nrequired. The resulting MP4 is universally compatible (browsers, video\neditors, AI video models) and can be used as a reference clip on the\ntimeline or as a motion reference for generation.",
+        "operationId": "render_previs_to_mp4_api_generate_previs_render_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_render_previs_to_mp4_api_generate_previs_render_post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/render/video": {
+      "post": {
+        "tags": [
+          "Render"
+        ],
+        "summary": "Render Video",
+        "description": "Submit a video generation job.",
+        "operationId": "render_video_api_render_video_post",
+        "parameters": [
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ltx_video_2_3",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "negative_prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Negative Prompt"
+            }
+          },
+          {
+            "name": "duration_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 5,
+              "title": "Duration Seconds"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Seed"
+            }
+          },
+          {
+            "name": "first_frame_path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "First Frame Path"
+            }
+          },
+          {
+            "name": "last_frame_path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Frame Path"
+            }
+          },
+          {
+            "name": "reference_video_path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference Video Path"
+            }
+          }
+        ]
+      }
+    },
+    "/api/render/status/{job_id}": {
+      "get": {
+        "tags": [
+          "Render"
+        ],
+        "summary": "Check Render Status",
+        "description": "Check video render status.",
+        "operationId": "check_render_status_api_render_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ltx_video_2_3",
+              "title": "Model Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/render/download/{job_id}": {
+      "post": {
+        "tags": [
+          "Render"
+        ],
+        "summary": "Download Video",
+        "description": "Download a completed video.",
+        "operationId": "download_video_api_render_download__job_id__post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ltx_video_2_3",
+              "title": "Model Id"
+            }
+          },
+          {
+            "name": "output_dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "assets/videos",
+              "title": "Output Dir"
+            }
+          }
+        ]
+      }
+    },
+    "/api/audio/job": {
+      "post": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Start Audio Job",
+        "description": "Start an audio generation job (speech, music, or foley).",
+        "operationId": "start_audio_job_api_audio_job_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioJobRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/audio/status/{job_id}": {
+      "get": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Get Audio Job Status",
+        "description": "Get the status of an audio generation job.\n\nFor ComfyUI drivers, this polls the driver for updates when the job\nis still processing.",
+        "operationId": "get_audio_job_status_api_audio_status__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/audio/tts": {
+      "post": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Generate Tts",
+        "description": "Generate speech from text (direct, non-job).",
+        "operationId": "generate_tts_api_audio_tts_post",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Text"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "title": "Language"
+            }
+          },
+          {
+            "name": "voice_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Voice Id"
+            }
+          },
+          {
+            "name": "reference_audio_path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference Audio Path"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "fish_speech",
+              "title": "Model Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/audio/upload/{project_id}": {
+      "post": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Upload Audio File",
+        "description": "Upload an audio file to the project vault.",
+        "operationId": "upload_audio_file_api_audio_upload__project_id__post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_audio_file_api_audio_upload__project_id__post"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audio/files/{project_id}": {
+      "get": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "List Audio Files",
+        "description": "List all audio files for a project.",
+        "operationId": "list_audio_files_api_audio_files__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/audio/file/{project_id}/{filename}": {
+      "delete": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Delete Audio File",
+        "description": "Delete an audio file from the project.",
+        "operationId": "delete_audio_file_api_audio_file__project_id___filename__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ]
+      }
+    },
+    "/api/audio/references/{project_id}": {
+      "get": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "List Audio References",
+        "description": "List reference audio files for voice cloning.",
+        "operationId": "list_audio_references_api_audio_references__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Upload Audio Reference",
+        "description": "Upload a reference audio file for voice cloning.",
+        "operationId": "upload_audio_reference_api_audio_references__project_id__post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_audio_reference_api_audio_references__project_id__post"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audio/references/{project_id}/{filename}": {
+      "delete": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Delete Audio Reference",
+        "description": "Delete a reference audio file.",
+        "operationId": "delete_audio_reference_api_audio_references__project_id___filename__delete",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ]
+      }
+    },
+    "/api/audio/foley/video/{project_id}": {
+      "post": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "Upload Foley Video",
+        "description": "Upload a video file for foley sound generation.",
+        "operationId": "upload_foley_video_api_audio_foley_video__project_id__post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_foley_video_api_audio_foley_video__project_id__post"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audio/foley/videos/{project_id}": {
+      "get": {
+        "tags": [
+          "Audio"
+        ],
+        "summary": "List Foley Videos",
+        "description": "List uploaded foley videos for a project.",
+        "operationId": "list_foley_videos_api_audio_foley_videos__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/timeline/{project_id}": {
+      "get": {
+        "tags": [
+          "Timeline"
+        ],
+        "summary": "Get Timeline",
+        "description": "Get the timeline state for a project.",
+        "operationId": "get_timeline_api_timeline__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Timeline"
+        ],
+        "summary": "Save Timeline",
+        "description": "Save the timeline state for a project.",
+        "operationId": "save_timeline_api_timeline__project_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Timeline"
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Timeline"
+        ],
+        "summary": "Save Timeline Post",
+        "description": "Save the timeline state for a project (POST alias for compatibility).",
+        "operationId": "save_timeline_post_api_timeline__project_id__post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Timeline"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timeline/{project_id}/render": {
+      "post": {
+        "tags": [
+          "Timeline"
+        ],
+        "summary": "Render Timeline",
+        "description": "Start a background render job to export the timeline as MP4.",
+        "operationId": "render_timeline_api_timeline__project_id__render_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "source",
+              "title": "Preset"
+            }
+          }
+        ]
+      }
+    },
+    "/api/timeline/{project_id}/render/{job_id}": {
+      "get": {
+        "tags": [
+          "Timeline"
+        ],
+        "summary": "Get Render Status",
+        "description": "Check the status of a timeline render job.",
+        "operationId": "get_render_status_api_timeline__project_id__render__job_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/timeline/{project_id}/renders": {
+      "get": {
+        "tags": [
+          "Timeline"
+        ],
+        "summary": "List Renders",
+        "description": "List all completed renders for a project.",
+        "operationId": "list_renders_api_timeline__project_id__renders_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/export/{project_id}/edl": {
+      "get": {
+        "tags": [
+          "Export"
+        ],
+        "summary": "Export Edl",
+        "description": "Export timeline as CMX 3600 EDL file.",
+        "operationId": "export_edl_api_export__project_id__edl_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/export/{project_id}/xml": {
+      "get": {
+        "tags": [
+          "Export"
+        ],
+        "summary": "Export Xml",
+        "description": "Export timeline as Adobe Premiere Pro XML.",
+        "operationId": "export_xml_api_export__project_id__xml_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/settings/api-keys": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Get Api Keys",
+        "description": "Return the current API key configuration (values masked).",
+        "operationId": "get_api_keys_api_settings_api_keys_get"
+      },
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Save Api Key",
+        "description": "Save or update an API key.",
+        "operationId": "save_api_key_api_settings_api_keys_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveApiKeyRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/settings/api-keys/{key_name}": {
+      "delete": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Delete Api Key",
+        "description": "Remove an API key.",
+        "operationId": "delete_api_key_api_settings_api_keys__key_name__delete",
+        "parameters": [
+          {
+            "name": "key_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key Name"
+            }
+          }
+        ]
+      }
+    },
+    "/api/settings/comfy-config": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Get Comfy Config",
+        "description": "Return the current ComfyUI server configuration.",
+        "operationId": "get_comfy_config_api_settings_comfy_config_get"
+      },
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Save Comfy Config",
+        "description": "Save ComfyUI server configuration.",
+        "operationId": "save_comfy_config_api_settings_comfy_config_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveComfyConfigRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/settings/workflows": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "List Workflows",
+        "description": "List all custom workflows registered via the UI.",
+        "operationId": "list_workflows_api_settings_workflows_get"
+      },
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Register Workflow",
+        "description": "Register a custom ComfyUI workflow.\n\nSaves the workflow JSON to core/workflows/ and adds a driver entry to settings.json.",
+        "operationId": "register_workflow_api_settings_workflows_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterWorkflowRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/settings/workflows/{driver_id}": {
+      "delete": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Delete Workflow",
+        "description": "Remove a custom workflow.",
+        "operationId": "delete_workflow_api_settings_workflows__driver_id__delete",
+        "parameters": [
+          {
+            "name": "driver_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Driver Id"
+            }
+          }
+        ]
+      }
+    },
+    "/api/settings/workflows/analyze": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Analyze Workflow",
+        "description": "Analyze a ComfyUI workflow JSON (API format) and extract required models.\n\nReturns a list of model references with their types, filenames, and target directories.",
+        "operationId": "analyze_workflow_api_settings_workflows_analyze_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeWorkflowRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/settings/workflows/check-models": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Check Workflow Models",
+        "description": "Check which required models already exist in ComfyUI.\n\nQueries ComfyUI's object_info API for each node type and compares\nthe available model names against the required filenames.\n\nReturns a list with found: true/false for each model.",
+        "operationId": "check_workflow_models_api_settings_workflows_check_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckModelsRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/screenplay/preview": {
+      "post": {
+        "tags": [
+          "Screenplay"
+        ],
+        "summary": "Preview Screenplay",
+        "description": "Parse a screenplay (Fountain or Final Draft .fdx) and return a preview without creating anything.",
+        "operationId": "preview_screenplay_api_screenplay_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenplayImportRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/screenplay/import": {
+      "post": {
+        "tags": [
+          "Screenplay"
+        ],
+        "summary": "Import Screenplay",
+        "description": "Import a screenplay (Fountain or Final Draft .fdx) into a project, creating scenes only.\n\nThe parsed shot breakdown is stored on each scene as ``script_breakdown``\nso the user can pull shots into the storyboard on demand via\n``POST /scenes/{project_id}/{scene_id}/generate-shots``. This keeps the\nstoryboard clean until the user curates each scene.",
+        "operationId": "import_screenplay_api_screenplay_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenplayImportRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/screenplay/upload": {
+      "post": {
+        "tags": [
+          "Screenplay"
+        ],
+        "summary": "Upload Screenplay",
+        "description": "Upload a screenplay file (.fountain, .txt, .spmd, or .fdx) and import it.",
+        "operationId": "upload_screenplay_api_screenplay_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_screenplay_api_screenplay_upload_post"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/previs/{project_id}": {
+      "get": {
+        "tags": [
+          "Previs"
+        ],
+        "summary": "Get Previs Scene",
+        "description": "Load the saved previs scene for a project (null when never saved).",
+        "operationId": "get_previs_scene_api_previs__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Previs"
+        ],
+        "summary": "Save Previs Scene",
+        "description": "Persist the previs scene for a project (overwrites any previous save).",
+        "operationId": "save_previs_scene_api_previs__project_id__put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Scene"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnalyzeCharacterRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_id"
+        ],
+        "title": "AnalyzeCharacterRequest"
+      },
+      "AnalyzeWorkflowRequest": {
+        "properties": {
+          "workflow_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Workflow Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_json"
+        ],
+        "title": "AnalyzeWorkflowRequest"
+      },
+      "AssetCreateRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "name"
+        ],
+        "title": "AssetCreateRequest",
+        "description": "Request to create a new asset."
+      },
+      "AssetSheetRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_id"
+        ],
+        "title": "AssetSheetRequest"
+      },
+      "AssetType": {
+        "type": "string",
+        "enum": [
+          "character",
+          "location",
+          "prop",
+          "vehicle",
+          "style",
+          "effect"
+        ],
+        "title": "AssetType"
+      },
+      "AudioJobRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "clip_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clip Name"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "voice_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": "en"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "generator": {
+            "type": "string",
+            "title": "Generator",
+            "default": "fish_speech"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "reference_audio_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Audio Filename"
+          },
+          "input_video_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Video Filename"
+          },
+          "input_video_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Video Url"
+          },
+          "use_mock": {
+            "type": "boolean",
+            "title": "Use Mock",
+            "default": false
+          },
+          "lyrics": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lyrics"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "cfg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cfg"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          }
+        },
+        "type": "object",
+        "title": "AudioJobRequest"
+      },
+      "Body_render_previs_to_mp4_api_generate_previs_render_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Recorded previs WebM clip"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project ID",
+            "default": "default"
+          },
+          "resolution": {
+            "type": "string",
+            "title": "Resolution",
+            "description": "Target resolution: 480p, 720p, 1080p",
+            "default": "720p"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "title": "Aspect Ratio",
+            "description": "Target aspect ratio: 16:9 or 2.39:1",
+            "default": "16:9"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_render_previs_to_mp4_api_generate_previs_render_post"
+      },
+      "Body_upload_asset_api_assets_upload_post": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "asset_type": {
+            "type": "string",
+            "title": "Asset Type"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "name",
+          "asset_type",
+          "file"
+        ],
+        "title": "Body_upload_asset_api_assets_upload_post"
+      },
+      "Body_upload_audio_file_api_audio_upload__project_id__post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_audio_file_api_audio_upload__project_id__post"
+      },
+      "Body_upload_audio_reference_api_audio_references__project_id__post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_audio_reference_api_audio_references__project_id__post"
+      },
+      "Body_upload_foley_video_api_audio_foley_video__project_id__post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_foley_video_api_audio_foley_video__project_id__post"
+      },
+      "Body_upload_image_api_assets_images_upload_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Image file to upload"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project ID",
+            "default": "default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_image_api_assets_images_upload_post"
+      },
+      "Body_upload_lora_api_generate_loras_upload_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_lora_api_generate_loras_upload_post"
+      },
+      "Body_upload_model_api_generate_models_upload_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_model_api_generate_models_upload_post"
+      },
+      "Body_upload_model_to_subdir_api_generate_models_upload_to_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_model_to_subdir_api_generate_models_upload_to_post"
+      },
+      "Body_upload_screenplay_api_screenplay_upload_post": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": false
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_screenplay_api_screenplay_upload_post"
+      },
+      "Body_upload_video_api_assets_videos_upload_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "Video file to upload"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project ID",
+            "default": "default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_video_api_assets_videos_upload_post"
+      },
+      "CameraAnglePreset": {
+        "type": "string",
+        "enum": [
+          "front",
+          "three_quarter_left",
+          "three_quarter_right",
+          "side_left",
+          "side_right",
+          "overhead",
+          "low_angle",
+          "high_angle",
+          "back",
+          "back_left",
+          "back_right",
+          "dutch_tilt",
+          "close_up",
+          "wide_shot",
+          "medium_shot"
+        ],
+        "title": "CameraAnglePreset",
+        "description": "Quick angle presets for multi-angle generation."
+      },
+      "CheckModelsRequest": {
+        "properties": {
+          "models": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models"
+        ],
+        "title": "CheckModelsRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LongTakeRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "shot_id": {
+            "type": "string",
+            "title": "Shot Id"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt",
+            "description": "Global prompt: scene context + overall action, prepended to every segment"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id",
+            "description": "Must support first+last frame (FLF2V)",
+            "default": "ltx_video_2_3"
+          },
+          "keyframe_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keyframe Paths",
+            "description": "Ordered keyframe image paths. Use empty string for prompt-only keyframes."
+          },
+          "keyframe_prompts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keyframe Prompts",
+            "description": "Per-keyframe action prompts. keyframe_prompts[i] describes what happens by keyframe i."
+          },
+          "segment_duration": {
+            "type": "number",
+            "minimum": 1,
+            "title": "Segment Duration",
+            "description": "Duration per segment in seconds. Capped by model's max duration.",
+            "default": 5
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "title": "Aspect Ratio",
+            "default": "16:9"
+          },
+          "camera_movement": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Movement",
+            "description": "Camera movement preset applied to each segment"
+          },
+          "extra_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra Params",
+            "description": "Model-specific extra params (e.g. steps, cfg)"
+          },
+          "skip_continuity": {
+            "type": "boolean",
+            "title": "Skip Continuity",
+            "default": false
+          },
+          "reference_image_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reference Image Paths",
+            "description": "Additional reference images (subject/scene/style lock) passed to every segment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shot_id",
+          "prompt"
+        ],
+        "title": "LongTakeRequest",
+        "description": "Request to generate a long take via keyframe interpolation.\n\nMultiple keyframes are interpolated pairwise using FLF2V,\nthen stitched together with ffmpeg into a single continuous video.\n\nEach keyframe can be defined by an image, a prompt, or both:\n- Image only: FLF2V interpolates between the images\n- Prompt only: An image is generated via T2I from the prompt, then FLF2V\n- Both: FLF2V uses the image, prompt enriches the segment description\n\nPer-keyframe prompts follow the MiniMax H3 Director Chain pattern:\n- `prompt` is the global prompt (scene context, overall action)\n- `keyframe_prompts[i]` describes what happens *by* keyframe i\n- Segment between KF[i] and KF[i+1] uses: global_prompt + keyframe_prompts[i+1]"
+      },
+      "MultiAngleRequest": {
+        "properties": {
+          "source_image_path": {
+            "type": "string",
+            "title": "Source Image Path"
+          },
+          "angles": {
+            "items": {
+              "$ref": "#/components/schemas/CameraAnglePreset"
+            },
+            "type": "array",
+            "title": "Angles"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id",
+            "default": "qwen_multiangle"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "description": "qwen_multiangle or 3d_camera",
+            "default": "qwen_multiangle"
+          },
+          "base_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Prompt",
+            "description": "Base prompt to prepend to angle prompts"
+          },
+          "depth_model": {
+            "type": "string",
+            "title": "Depth Model",
+            "default": "depth_anything"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width",
+            "default": 1024
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height",
+            "default": 1024
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "reference_image_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reference Image Paths",
+            "description": "Additional reference images (character, location)"
+          },
+          "extra_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra Params",
+            "description": "Model-specific extra params (e.g. loras)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_image_path"
+        ],
+        "title": "MultiAngleRequest",
+        "description": "Request to generate multiple camera angles from a reference frame."
+      },
+      "ProjectCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ProjectCreate"
+      },
+      "ProjectResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "asset_count": {
+            "type": "integer",
+            "title": "Asset Count"
+          },
+          "shot_count": {
+            "type": "integer",
+            "title": "Shot Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "created_at",
+          "asset_count",
+          "shot_count"
+        ],
+        "title": "ProjectResponse"
+      },
+      "RegisterWorkflowRequest": {
+        "properties": {
+          "driver_id": {
+            "type": "string",
+            "title": "Driver Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "workflow_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Workflow Json"
+          },
+          "supported_features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Supported Features",
+            "default": [
+              "text_to_image"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "driver_id",
+          "display_name",
+          "category",
+          "workflow_json"
+        ],
+        "title": "RegisterWorkflowRequest"
+      },
+      "RetentionLevel": {
+        "type": "string",
+        "enum": [
+          "fully_preserved",
+          "partially_preserved",
+          "attribute_transfer",
+          "weak_reference"
+        ],
+        "title": "RetentionLevel",
+        "description": "How closely the AI should follow a reference asset."
+      },
+      "SaveApiKeyRequest": {
+        "properties": {
+          "key_name": {
+            "type": "string",
+            "title": "Key Name"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key_name",
+          "value"
+        ],
+        "title": "SaveApiKeyRequest"
+      },
+      "SaveComfyConfigRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "auth_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Token",
+            "default": ""
+          },
+          "is_remote": {
+            "type": "boolean",
+            "title": "Is Remote",
+            "default": false
+          },
+          "models_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Models Dir",
+            "default": ""
+          },
+          "loras_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loras Dir",
+            "default": ""
+          },
+          "checkpoints_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoints Dir",
+            "default": ""
+          },
+          "extra_model_dirs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Model Dirs",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "SaveComfyConfigRequest"
+      },
+      "SaveGeneratedRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id"
+          },
+          "image_url": {
+            "type": "string",
+            "title": "Image Url"
+          },
+          "asset_type": {
+            "type": "string",
+            "title": "Asset Type",
+            "default": "character"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "project_id",
+          "image_url",
+          "name"
+        ],
+        "title": "SaveGeneratedRequest"
+      },
+      "SceneAssetRef": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "asset_type": {
+            "type": "string",
+            "title": "Asset Type"
+          },
+          "asset_name": {
+            "type": "string",
+            "title": "Asset Name"
+          },
+          "image_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Path"
+          },
+          "retention": {
+            "type": "string",
+            "title": "Retention",
+            "default": "fully_preserved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_id",
+          "asset_type",
+          "asset_name"
+        ],
+        "title": "SceneAssetRef",
+        "description": "Reference to an asset in the scene recipe."
+      },
+      "SceneCreateRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "time_of_day": {
+            "$ref": "#/components/schemas/SceneTimeOfDay",
+            "default": "day"
+          },
+          "mood": {
+            "$ref": "#/components/schemas/SceneMood",
+            "default": "neutral"
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/SceneLighting",
+            "default": "natural"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/SceneDefaults"
+          },
+          "reference_assets": {
+            "items": {
+              "$ref": "#/components/schemas/SceneAssetRef"
+            },
+            "type": "array",
+            "title": "Reference Assets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SceneCreateRequest"
+      },
+      "SceneDefaults": {
+        "properties": {
+          "aspect_ratio": {
+            "type": "string",
+            "title": "Aspect Ratio",
+            "default": "16:9"
+          },
+          "composition_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Preset"
+          },
+          "lighting_mood": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lighting Mood"
+          },
+          "hero_cast_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hero Cast Id"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
+          },
+          "prop_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prop Id"
+          }
+        },
+        "type": "object",
+        "title": "SceneDefaults",
+        "description": "Baseline parameters applied to new shots in this scene."
+      },
+      "SceneLighting": {
+        "type": "string",
+        "enum": [
+          "natural",
+          "low_key",
+          "high_key",
+          "rembrandt",
+          "split",
+          "backlit",
+          "practical",
+          "chiaroscuro",
+          "golden_hour",
+          "blue_hour",
+          "neon",
+          "moonlight"
+        ],
+        "title": "SceneLighting"
+      },
+      "SceneMood": {
+        "type": "string",
+        "enum": [
+          "neutral",
+          "tense",
+          "joyful",
+          "melancholic",
+          "mysterious",
+          "action",
+          "romantic",
+          "horror"
+        ],
+        "title": "SceneMood"
+      },
+      "SceneTimeOfDay": {
+        "type": "string",
+        "enum": [
+          "dawn",
+          "morning",
+          "day",
+          "golden_hour",
+          "dusk",
+          "night",
+          "interior"
+        ],
+        "title": "SceneTimeOfDay"
+      },
+      "ScreenplayImportPreview": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "default": ""
+          },
+          "scene_count": {
+            "type": "integer",
+            "title": "Scene Count",
+            "default": 0
+          },
+          "shot_count": {
+            "type": "integer",
+            "title": "Shot Count",
+            "default": 0
+          },
+          "scenes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Scenes"
+          },
+          "shots": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Shots"
+          }
+        },
+        "type": "object",
+        "title": "ScreenplayImportPreview",
+        "description": "Preview of parsed screenplay before confirming import."
+      },
+      "ScreenplayImportRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "Screenplay text (Fountain or Final Draft .fdx)"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "description": "If True, return preview without creating anything",
+            "default": false
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename",
+            "description": "Original filename; used to detect .fdx format"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ScreenplayImportRequest",
+        "description": "Request to import a parsed screenplay into a project."
+      },
+      "ScreenplayImportResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "ok"
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "scenes_created": {
+            "type": "integer",
+            "title": "Scenes Created",
+            "default": 0
+          },
+          "shots_created": {
+            "type": "integer",
+            "title": "Shots Created",
+            "default": 0
+          },
+          "scene_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scene Ids"
+          },
+          "shot_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Shot Ids"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreenplayImportPreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ScreenplayImportResult"
+      },
+      "ShotAssetRef": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "asset_type": {
+            "type": "string",
+            "title": "Asset Type"
+          },
+          "asset_name": {
+            "type": "string",
+            "title": "Asset Name"
+          },
+          "image_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Path"
+          },
+          "retention": {
+            "$ref": "#/components/schemas/RetentionLevel",
+            "default": "fully_preserved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_id",
+          "asset_type",
+          "asset_name"
+        ],
+        "title": "ShotAssetRef",
+        "description": "Reference to an asset attached to a shot."
+      },
+      "ShotCreateRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "scene_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "shot_type": {
+            "$ref": "#/components/schemas/ShotType",
+            "default": "medium"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/ShotAssetRef"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "description": "Hidden from storyboard (scratch/freestyle shots)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ShotCreateRequest"
+      },
+      "ShotFrameGenerateRequest": {
+        "properties": {
+          "shot_id": {
+            "type": "string",
+            "title": "Shot Id"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id",
+            "default": "qwen_image"
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width",
+            "default": 1024
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height",
+            "default": 1024
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "denoise": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denoise"
+          },
+          "cfg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cfg"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "reference_image_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reference Image Paths"
+          },
+          "composition_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Composition Preset"
+          },
+          "horizontal_angle": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horizontal Angle"
+          },
+          "vertical_angle": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertical Angle"
+          },
+          "zoom": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zoom"
+          },
+          "prompt_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Override"
+          },
+          "extra_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra Params",
+            "description": "Model-specific extra params (e.g. loras, cfg, steps)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shot_id",
+          "prompt"
+        ],
+        "title": "ShotFrameGenerateRequest",
+        "description": "Request to generate a storyboard frame for a shot."
+      },
+      "ShotType": {
+        "type": "string",
+        "enum": [
+          "wide",
+          "medium",
+          "close_up",
+          "extreme_close_up",
+          "over_the_shoulder",
+          "establishing",
+          "subsequent",
+          "insert",
+          "pov",
+          "aerial",
+          "two_shot"
+        ],
+        "title": "ShotType"
+      },
+      "ShotVariationRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "source_shot_id": {
+            "type": "string",
+            "title": "Source Shot Id"
+          },
+          "scene_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id",
+            "default": "qwen_image_edit"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4096,
+                "minimum": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4096,
+                "minimum": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "denoise": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1,
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denoise"
+          },
+          "reference_image_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Image Paths"
+          },
+          "extra_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra Params"
+          },
+          "shot_type": {
+            "$ref": "#/components/schemas/ShotType",
+            "default": "medium"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_shot_id",
+          "name",
+          "prompt"
+        ],
+        "title": "ShotVariationRequest",
+        "description": "Request to generate a variation of an existing shot frame."
+      },
+      "ShotVideoGenerateRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "shot_id": {
+            "type": "string",
+            "title": "Shot Id"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id",
+            "default": "fal_seedance_2_5"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "description": "t2v | i2v | r2v | ia2v",
+            "default": "t2v"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "maximum": 30,
+            "minimum": 1,
+            "title": "Duration Seconds",
+            "default": 5
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "first_frame_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Frame Path",
+            "description": "Storyboard frame (start) — same-scene shot frame_image_path"
+          },
+          "last_frame_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Frame Path",
+            "description": "Storyboard frame (end) — same-scene shot frame_image_path"
+          },
+          "reference_image_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reference Image Paths"
+          },
+          "reference_video_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Video Path",
+            "description": "Same-scene shot video_clip_path for motion lock"
+          },
+          "reference_audio_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Audio Path",
+            "description": "Project audio library file for voice lock / IA2V lip-sync"
+          },
+          "camera_movement": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera Movement",
+            "description": "Camera movement preset + intensity"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "title": "Aspect Ratio",
+            "default": "16:9"
+          },
+          "soundscape": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soundscape",
+            "description": "Ambient/non-diegetic sound description for models with joint audio (e.g. H3)"
+          },
+          "music": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Music",
+            "description": "Non-diegetic music description for models with joint audio"
+          },
+          "prompt_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Override",
+            "description": "Manual override of the auto-compiled prompt"
+          },
+          "skip_continuity": {
+            "type": "boolean",
+            "title": "Skip Continuity",
+            "description": "If True, do not auto-inject previous shot's last frame as first frame",
+            "default": false
+          },
+          "extra_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra Params",
+            "description": "Model-specific extra params (e.g. enhance_prompt for LTX IA2V)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shot_id",
+          "prompt"
+        ],
+        "title": "ShotVideoGenerateRequest",
+        "description": "Request to generate a video clip (take) for a shot.\n\nReference slots are all optional and model-aware:\n- first_frame_path / last_frame_path: storyboard frames (same-scene shots)\n- reference_image_paths: additional subject/scene/style lock images (r2v)\n- reference_video_path: motion/camera lock video (r2v)\n- reference_audio_path: voice lock audio (r2v/ia2v, e.g. MiniMax H3 or LTX IA2V)"
+      },
+      "TurnaroundSheetRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "default": "default"
+          },
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "character_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Description"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          },
+          "negative_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Prompt"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_id"
+        ],
+        "title": "TurnaroundSheetRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Movie Studio Director"
+  short_description: "Turn a scene idea into a storyboard plan"
+  default_prompt: "Use $aimovie-director to refine my vision of a scene and break it into shots."

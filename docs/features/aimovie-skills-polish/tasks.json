@@ -1,0 +1,896 @@
+{
+  "slug": "aimovie-skills-polish",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Build the fake studio that the skill tests run against",
+      "layer": "tests",
+      "deps": [],
+      "acs": [
+        "AC-06",
+        "AC-13"
+      ],
+      "dod": "The fake serves the schema, logs requests, and loses jobs after a restart.",
+      "files_hint": [
+        "tests/skills/helpers/fake-studio.cjs",
+        "tests/skills/fake-studio.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/01-fake-studio.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Classify every studio operation and decide which models are free",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-10",
+        "AC-11"
+      ],
+      "dod": "All 105 operations classified once; free only by the three ADR-0005 rules.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        "tests/skills/policy.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/02-operation-policy.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Move journal storage into a module with safe locking and film identity",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "100 interrupted or parallel saves lose nothing; two films with one ID stay apart.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/helpers/journals.cjs",
+        "tests/skills/journal-storage.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/03-journal-storage.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Report start problems by code and align the start and tutor skills",
+      "layer": "ports",
+      "deps": [],
+      "acs": [
+        "AC-26",
+        "AC-27",
+        "AC-28",
+        "AC-29"
+      ],
+      "dod": "Three start codes tested; every interface name in the tutor exists.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/start.cjs",
+        ".agents/skills/aimovie-cli/scripts/python.cjs",
+        ".agents/skills/aimovie-start/SKILL.md",
+        ".agents/skills/aimovie-tutor/SKILL.md",
+        "tests/skills/start.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/04-start-and-tutor.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Save, check, approve, and reject a plan",
+      "layer": "domain",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-16",
+        "AC-17"
+      ],
+      "dod": "Faulty plans refused by name; approval keeps identity, status, and links.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/helpers/journals.cjs",
+        "tests/skills/plan.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/05-plan-and-approval.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Update steps, record take approvals, and protect computed fields",
+      "layer": "domain",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-07",
+        "AC-19",
+        "AC-23"
+      ],
+      "dod": "No journal command can close a step, stage, or film without evidence.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/step.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/06-step-and-take-approval.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Record consent and reservations, and release abandoned ones",
+      "layer": "domain",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-10",
+        "AC-11",
+        "AC-14",
+        "AC-15"
+      ],
+      "dod": "One winner for a parallel reservation; used consent never comes back.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/consent.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/07-consent-and-reservations.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Link a mismatched journal or mark it as another film",
+      "layer": "domain",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "Linking keeps plan and history; the other film's file never changes.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        "tests/skills/identity.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/08-link-journal-to-film.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Compute fingerprints and mark steps that need a recheck",
+      "layer": "domain",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-09",
+        "AC-30"
+      ],
+      "dod": "Each done check detects its own changes and ignores unrelated ones.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/fingerprint.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/09-fingerprints.md",
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Guard every studio call before it is sent",
+      "layer": "app",
+      "deps": [
+        "T1",
+        "T2",
+        "T7"
+      ],
+      "acs": [
+        "AC-10",
+        "AC-11",
+        "AC-14"
+      ],
+      "dod": "Zero changing requests reach the fake studio after a refusal.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        "tests/skills/guard.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/10-gateway-guard.md",
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Record every change in the journal and update its step",
+      "layer": "app",
+      "deps": [
+        "T9",
+        "T10"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-18",
+        "AC-32"
+      ],
+      "dod": "Each change leaves one history entry and the right step status.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/recording.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/11-gateway-recording.md",
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Run generation jobs with counted consent and safe checks",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-10",
+        "AC-12",
+        "AC-13",
+        "AC-22"
+      ],
+      "dod": "Paid submissions never exceed the agreed number; lost jobs become unknown.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/jobs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/12-generation-jobs.md",
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Check references, continuation, look, and film name before starting",
+      "layer": "app",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-20",
+        "AC-21",
+        "AC-30",
+        "AC-31"
+      ],
+      "dod": "Limits reported before submission; continuation uses the selected take.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        "tests/skills/inputs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/13-generation-inputs.md",
+      "status": "done"
+    },
+    {
+      "id": "T14",
+      "title": "Confirm steps against the studio",
+      "layer": "app",
+      "deps": [
+        "T6",
+        "T12"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-19",
+        "AC-22"
+      ],
+      "dod": "All 11 done checks have a passing and a failing test.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/confirm.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/14-confirm-steps.md",
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "Review a film and an abandoned reservation",
+      "layer": "app",
+      "deps": [
+        "T8",
+        "T14"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-13",
+        "AC-15"
+      ],
+      "dod": "Every test journal gives the expected next step; a film review checks no job.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/review.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/15-review-film.md",
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "Check the edit before export and hand it to an editor",
+      "layer": "app",
+      "deps": [
+        "T6",
+        "T11"
+      ],
+      "acs": [
+        "AC-23",
+        "AC-24",
+        "AC-25"
+      ],
+      "dod": "Every loss kind is named before export; the check only reads.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/export-check.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/16-export-check.md",
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Export the film or a draft and check the file",
+      "layer": "app",
+      "deps": [
+        "T14",
+        "T16"
+      ],
+      "acs": [
+        "AC-23",
+        "AC-24"
+      ],
+      "dod": "Export closes only when shape, resolution, length, and losses check out.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/export-film.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/17-export-film.md",
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Rewrite the CLI skill and its references for the new commands",
+      "layer": "docs",
+      "deps": [
+        "T13",
+        "T15",
+        "T17"
+      ],
+      "acs": [
+        "AC-20",
+        "AC-21",
+        "AC-22",
+        "AC-25"
+      ],
+      "dod": "Every documented operation, command, and code exists and behaves as described.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/SKILL.md",
+        ".agents/skills/aimovie-cli/references/api.md",
+        ".agents/skills/aimovie-cli/references/editor.md",
+        "tests/skills/instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/18-cli-instructions.md",
+      "status": "done"
+    },
+    {
+      "id": "T19",
+      "title": "Rewrite the guide skill around the saved plan",
+      "layer": "docs",
+      "deps": [
+        "T18"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-16",
+        "AC-32"
+      ],
+      "dod": "The guide uses review, draft, and approve; no hand-set stages with a plan.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/SKILL.md",
+        ".agents/skills/aimovie-guide/references/progress.md",
+        ".agents/skills/aimovie-guide/references/generation.md",
+        ".agents/skills/aimovie-guide/references/production.md",
+        "tests/skills/instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/19-guide-instructions.md",
+      "status": "done"
+    },
+    {
+      "id": "T20",
+      "title": "Run one film from idea to export in the real studio",
+      "layer": "tests",
+      "deps": [
+        "T4",
+        "T19"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-10",
+        "AC-23",
+        "AC-26"
+      ],
+      "dod": "Five of five stages verified live; zero paid submissions.",
+      "files_hint": [
+        "docs/features/aimovie-skills-polish/_audit/live-run.md"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/20-live-run.md",
+      "status": "done"
+    },
+    {
+      "id": "T21",
+      "title": "Make the fake studio check jobs by model and offer local generation",
+      "layer": "tests",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-13"
+      ],
+      "dod": "a status check with the wrong model gets no job, and gateway tests can run local generation",
+      "files_hint": [
+        "tests/skills/helpers/fake-studio.cjs",
+        "tests/skills/fake-studio.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/21-fake-studio-models.md",
+      "status": "done"
+    },
+    {
+      "id": "T22",
+      "title": "Guard uploads that caption remotely or replace a file",
+      "layer": "app",
+      "deps": [
+        "T10"
+      ],
+      "acs": [
+        "AC-10",
+        "AC-11",
+        "AC-14"
+      ],
+      "dod": "zero uploads reach a remote captioner or replace a same-name file without consent, and the contract says so",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "docs/features/aimovie-skills-polish/contracts/cli.md",
+        "tests/skills/policy.test.cjs",
+        "tests/skills/guard.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/22-guard-uploads.md",
+      "status": "done"
+    },
+    {
+      "id": "T23",
+      "title": "Name every affected object in consent and reservations",
+      "layer": "app",
+      "deps": [
+        "T10",
+        "T12"
+      ],
+      "acs": [
+        "AC-10",
+        "AC-11",
+        "AC-14"
+      ],
+      "dod": "deleting a parent respects reserved children, angles name their shot, and consent ends when the file changes",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/guard.test.cjs",
+        "tests/skills/policy.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/23-loss-scope.md",
+      "status": "done"
+    },
+    {
+      "id": "T24",
+      "title": "Collect finished turnaround sheets and sounds",
+      "layer": "app",
+      "deps": [
+        "T12",
+        "T21"
+      ],
+      "acs": [
+        "AC-13",
+        "AC-18",
+        "AC-22"
+      ],
+      "dod": "a finished sheet and an immediately finished sound are both saved with one submission",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/jobs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/24-collect-results.md",
+      "status": "done"
+    },
+    {
+      "id": "T25",
+      "title": "Find saved results of abandoned and partly finished jobs",
+      "layer": "app",
+      "deps": [
+        "T15",
+        "T21"
+      ],
+      "acs": [
+        "AC-13",
+        "AC-15"
+      ],
+      "dod": "saved frames, sounds, angles, and takes are found in every time zone, and a long take has a documented way out",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "docs/features/aimovie-skills-polish/contracts/cli.md",
+        ".agents/skills/aimovie-guide/references/generation.md",
+        "tests/skills/review.test.cjs",
+        "tests/skills/jobs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/25-abandoned-jobs.md",
+      "status": "done"
+    },
+    {
+      "id": "T26",
+      "title": "Keep progress when a draft is revised or a reservation ends",
+      "layer": "domain",
+      "deps": [
+        "T6",
+        "T7",
+        "T11"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-04",
+        "AC-07",
+        "AC-18"
+      ],
+      "dod": "a revised draft keeps confirmed and reserved steps, and no step stays in progress without a reservation",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/plan.test.cjs",
+        "tests/skills/step.test.cjs",
+        "tests/skills/recording.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/26-draft-progress.md",
+      "status": "done"
+    },
+    {
+      "id": "T27",
+      "title": "Credit work to the step it belongs to",
+      "layer": "app",
+      "deps": [
+        "T11",
+        "T12"
+      ],
+      "acs": [
+        "AC-18",
+        "AC-19"
+      ],
+      "dod": "two steps in one scene each get their own work, and a generated library image completes its step",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/recording.test.cjs",
+        "tests/skills/confirm.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/27-match-steps.md",
+      "status": "done"
+    },
+    {
+      "id": "T28",
+      "title": "Reopen steps when what they were made from changes",
+      "layer": "app",
+      "deps": [
+        "T9",
+        "T13"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-09",
+        "AC-30"
+      ],
+      "dod": "a new frame, asset image, or source take reopens dependent steps, and saved video recipes are checked",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        "tests/skills/fingerprint.test.cjs",
+        "tests/skills/jobs.test.cjs",
+        "tests/skills/inputs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/28-reopen-steps.md",
+      "status": "done"
+    },
+    {
+      "id": "T29",
+      "title": "Link projects without a date and check names before creation",
+      "layer": "app",
+      "deps": [
+        "T8",
+        "T10"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "a refused creation leaves no project, and a confirmed link is not asked about again",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/identity.test.cjs",
+        "tests/skills/inputs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/29-film-identity.md",
+      "status": "done"
+    },
+    {
+      "id": "T30",
+      "title": "Continue only from the selected take",
+      "layer": "app",
+      "deps": [
+        "T13"
+      ],
+      "acs": [
+        "AC-14",
+        "AC-21",
+        "AC-30"
+      ],
+      "dod": "a stale or missing last frame stops before consent is spent, and the establishing frame is still used",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/inputs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/30-continuation-source.md",
+      "status": "done"
+    },
+    {
+      "id": "T31",
+      "title": "Check every render and name sound that export loses",
+      "layer": "app",
+      "deps": [
+        "T16",
+        "T17"
+      ],
+      "acs": [
+        "AC-23",
+        "AC-24"
+      ],
+      "dod": "a resumed render passes the same checks as a direct one, and lost sound is named before export",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "docs/features/aimovie-skills-polish/contracts/cli.md",
+        "tests/skills/export-check.test.cjs",
+        "tests/skills/export-film.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/31-export-proof.md",
+      "status": "done"
+    },
+    {
+      "id": "T32",
+      "title": "Refuse unknown fields and align commands with the contract",
+      "layer": "app",
+      "deps": [
+        "T18",
+        "T22",
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30",
+        "T31"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "a misspelled field is refused by name, and help, errors, and the contract agree",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "docs/features/aimovie-skills-polish/contracts/cli.md",
+        ".agents/skills/aimovie-cli/SKILL.md",
+        "tests/skills/instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/32-command-contract.md",
+      "status": "done"
+    },
+    {
+      "id": "T33",
+      "title": "Test the studio start, the tutor instructions, and hidden keys",
+      "layer": "tests",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-26",
+        "AC-28",
+        "AC-29"
+      ],
+      "dod": "each of the three criteria has a test that fails when the behaviour is removed",
+      "files_hint": [
+        "tests/skills/start.test.cjs",
+        "tests/skills/instructions.test.cjs",
+        "tests/skills/recording.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/33-missing-tests.md",
+      "status": "done"
+    },
+    {
+      "id": "T34",
+      "title": "Tie a clip or reference step to its own objects",
+      "layer": "app",
+      "deps": [
+        "T27",
+        "T28"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-18"
+      ],
+      "dod": "three clip steps and two reference steps done in turn each complete and never reopen one another",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/review.test.cjs",
+        "tests/skills/fingerprint.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/34-step-fingerprints.md",
+      "status": "done"
+    },
+    {
+      "id": "T35",
+      "title": "Keep changes outside the plan away from planned steps",
+      "layer": "app",
+      "deps": [
+        "T34"
+      ],
+      "acs": [
+        "AC-18",
+        "AC-19",
+        "AC-32"
+      ],
+      "dod": "changing an object that is not in the plan completes no planned step and is reported as outside the plan, and the contract says so",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "docs/features/aimovie-skills-polish/contracts/cli.md",
+        "tests/skills/recording.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/35-work-outside-plan.md",
+      "status": "done"
+    },
+    {
+      "id": "T36",
+      "title": "Keep the planned step and the source shot of a continuation",
+      "layer": "app",
+      "deps": [
+        "T30",
+        "T35"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-21",
+        "AC-30"
+      ],
+      "dod": "a failed or interrupted continuation keeps its step on the new shot, and a resumed one still knows its source and recipe differences",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/jobs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/36-continuation-record.md",
+      "status": "done"
+    },
+    {
+      "id": "T37",
+      "title": "Accept the first description that the studio writes",
+      "layer": "app",
+      "deps": [
+        "T34"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05"
+      ],
+      "dod": "the background description does not reopen a finished image step, and a later edit of it still does",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/helpers/fake-studio.cjs",
+        "tests/skills/review.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/37-studio-description.md",
+      "status": "done"
+    },
+    {
+      "id": "T38",
+      "title": "Name every loss and keep the previous state",
+      "layer": "app",
+      "deps": [
+        "T23"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-11",
+        "AC-14"
+      ],
+      "dod": "film deletion names its edit and media, and syncing or reordering respects reservations and records the old values",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        "tests/skills/guard.test.cjs",
+        "tests/skills/recording.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/38-full-losses.md",
+      "status": "done"
+    },
+    {
+      "id": "T39",
+      "title": "Collect every saved result and report the real outcome",
+      "layer": "app",
+      "deps": [
+        "T24",
+        "T25",
+        "T32"
+      ],
+      "acs": [
+        "AC-13",
+        "AC-15",
+        "AC-22"
+      ],
+      "dod": "names with special characters are collected, remote takes are reported, and refused or lost work names its real outcome",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "tests/skills/jobs.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/39-results-and-reasons.md",
+      "status": "done"
+    },
+    {
+      "id": "T40",
+      "title": "Unlock undated films, angles, and repeated exports",
+      "layer": "app",
+      "deps": [
+        "T29",
+        "T31",
+        "T32"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-10",
+        "AC-23"
+      ],
+      "dod": "an undated film can be started or refused as another film, angles run only as a job, and accepted losses hold for the next export",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        "docs/features/aimovie-skills-polish/contracts/cli.md",
+        "docs/features/aimovie-skills-polish/data-model.md",
+        ".agents/skills/aimovie-cli/SKILL.md",
+        "tests/skills/identity.test.cjs",
+        "tests/skills/export-film.test.cjs"
+      ],
+      "file": "docs/features/aimovie-skills-polish/tasks/40-locked-films.md",
+      "status": "done"
+    }
+  ]
+}

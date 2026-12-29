@@ -21,3 +21,13 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local project journals
+/AIMovieProgress/
+
+# Skill logs and process records
+/.agents/skills/*/runtime/
+
+# SDD per-developer files
+.claude/*.local.md
+.worktrees/
