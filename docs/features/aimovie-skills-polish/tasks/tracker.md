@@ -42,7 +42,7 @@
 | [T32](./32-command-contract.md) | Refuse unknown fields and align commands with the contract | app | neskor | M | T18, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31 | done | COMMIT |
 | [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | neskor | S | T4 | done | COMMIT |
 | [T34](./34-step-fingerprints.md) | Tie a clip or reference step to its own objects | app | neskor | M | T27, T28 | done | COMMIT |
-| [T35](./35-work-outside-plan.md) | Keep changes outside the plan away from planned steps | app | neskor | M | T34 | todo | — |
+| [T35](./35-work-outside-plan.md) | Keep changes outside the plan away from planned steps | app | neskor | M | T34 | done | COMMIT |
 | [T36](./36-continuation-record.md) | Keep the planned step and the source shot of a continuation | app | neskor | M | T30, T35 | todo | — |
 | [T37](./37-studio-description.md) | Accept the first description that the studio writes | app | neskor | S | T34 | todo | — |
 | [T38](./38-full-losses.md) | Name every loss and keep the previous state | app | neskor | M | T23 | todo | — |

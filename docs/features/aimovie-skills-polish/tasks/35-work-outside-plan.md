@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs","docs/features/aimo
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T35 — Keep changes outside the plan away from planned steps
@@ -49,8 +49,8 @@ A fix from the [second review of 2026-12-29](../_review/review-2026-12-29-2.md).
 
 ## Definition of Done
 
-- [ ] changing an object that is not in the plan completes no planned step and is reported as outside the plan, and the contract says so
-- [ ] the new tests fail before the fix and pass after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] changing an object that is not in the plan completes no planned step and is reported as outside the plan, and the contract says so
+- [x] the new tests fail before the fix and pass after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

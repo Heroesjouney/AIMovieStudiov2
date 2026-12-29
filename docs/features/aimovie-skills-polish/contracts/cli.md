@@ -331,7 +331,7 @@ A safe change skips check 5 and makes no reservation, but it is refused with `re
 | Film exported | `export_matches` |
 
 3. A step linked to the same object wins, and an unfinished one wins over a finished one. The object is the one being made or changed: a shared scene is not enough, and a new shot or variation has no linked step yet. A `references_linked` step must match the scene or shot and, if it names one, the asset. A `clips_in_edit` step matches when the save adds, changes, or removes a clip of its shot, take, or file. If the save touches no planned clip, an unfinished step whose clip is already in the edit is used. A finished `export_matches` step is never matched.
-4. If there is none, unfinished steps whose links all fit the work are considered, such as a step planned for the scene of a new shot, and then unfinished steps without a link.
+4. If there is none, unfinished steps whose links all fit the work are considered, such as a step planned for the scene of a new shot, and then unfinished steps without a link. This applies only to work that makes a new object or gives an existing one the result it lacks: a first frame, image, or approved take, a new reference, or a new clip. Any other change to an object that no step names is work outside the plan.
 5. One match is used and gets the link. No match, or a match only in an open draft beside an approved plan, means work outside the plan. Several matches are refused with `step.ambiguous` and the list, and the caller repeats the command with `--step`.
 
 When a reserved change is saved but its step cannot be confirmed yet, the step becomes `needs_recheck`, or `todo` after a deletion.

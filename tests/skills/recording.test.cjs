@@ -344,3 +344,43 @@ test('linking a second reference leaves the first step done', async (t) => {
   scene.reference_assets[0].retention = 'weak_reference';
   assert.deepEqual((await film.ok(['review'])).differences.map(({ stepId: id }) => id), [stepId(1)]);
 });
+
+test('changing objects outside the plan completes no planned step', async (t) => {
+  const film = await localFilm(t, { steps: [
+    step(1, 'shot_saved', { action: 'Create the river shot' }), step(2, 'scene_saved', { action: 'Create the lake scene' }),
+    step(3, 'frame_saved', { action: 'Make the river frame' }), step(4, 'asset_image_saved', { action: 'Draw the boat' }),
+    step(5, 'references_linked', { action: 'Link the boat' }), step(6, 'shot_saved', { links: { sceneId: 's' } }),
+  ] });
+  const { fake } = film;
+  for (const name of ['old', 'new', 'hero']) fake.media.set('/assets/' + name + '.png', Buffer.from(name));
+  const hero = { asset_id: 'hero', image_path: '/assets/hero.png', retention: 'fully_preserved' };
+  fake.shots.set('forest', new Map([['old', { id: 'old', name: 'Old', scene_id: 's', video_takes: [],
+    frame_image_path: '/assets/old.png', assets: [hero] }]]));
+  fake.scenes.set('forest', new Map([['s', { id: 's', name: 'Old scene' }]]));
+  fake.assets.set('forest', new Map([['hero', { id: 'hero', name: 'Hero', type: 'character', primary_image: '/assets/hero.png' }]]));
+  const outside = async (operation, input) => {
+    const args = ['call', operation];
+    const first = await film.run(args, input);
+    if (first.code) await film.consent(JSON.parse(first.stderr.trim().split('\n').at(-1)).details);
+    const result = first.code ? await film.ok(args, input) : JSON.parse(first.stdout);
+    assert.deepEqual([operation, result.step, result.outsidePlan], [operation, null, true]);
+  };
+  const shot = { path: { shot_id: 'old' } };
+  await outside('update_shot', { ...shot, body: { description: 'New words' } });
+  await outside('update_shot', { ...shot, body: { scene_id: 's', description: 'More words' } });
+  await outside('update_scene', { path: { scene_id: 's' }, body: { mood: 'dark' } });
+  await outside('update_shot', { ...shot, body: { frame_image_path: '/assets/new.png' } });
+  await outside('update_shot', { ...shot, body: { assets: [{ ...hero, retention: 'weak_reference' }] } });
+  await outside('update_asset', { path: { asset_id: 'hero' }, body: { description: 'Taller' } });
+  assert.deepEqual(await states(film), Array(6).fill('todo'));
+});
+
+test('work that adds a missing result still fills an unlinked step', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'shot_saved'), step(2, 'frame_saved', { dependsOn: [stepId(1)] })] });
+  film.fake.media.set('/assets/river.png', Buffer.from('river'));
+  const made = await film.ok(['call', 'create_shot'], { body: { name: 'River' } });
+  assert.deepEqual(made.step, { id: stepId(1), status: 'done' });
+  const framed = await film.ok(['call', 'update_shot'],
+    { path: { shot_id: made.result.id }, body: { frame_image_path: '/assets/river.png' } });
+  assert.deepEqual(framed.step, { id: stepId(2), status: 'done' });
+});

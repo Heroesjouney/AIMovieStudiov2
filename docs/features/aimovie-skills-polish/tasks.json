@@ -774,7 +774,7 @@
         "tests/skills/recording.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/35-work-outside-plan.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T36",

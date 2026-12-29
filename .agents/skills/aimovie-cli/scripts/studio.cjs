@@ -214,6 +214,31 @@ function changedClips(before, after) {
   return [...change.before.clips, ...change.after.clips];
 }
 
+// Whether the work makes a new object or gives an existing one a result that it did not have.
+function addsResult(data, name, criterion, body, before, assets) {
+  if (!before || /^(?:create_|upload_|start_audio_job|generate_shot_variation)|_sheet$/.test(name)) return true;
+  switch (criterion) {
+    case 'frame_saved':
+      return !before.frame_image_path;
+    case 'establishing_frame_set':
+      return !before.establishing_frame_path;
+    case 'asset_image_saved':
+      return !before.primary_image && (name !== 'update_asset' || Boolean(body?.primary_image));
+    case 'take_approved':
+      return !data?.shots?.find(({ id }) => id === before.id)?.approvedTakes?.length;
+    case 'references_linked': {
+      const linked = new Set((before.assets ?? before.reference_assets ?? []).map(({ asset_id: id }) => id));
+      return [...assets].some((id) => !linked.has(id));
+    }
+    case 'clips_in_edit': {
+      const existing = new Set(editClips(before).map(({ id }) => id));
+      return editClips(body).some(({ id }) => !existing.has(id));
+    }
+    default:
+      return false;
+  }
+}
+
 function workStep(data, name, references, body, before) {
   if (flags.step === 'none') return null;
   const steps = journal.workingSteps(data);
@@ -248,7 +273,9 @@ function workStep(data, name, references, body, before) {
     const field = ownLink[criterion];
     return Boolean(ids[field]) && links[field] === ids[field];
   });
-  const open = matches.filter((step) => !settled(step) && Object.entries(step.links ?? {}).every(([field, id]) =>
+  // A step that names no object yet is waiting for new work, not for a change to something else.
+  const adds = criterion !== 'export_matches' && addsResult(data, name, criterion, body, before, assets);
+  const open = !adds ? [] : matches.filter((step) => !settled(step) && Object.entries(step.links ?? {}).every(([field, id]) =>
     field === 'sourceShotId' || (field === 'assetId' && assets ? assets.has(id) : ids[field] === id)));
   const planned = open.filter(({ links }) => Object.keys(links ?? {}).length);
   const approved = open.filter((step) => !journal.outsidePlan(data, step));
