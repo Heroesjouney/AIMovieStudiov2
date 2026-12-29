@@ -61,7 +61,7 @@ test('every code and reason that the tool can print is documented in both places
   const documented = rows(contract.split('## 10. Error codes')[1].split('## 11.')[0]);
   const printed = ['setup', 'setup-rules', 'engine', 'download'].flatMap((name) =>
     [...read(path.join(skill, 'scripts', name + '.cjs')).matchAll(/'([a-z]+\.[a-z_]+)'/g)].map((match) => match[1]))
-    .filter((code) => !/\.(json|cjs|lock|py)$/.test(code));
+    .filter((code) => !/\.(json|cjs|lock|py|exe)$/.test(code));
   assert.ok(printed.includes('setup.failed') && printed.includes('engine.not_local'));
   for (const code of new Set(printed)) assert.ok(documented.includes(code), code);
   for (const reason of ['studio_unavailable', 'contents_unreadable']) {

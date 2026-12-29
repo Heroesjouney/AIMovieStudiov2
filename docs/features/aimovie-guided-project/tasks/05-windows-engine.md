@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/engine.cjs", "tests/skills/se
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Identify the generation engine on Windows
@@ -95,11 +95,11 @@ No DB changes.
 
 ## Checklist
 
-- [ ] `engine.cjs`: on Windows, find the process that listens on the port, its start time, and its command line with the tools Windows ships, without administrator rights
-- [ ] `engine.cjs`: accept the folder only if the command line or program location leads to a `main.py` that belongs to ComfyUI; cover the portable build with its bundled Python
-- [ ] `engine.cjs`: verify a folder named by the director against the program that answers
-- [ ] `engine.cjs`: the same process facts for the studio server, so that `settingsFreshness` works on Windows
-- [ ] Tests: simulated command output for Windows, macOS, and Linux
+- [x] `engine.cjs`: on Windows, find the process that listens on the port, its start time, and its command line with the tools Windows ships, without administrator rights
+- [x] `engine.cjs`: accept the folder only if the command line or program location leads to a `main.py` that belongs to ComfyUI; cover the portable build with its bundled Python
+- [x] `engine.cjs`: verify a folder named by the director against the program that answers
+- [x] `engine.cjs`: the same process facts for the studio server, so that `settingsFreshness` works on Windows
+- [x] Tests: simulated command output for Windows, macOS, and Linux
 
 ## Edge cases
 
@@ -113,9 +113,9 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/setup-engine.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] the existing macOS and Linux tests pass unchanged
-- [ ] no command changes a system setting or needs administrator rights
-- [ ] the live proof on Windows is left to T22 and named there
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/setup-engine.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] the existing macOS and Linux tests pass unchanged
+- [x] no command changes a system setting or needs administrator rights
+- [x] the live proof on Windows is left to T22 and named there
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

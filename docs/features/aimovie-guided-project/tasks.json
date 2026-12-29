@@ -92,7 +92,7 @@
         "tests/skills/setup-real-parts.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/05-windows-engine.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",
