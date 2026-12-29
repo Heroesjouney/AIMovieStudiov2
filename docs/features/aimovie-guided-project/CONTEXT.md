@@ -14,7 +14,7 @@ updated_at: "2026-12-29"
 - director — the person making the film, who does not write code or use a terminal. NOT a studio developer.
 - film — one project of the director's, with its own studio project, journal, and film folder. NOT the studio, which is the product shared by everyone.
 - film folder — the local folder that holds one film's journal and working files. NOT the studio's own storage, which holds the film's scenes, media, and library.
-- film's models — the main image model and main video model the director approved with one film's plan, together with the sound models chosen before its first sound. NOT a model named for a single shot or image, and NOT a studio-wide setting: another film may use others.
+- film's models — the main image model and main video model the director approved with one film's plan, together with the sound models chosen before its first sound and any model chosen for the whole film for work the main image model cannot do. NOT a model named for a single shot or image, and NOT a studio-wide setting: another film may use others.
 - flow — the fixed order of ten flow steps from opening the studio to the finished film. NOT the plan, which lists the work of one particular film.
 - flow step — one of the ten parts of the flow. NOT a plan step, which is one unit of work inside a film's plan.
 - generation engine — the separate program that creates images and video on the director's own computer. NOT the studio, which sends work to it.
