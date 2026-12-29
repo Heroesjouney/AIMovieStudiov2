@@ -8,7 +8,7 @@ const item = { name: 'image.safetensors', size: 100, source: 'https://example.te
 
 test('an exact current offer is accepted only once and with the director’s words', () => {
   const record = setupRecord();
-  const offer = rules.storeOffer(record, 'download', [item], timestamp);
+  const offer = rules.storeOffer(record, [item], timestamp);
   assert.throws(() => rules.acceptOffer(record, offer.id, ' ', timestamp), { code: 'input.invalid' });
   const consent = rules.acceptOffer(record, offer.id, 'Download the image model', timestamp);
   assert.equal(consent.kind, 'download');
@@ -16,30 +16,33 @@ test('an exact current offer is accepted only once and with the director’s wor
   assert.throws(() => rules.acceptOffer(record, offer.id, 'yes', timestamp), { code: 'consent.offer_changed' });
 });
 
-test('all consent kinds recognize changes and exhaustion', () => {
-  for (const [kind, original, patches] of [
-    ['download', item, { name: 'other.safetensors', size: 101, source: 'https://example.test/other',
-      destination: '/elsewhere/image.safetensors' }],
-    ['test', { model: 'image', studioModelId: 'z_image' }, { model: 'video', studioModelId: 'other' }],
-    ['deletion', { projectId: 'test', createdAt: 'then', name: 'Setup test', contents: [] },
-      { projectId: 'other', createdAt: 'now', name: 'Other', contents: [{ type: 'shot', id: 's', sha256: 'b'.repeat(64) }] }],
-  ]) {
-    const record = setupRecord();
-    assert.equal(rules.matchConsent(record, kind, [original]).reason, 'none_recorded');
-    const offer = rules.storeOffer(record, kind, [original], timestamp);
-    rules.acceptOffer(record, offer.id, 'Yes', timestamp);
-    assert.ok(rules.matchConsent(record, kind, [original]).consent);
-    for (const [field, value] of Object.entries(patches)) {
-      const changed = rules.matchConsent(record, kind, [{ ...original, [field]: value }]);
-      assert.equal(changed.reason, 'changed');
-      assert.ok(changed.changes.some((change) => change.fields.includes(field)));
-    }
-    record.consents[0].items[0].usedAt = timestamp;
-    assert.equal(rules.matchConsent(record, kind, [original]).reason, 'used_up');
+test('an agreement covers only the exact files, and only once', () => {
+  const record = setupRecord();
+  assert.equal(rules.matchConsent(record, [item]).reason, 'none_recorded');
+  rules.acceptOffer(record, rules.storeOffer(record, [item], timestamp).id, 'Yes', timestamp);
+  assert.ok(rules.matchConsent(record, [item]).consent);
+  for (const [field, value] of Object.entries({ name: 'other.safetensors', size: 101,
+    source: 'https://example.test/other', destination: '/elsewhere/image.safetensors' })) {
+    const changed = rules.matchConsent(record, [{ ...item, [field]: value }]);
+    assert.equal(changed.reason, 'changed');
+    assert.ok(changed.changes.some((change) => change.fields.includes(field)), field);
   }
+  record.consents[0].items[0].usedAt = timestamp;
+  assert.equal(rules.matchConsent(record, [item]).reason, 'used_up');
 });
 
-test('blocked files withhold their model and memory uncertainty waits for an image', () => {
+test('offers and agreements of the older setup stay in the record, but allow nothing', () => {
+  const test = { kind: 'test', at: timestamp, items: [{ model: 'image', studioModelId: 'z_image' }] };
+  const old = { id: 'offer-00000000-0000-4000-8000-000000000001', ...test };
+  const agreed = { id: 'consent-00000000-0000-4000-8000-000000000001', words: 'Test it', ...test };
+  const record = setupRecord({ offers: [old], consents: [agreed] });
+  assert.throws(() => rules.acceptOffer(record, old.id, 'Yes', timestamp), { code: 'consent.offer_changed' });
+  assert.equal(rules.matchConsent(record, [item]).reason, 'none_recorded');
+  rules.storeOffer(record, [item], timestamp);
+  assert.deepEqual([record.offers[0], record.consents], [old, [agreed]]);
+});
+
+test('blocked files withhold only their own model', () => {
   const candidate = (name, state, blocked = null, model = 'image') => ({
     item: { ...item, name, model }, state, blocked,
   });
@@ -49,13 +52,12 @@ test('blocked files withhold their model and memory uncertainty waits for an ima
     ['mismatch', null, 'mismatch'],
   ]) {
     const result = rules.downloadSelection({ image: [candidate('other', state, blocked), candidate('first', 'missing')],
-      video: [candidate('video', 'missing', null, 'video')] }, true);
+      video: [candidate('video', 'missing', null, 'video')] });
     assert.equal(result.withheld[0].reason, reason);
     assert.deepEqual(result.items.map(({ model }) => model), ['video']);
   }
-  const held = rules.downloadSelection({ video: [candidate('video', 'partial', null, 'video')] }, false);
-  assert.deepEqual(held.items, []);
-  assert.equal(held.withheld[0].reason, 'image_first');
+  const alone = rules.downloadSelection({ video: [candidate('video', 'partial', null, 'video')] });
+  assert.deepEqual([alone.items.length, alone.withheld], [1, []]);
 });
 
 test('space accounts for each disk, including the reserve over already received bytes', () => {
@@ -66,27 +68,4 @@ test('space accounts for each disk, including the reserve over already received 
     { path: '/a', free: 60, needed: 70, missing: 10 },
     { path: '/b', free: 111, needed: 110, missing: 0 },
   ]);
-});
-
-test('a test agreement counts only when it is newer than the latest attempt of the same model', () => {
-  const at = (minute) => '2026-12-28T10:0' + minute + ':00.000Z';
-  const image = { model: 'image', studioModelId: 'z_image' };
-  const video = { model: 'video', studioModelId: 'ltx_video_2_3' };
-  const agreed = (minute, items) => {
-    const record = setupRecord();
-    const offer = rules.storeOffer(record, 'test', items, at(minute));
-    rules.acceptOffer(record, offer.id, 'Yes', at(minute));
-    return record;
-  };
-  const attempt = (record, model, minute) => { record.models[model].test = { startedAt: at(minute), state: 'failed' }; };
-  for (const [minute, reason] of [[1, 'used_up'], [2, 'used_up'], [3, undefined]]) {
-    const record = agreed(minute, [image]);
-    attempt(record, 'image', 2);
-    const match = rules.matchConsent(record, 'test', [image]);
-    assert.equal(match.reason, reason, 'agreed at minute ' + minute);
-    assert.equal(Boolean(match.consent), !reason);
-  }
-  const both = agreed(1, [image, video]);
-  attempt(both, 'image', 2);
-  assert.ok(rules.matchConsent(both, 'test', [video]).consent, 'only attempts of the video count for the video');
 });

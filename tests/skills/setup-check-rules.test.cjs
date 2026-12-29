@@ -43,19 +43,13 @@ test('file state preserves the difference between silent, unknown, unverified, a
   assert.equal(rules.fileReport(entry, { disk, seen: false }).path, disk.path);
 });
 
-test('node checks distinguish an unanswered engine and report only nodes needing attention', () => {
-  const nodes = [{ type: 'A' }, { type: 'B', purpose: 'Reads', instructions: 'https://example.test' }];
-  assert.deepEqual(rules.missingNodes(nodes, ['A']), [{ ...nodes[1], state: 'missing' }]);
-  assert.deepEqual(rules.missingNodes(nodes, null), nodes.map((node) => ({ ...node, state: 'not_checked' })));
-});
-
 test('a file that the engine does not see is withheld instead of downloaded a second time', () => {
-  const file = (name, state, blocked = null) => ({ item: { name, model: 'image' }, state, blocked });
+  const file = (name, state, blocked = null) => ({ item: { name, model: 'image' }, state, blocked, path: '/old/' + name });
   for (const blocked of [null, 'account']) {
     const { items, withheld } = rules.downloadSelection({
       image: [file('old', 'not_seen', blocked), file('fresh', 'missing'), file('unread', 'not_compared')],
-    }, true);
+    });
     assert.deepEqual(items, []);
-    assert.deepEqual(withheld, [{ model: 'image', reason: 'not_seen', files: [{ name: 'old', blocked }] }]);
+    assert.deepEqual(withheld, [{ model: 'image', reason: 'not_seen', files: [{ name: 'old', blocked, path: '/old/old' }] }]);
   }
 });

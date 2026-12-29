@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID, createHash } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -440,35 +440,25 @@ function fileReport(entry, { disk, checked, partial, seen } = {}) {
   return { ...base, state: 'installed', checksum: checked.checksum };
 }
 
-function missingNodes(declarations, reported) {
-  const present = reported && new Set(reported);
-  return declarations.filter(({ type }) => !present?.has(type))
-    .map((node) => ({ ...node, state: present ? 'missing' : 'not_checked' }));
-}
+Object.assign(module.exports, { memoryVerdict, fileReport });
 
-Object.assign(module.exports, { memoryVerdict, fileReport, missingNodes });
+const agreedFields = ['name', 'size', 'source', 'destination'];
 
-const consentFields = {
-  download: ['name', 'size', 'source', 'destination'],
-  test: ['model', 'studioModelId'],
-  deletion: ['projectId', 'createdAt', 'name', 'contents'],
-};
+// Offers and agreements of other kinds belong to the older setup. They stay in the record untouched.
+const isDownload = ({ kind }) => kind === 'download';
 
-function consentItem(kind, item) {
-  return Object.fromEntries(consentFields[kind].map((field) => [field, structuredClone(item[field])]));
-}
-
-function storeOffer(record, kind, items, at) {
-  record.offers = record.offers.filter((offer) => offer.kind !== kind);
+function storeOffer(record, items, at) {
+  record.offers = record.offers.filter((offer) => !isDownload(offer));
   if (!items.length) return null;
-  const offer = { id: 'offer-' + randomUUID(), kind, at, items: items.map((item) => consentItem(kind, item)) };
+  const offer = { id: 'offer-' + randomUUID(), kind: 'download', at,
+    items: items.map((item) => Object.fromEntries(agreedFields.map((field) => [field, item[field]]))) };
   record.offers.push(offer);
   return offer;
 }
 
 function acceptOffer(record, id, words, at) {
   if (!text(words)) throw new SetupError('input.invalid', 'The director’s words are required.');
-  const current = record.offers.find((offer) => offer.id === id);
+  const current = record.offers.find((offer) => offer.id === id && isDownload(offer));
   if (!current) throw new SetupError('consent.offer_changed', 'The offer is no longer current.', {}, 2);
   const consent = { id: 'consent-' + randomUUID(), kind: current.kind, at, words,
     items: structuredClone(current.items) };
@@ -477,48 +467,29 @@ function acceptOffer(record, id, words, at) {
   return { consentId: consent.id, kind: consent.kind };
 }
 
-function sortedContents(item) {
-  return item.contents.map(({ type, id, sha256 }) => JSON.stringify([type, id, sha256])).sort();
-}
+const changedFields = (agreed, current) => agreedFields.filter((field) => agreed[field] !== current[field]);
 
-function changedFields(kind, agreed, current) {
-  return consentFields[kind].filter((field) => field === 'contents'
-    ? JSON.stringify(sortedContents(agreed)) !== JSON.stringify(sortedContents(current))
-    : agreed[field] !== current[field]);
-}
-
-// An agreement given before the latest attempt of a model must not start a repeat of it.
-function consentSpent(record, consent, item) {
-  if (item.usedAt) return true;
-  const latest = consent.kind === 'test' ? record.models[item.model].test : null;
-  return Boolean(latest && Date.parse(consent.at) <= Date.parse(latest.startedAt));
-}
-
-function matchConsent(record, kind, items, { satisfied = () => false } = {}) {
-  const key = consentFields[kind][0];
-  const candidates = record.consents.filter((consent) => consent.kind === kind).reverse();
+function matchConsent(record, items, { satisfied = () => false } = {}) {
+  const candidates = record.consents.filter(isDownload).reverse();
   let usedUp = false;
   let closest = null;
   for (const consent of candidates) {
-    const unused = consent.items.filter((entry) => !consentSpent(record, consent, entry));
-    const active = unused.filter((entry) => !satisfied(entry));
+    const active = consent.items.filter((entry) => !entry.usedAt && !satisfied(entry));
     if (items.length && items.every((item) => consent.items.some((entry) =>
-      consentSpent(record, consent, entry) && changedFields(kind, entry, item).length === 0))) usedUp = true;
+      entry.usedAt && changedFields(entry, item).length === 0))) usedUp = true;
     const pool = [...active];
     const changes = [];
     for (const item of items) {
-      const index = pool.findIndex((entry) => entry[key] === item[key]);
+      const index = pool.findIndex((entry) => entry.name === item.name);
       if (index < 0) {
-        changes.push({ [key]: item[key], fields: [key] });
+        changes.push({ name: item.name, fields: ['name'] });
         continue;
       }
       const [entry] = pool.splice(index, 1);
-      const fields = changedFields(kind, entry, item);
-      if (fields.length) changes.push({ [key]: item[key], fields });
+      const fields = changedFields(entry, item);
+      if (fields.length) changes.push({ name: item.name, fields });
     }
-    if (kind !== 'test') {
-      changes.push(...pool.map((entry) => ({ [key]: entry[key], fields: [key] })));
-    }
+    changes.push(...pool.map((entry) => ({ name: entry.name, fields: ['name'] })));
     if (!changes.length && items.length) return { consent };
     if (changes.length && (!closest || changes.length < closest.length)) closest = changes;
   }
@@ -527,13 +498,7 @@ function matchConsent(record, kind, items, { satisfied = () => false } = {}) {
   return { reason: 'changed', changes: closest ?? [] };
 }
 
-function videoDownloadsAllowed(record, models) {
-  if (record?.models.image.confirmation) return true;
-  if (['failed', 'stopped', 'unknown'].includes(record?.models.image.test?.state)) return false;
-  return modelIds.every((model) => models.get(model)?.verdict.verdict === 'fits');
-}
-
-function downloadSelection(models, videoAllowed) {
+function downloadSelection(models) {
   const items = [];
   const withheld = [];
   for (const model of modelIds) {
@@ -560,11 +525,10 @@ function downloadSelection(models, videoAllowed) {
     } else if (comparisons.length) {
       reason = 'not_compared';
       named = comparisons;
-    } else if (model === 'video' && !videoAllowed && downloadFiles.length) {
-      reason = 'image_first';
     }
     if (reason) {
-      withheld.push({ model, reason, files: named.map(({ item, blocked }) => ({ name: item.name, blocked })) });
+      withheld.push({ model, reason, files: named.map(({ item, blocked, state, path }) =>
+        ({ name: item.name, blocked, ...(state === 'not_seen' ? { path } : {}) })) });
     } else {
       items.push(...downloadFiles.map(({ item }) => item));
     }
@@ -588,112 +552,7 @@ function downloadSpace(items) {
   });
 }
 
-Object.assign(module.exports, { storeOffer, acceptOffer, consentSpent, matchConsent, videoDownloadsAllowed,
-  downloadSelection, downloadSpace, changedFields });
-
-function activeTest(record) {
-  return modelIds.map((model) => ({ model, test: record?.models[model].test }))
-    .find(({ test }) => test && !finalStates.includes(test.state));
-}
-
-function testSelection(record, facts, imageAvailable, chosen) {
-  const image = record?.models.image;
-  const video = record?.models.video;
-  const imageFirst = !image?.confirmation || (!video?.confirmation && !imageAvailable);
-  const bothFit = !['failed', 'stopped', 'unknown'].includes(image?.test?.state)
-    && modelIds.every((id) => facts.get(id)?.ready && facts.get(id).verdict.verdict === 'fits');
-  const items = [];
-  const withheld = [];
-  for (const model of modelIds) {
-    if (chosen && model !== chosen) continue;
-    const current = facts.get(model);
-    const confirmed = record?.models[model].confirmation;
-    if (confirmed && (model === 'video' || !imageFirst)) continue;
-    if (model === 'video' && imageFirst && (!bothFit || chosen || !items.some((item) => item.model === 'image'))) {
-      withheld.push({ model, reason: 'image_first' });
-    } else if (!current?.ready) {
-      withheld.push({ model, reason: 'not_ready' });
-    } else {
-      items.push({ model, studioModelId: current.spec.studioModelId,
-        reason: confirmed ? 'test_image_gone' : 'not_confirmed' });
-    }
-  }
-  return { items, withheld };
-}
-
-function matchingProject(saved, project) {
-  return Boolean(saved?.id && saved.id === project.id && saved.createdAt === project.created_at);
-}
-
-function emptyRecoveryProject(saved, project) {
-  if (!saved || saved.id || project.name !== saved.name || project.asset_count !== 0 || project.shot_count !== 0) return false;
-  const created = project.created_at;
-  const utcCreated = typeof created === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?$/.test(created)
-    ? created + 'Z' : created;
-  return Date.parse(utcCreated) >= Date.parse(saved.requestedAt);
-}
-
-Object.assign(module.exports, { activeTest, testSelection, matchingProject, emptyRecoveryProject });
-
-function latestTest(record) {
-  return activeTest(record) ?? modelIds.map((model) => ({ model, test: record?.models[model].test }))
-    .filter(({ test }) => test).sort((a, b) => Date.parse(b.test.startedAt) - Date.parse(a.test.startedAt))[0];
-}
-
-function setTestOutcome(record, model, test, outcome, at) {
-  const { state, cause, result, provenBy } = outcome;
-  test.state = state;
-  if (finalStates.includes(state)) test.endedAt = at;
-  if (state === 'failed' && cause) test.cause = cause;
-  if (result) test.result = result;
-  if (outcome.words) test.playback = { at, words: outcome.words };
-  if (state === 'failed' || state === 'stopped') {
-    const reason = state === 'failed' ? 'test_failed' : 'test_stopped';
-    removeConfirmation(record, model, reason, model, at);
-    // The video is made from a confirmed test image, so it does not stay confirmed without one.
-    if (model === 'image') removeConfirmation(record, 'video', reason, 'image', at);
-  }
-  if (state === 'succeeded') {
-    const modelState = record.models[model];
-    const studioModelId = record.consents.find(({ id }) => id === test.consentId).items
-      .find((item) => item.model === model).studioModelId;
-    modelState.confirmation = { at, studioModelId, testId: test.id, provenBy,
-      result: { path: result.path, sha256: result.sha256 } };
-    delete modelState.removal;
-    record.refusals = record.refusals.filter((item) => item.model !== model);
-    if (modelIds.every((id) => record.models[id].confirmation)) record.completedAt ??= at;
-  }
-}
-
-Object.assign(module.exports, { latestTest, setTestOutcome });
-
-function canonicalProjectData(value) {
-  if (Array.isArray(value)) return value.map(canonicalProjectData);
-  if (!object(value)) return value;
-  return Object.fromEntries(Object.keys(value).sort().filter((key) =>
-    !['created_at', 'updated_at', 'createdAt', 'updatedAt'].includes(key))
-    .map((key) => [key, canonicalProjectData(value[key])]));
-}
-
-function projectRow(type, row, id = row.id) {
-  assert(text(id), 'project content identity');
-  return { type, id, name: row.name ?? row.path ?? id,
-    sha256: createHash('sha256').update(JSON.stringify(canonicalProjectData(row))).digest('hex') };
-}
-
-function finalReport(record) {
-  const models = Object.fromEntries(modelIds.map((id) => {
-    const model = record?.models[id];
-    return [id, model?.confirmation ? { confirmed: true } : { confirmed: false,
-      reason: model?.removal?.reason ?? (model?.test?.state === 'failed' ? 'test_failed'
-        : model?.test?.state === 'stopped' ? 'test_stopped' : 'not_confirmed') }];
-  }));
-  const unavailable = modelIds.filter((id) => !models[id].confirmed);
-  return { complete: unavailable.length === 0, models, deletion: null,
-    nextSkill: { propose: 'aimovie-guide', alternative: 'aimovie-tutor', unavailable } };
-}
-
-Object.assign(module.exports, { projectRow, finalReport });
+Object.assign(module.exports, { storeOffer, acceptOffer, matchConsent, downloadSelection, downloadSpace });
 
 function checkState(record) {
   const { passedAt, skip } = record?.studioCheck ?? {};

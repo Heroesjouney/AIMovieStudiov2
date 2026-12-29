@@ -228,16 +228,15 @@ async function verifyFolder(named, { port, request, system = thisComputer }) {
   return { folder, startedAt: listener.startedAt, pid: listener.pid };
 }
 
-async function requestJson(origin, resource, { timeout = defaultTimeout, token, method = 'GET', body, empty = false } = {}) {
+// This tool only reads. It has no way to change the studio or the engine.
+async function requestJson(origin, resource, { timeout = defaultTimeout, token } = {}) {
   const url = new URL(resource, origin);
   if (url.origin !== origin) throw new Error('Unexpected request origin');
   const headers = { accept: 'application/json' };
   if (token) headers.authorization = 'Bearer ' + token;
-  if (body !== undefined) headers['content-type'] = 'application/json';
-  const response = await fetch(url, { method, headers, redirect: 'error', signal: AbortSignal.timeout(timeout),
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw Object.assign(new Error('Request failed'), { status: response.status });
-  return empty ? null : response.json();
+  return response.json();
 }
 
 function settingsFreshness(startedAt, modifiedAt) {

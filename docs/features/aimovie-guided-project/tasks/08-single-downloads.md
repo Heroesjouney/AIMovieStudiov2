@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", ".agents/skills/a
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Offer each starter model alone and remove the test generations
@@ -95,11 +95,11 @@ JSON files only, no SQL migration.
 
 ## Checklist
 
-- [ ] `setup.cjs`: `download list` requires `--model` and returns `fit`
-- [ ] `setup-rules.cjs`: remove the `image_first` rule
-- [ ] `setup.cjs`, `setup-rules.cjs`: remove the commands `test …`, `finish`, and `remove-test-project` with the code only they use; keep reading and saving the old fields
-- [ ] Delete the test files that only cover removed commands, and move any case that still matters
-- [ ] `references/setup.md`: remove the commands, answers, and codes that are gone
+- [x] `setup.cjs`: `download list` requires `--model` and returns `fit`
+- [x] `setup-rules.cjs`: remove the `image_first` rule
+- [x] `setup.cjs`, `setup-rules.cjs`: remove the commands `test …`, `finish`, and `remove-test-project` with the code only they use; keep reading and saving the old fields
+- [x] Delete the test files that only cover removed commands, and move any case that still matters
+- [x] `references/setup.md`: remove the commands, answers, and codes that are gone
 
 ## Edge cases
 
@@ -113,9 +113,9 @@ JSON files only, no SQL migration.
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/setup-consent-rules.test.cjs` and `node --test tests/skills/setup-path.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] rules for consent, source, size, checksum, and free space keep their tests
-- [ ] a record with old test data is unchanged after a save
-- [ ] the diff is mostly deletion; no removed function is still referenced
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/setup-consent-rules.test.cjs` and `node --test tests/skills/setup-path.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] rules for consent, source, size, checksum, and free space keep their tests
+- [x] a record with old test data is unchanged after a save
+- [x] the diff is mostly deletion; no removed function is still referenced
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

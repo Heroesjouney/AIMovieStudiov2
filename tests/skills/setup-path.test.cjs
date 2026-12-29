@@ -7,202 +7,133 @@ const { tmpdir } = require('node:os');
 const { startFakeEngine } = require('./helpers/fake-engine.cjs');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
 const { startFileSource } = require('./helpers/file-source.cjs');
+const { studioDrivers } = require('./helpers/models.cjs');
+const { previousRecords } = require('./helpers/setup-records.cjs');
 const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
 const app = require('../../.agents/skills/aimovie-start/scripts/setup.cjs');
 const { runDownload } = require('../../.agents/skills/aimovie-start/scripts/download.cjs');
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const workflows = path.resolve(__dirname, '../../backend/core/workflows');
-const file = (base, name) => path.join(base, name);
-const write = (method, body) => ({ method, body });
 const models = rules.readSources().models;
 const data = Buffer.alloc(4096, 7);
 const roots = { unet: 'diffusion_models', clip: 'text_encoders', vae: 'vae', checkpoints: 'checkpoints',
   text_encoders: 'text_encoders' };
 
-async function trial(t, source, index, { failImage = false, repeats = 1, stale = false } = {}) {
+// A computer with every approved file except the first one of each starter model. The studio's setting may
+// still name the folder of an older install.
+async function computerWithoutModels(t, { stale = false, record } = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'aimovie-whole-path-')));
-  const disposers = [() => fs.rm(root, { recursive: true, force: true })];
-  const verify = ['settings.json', 'custom-workflow.json', 'unrelated.safetensors'];
-  try {
-    const modelRoot = file(root, 'models');
-    const modelDirs = Object.fromEntries(Object.values(roots).map((folder) => [folder, file(modelRoot, folder)]));
-    for (const folder of Object.values(modelDirs)) await fs.mkdir(folder, { recursive: true });
-    // The studio's setting may still name the folder of an older install.
-    const configured = stale ? file(root, 'old/models') : modelRoot;
-    for (const folder of Object.values(roots)) await fs.mkdir(file(configured, folder), { recursive: true });
-    const config = { settings: 'unchanged', accessToken: 'fixture-private-key' };
-    for (const name of verify) await fs.writeFile(file(root, name), JSON.stringify(config));
-    const nodes = {};
-    const sources = { hosts: ['127.0.0.1'], models: [] };
-    const existing = [];
-    for (const model of models) {
-      const workflow = JSON.parse(await fs.readFile(file(workflows, model.workflow), 'utf8'));
-      for (const type of rules.workflowFacts(workflow).nodes) nodes[type] = {};
-      const files = model.files.map((entry) => ({ ...entry, size: data.length, sha256: digest(data),
-        source: { url: source.url + '/' + entry.name, revision: 'fixture' } }));
-      sources.models.push({ ...model, files });
-      for (const entry of files.slice(1)) {
-        const destination = file(modelDirs[roots[entry.folder]], entry.name);
-        await fs.writeFile(destination, data);
-        existing.push(destination);
-      }
-    }
-    const initial = await Promise.all([...verify.map((name) => file(root, name)), ...existing]
-      .map(async (filename) => [filename, await fs.readFile(filename)]));
-    const fake = await startFakeEngine({ nodes, modelDirs, jobs: {
-      'engine-image': { status: failImage ? { status_str: 'error' } : { status_str: 'success', completed: true } },
-      'engine-video': { status: { status_str: 'success', completed: true } },
-    } });
-    disposers.push(fake.stop);
-    const install = stale ? root : fake.cwd;
-    if (stale) await fs.copyFile(fake.main, file(root, 'main.py'));
-    const studio = await startFakeStudio({ comfyConfig: {
-      url: fake.url, is_remote: false, models_dir: configured, auth_token: config.accessToken,
-    } });
-    disposers.push(studio.stop);
-    const directory = studio.progressDir;
-    const client = await app.readStudio({ origin: studio.url });
-    const original = await client.request('/api/projects/', write('POST', { name: 'Unrelated Film ' + index }));
-    const requestOffset = studio.requests.length;
-    studio.respond('generate_image_api_generate_image_post', () => ({
-      status: 'pending', job_id: 'image-job', metadata: { prompt_id: 'engine-image' },
-    }));
-    studio.respond('generate_shot_video_api_shots_video_post', () => ({
-      status: 'pending', job_id: 'video-job', metadata: { prompt_id: 'engine-video' },
-    }));
-    studio.respond('check_status_api_generate_status__job_id__get', () => ({
-      status: 'completed', image_paths: ['/assets/generated/test.png'],
-    }));
-    studio.respond('check_video_status_api_shots_video_status__job_id__get', () => ({
-      status: 'completed', video_url: '/assets/setup/test.mp4',
-    }));
-    let background;
-    const options = {
-      directory, sources, studio: { origin: studio.url },
-      engine: { probe: async () => ({ folder: install, startedAt: Date.now() - 2000 }) },
-      async inspect(chosen) {
-        const answer = await app.collectCheck(chosen, options);
-        answer.studio.fresh = true; // The fake server runs in-process.
-        return answer;
-      },
-      projectFiles: async () => [],
-      imageUsable: async () => true,
-      prove: async (kind, resource) => ({ path: resource, sha256: digest(data), file: file(root, kind), opens: true }),
-      processIdentity: async () => 'fixture',
-      launch(id) {
-        background = runDownload(id, { directory, sources, ca: source.ca, identity: 'fixture' });
-        return { log: 'fixture.log', failure: background.then(() => null, (error) => error) };
-      },
-    };
-    const agree = (offer, words) => app.saveConsent({ offerId: offer.offerId, words }, directory);
-    const download = async (model) => {
-      const offer = await app.downloadList(model, options);
-      assert.equal(offer.items.length, 1);
-      assert.ok(offer.items[0].destination.startsWith(modelRoot + path.sep), offer.items[0].destination);
-      await agree(offer, 'Download the one listed model file');
-      await app.downloadStart(options);
-      await background;
-      assert.equal((await app.downloadStatus(options)).state, 'finished');
-      assert.equal((await app.status(directory)).download, 'finished');
-      assert.equal((await app.downloadList(model, options)).offerId, null);
-    };
-    const testModel = async (model) => {
-      const offer = await app.testOffer(model, options);
-      assert.deepEqual(offer.items.map((item) => item.model), [model]);
-      await agree(offer, 'Run the one listed local test');
-      const started = await app.testStart(options);
-      assert.equal(started.model, model);
-      return app.testStatus(options);
-    };
-
-    assert.equal((await app.status(directory)).check, 'needed');
-    assert.equal((await app.check(options)).engine.scope, 'local');
-    assert.equal((await app.status(directory)).check, 'passed');
-    if (stale) {
-      const vae = existing.find((name) => name.endsWith('ae.safetensors'));
-      const left = file(configured, path.relative(modelRoot, vae));
-      await fs.rename(vae, left);
-      const report = await app.check(options);
-      const { files } = (await app.collectCheck('image', options)).modelFacts.get('image');
-      assert.deepEqual(files.filter((entry) => entry.report.state === 'not_seen').map((entry) => entry.report.path), [left]);
-      assert.deepEqual(report.settings.map(({ current, needed }) => [current, needed]), [[configured, modelRoot]]);
-      const held = await app.downloadList('image', options);
-      assert.equal(held.offerId, null);
-      assert.equal(held.withheld[0].reason, 'not_seen');
-      await fs.rename(left, vae); // The director moves the file.
-      assert.deepEqual((await app.check(options)).settings, []);
-    }
-    await app.compare(undefined, { ...options, report: () => {} });
-    const sourceOffset = source.requests.length;
-    await download('image');
-    const image = await testModel('image');
-    if (failImage) {
-      assert.equal(image.state, 'failed');
-      const video = await app.downloadList('video', options);
-      assert.equal(video.offerId, null);
-      assert.equal(video.withheld[0].reason, 'image_first');
-      assert.equal(source.requests.length - sourceOffset, 1);
-      assert.equal(studio.count('generate_shot_video_api_shots_video_post'), 0);
-      return;
-    }
-    assert.equal(image.state, 'succeeded');
-    await download('video');
-    assert.equal((await testModel('video')).state, 'succeeded');
-    const complete = await app.finish(options);
-    assert.equal(complete.complete, true);
-    const testId = complete.deletion.project.id;
-    assert.notEqual(testId, original.id);
-    await agree(complete.deletion, 'Delete only this test project and the listed contents');
-    assert.equal((await app.removeTestProject(options)).deleted, true);
-    assert.equal(source.requests.length - sourceOffset, 2);
-
-    // Set the same studio up again from nothing. The files are already there, so only the tests run.
-    for (let run = 1; run < repeats; run++) {
-      await fs.rm(file(directory, 'setup.json'));
-      await app.check(options);
-      await app.compare(undefined, { ...options, report: () => {} });
-      assert.equal((await testModel('image')).state, 'succeeded');
-      assert.equal((await testModel('video')).state, 'succeeded');
-      const again = await app.finish(options);
-      assert.equal(again.complete, true);
-      await agree(again.deletion, 'Delete only this test project and the listed contents');
-      assert.equal((await app.removeTestProject(options)).deleted, true);
-      assert.deepEqual([...studio.projects.keys()], [original.id]);
-    }
-    assert.equal(source.requests.length - sourceOffset, 2, 'repeated setup downloads nothing');
-
-    const allowed = new Set([
-      'create_project_api_projects__post', 'generate_image_api_generate_image_post',
-      'create_shot_api_shots__post', 'generate_shot_video_api_shots_video_post',
-      'delete_project_api_projects__project_id__delete',
-    ]);
-    for (const request of studio.requests.slice(requestOffset)) {
-      if (request.method === 'GET') continue;
-      assert.ok(allowed.has(request.operationId), request.operationId);
-      if (request.method === 'DELETE') assert.equal(request.params.project_id, testId);
-      if (request.body?.project_id) assert.equal(request.body.project_id, testId);
-    }
-    assert.ok(studio.projects.has(original.id));
-    for (const [filename, bytes] of initial) assert.deepEqual(await fs.readFile(filename), bytes, filename);
-    assert.doesNotMatch(await fs.readFile(file(directory, 'setup.json'), 'utf8'), /fixture-private-key/);
-  } finally {
-    for (const dispose of disposers.reverse()) await dispose();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const source = await startFileSource(Object.fromEntries(models.flatMap(({ files }) => files)
+    .map(({ name }) => ['/' + name, { data }])));
+  t.after(source.stop);
+  const own = path.join(root, 'models');
+  const configured = stale ? path.join(root, 'old/models') : own;
+  const modelDirs = {};
+  for (const folder of Object.values(roots)) {
+    modelDirs[folder] = path.join(own, folder);
+    for (const base of [own, configured]) await fs.mkdir(path.join(base, folder), { recursive: true });
   }
+  const untouched = ['settings.json', 'custom-workflow.json', 'unrelated.safetensors'].map((name) => path.join(root, name));
+  for (const file of untouched) await fs.writeFile(file, 'unchanged');
+  const sources = { hosts: ['127.0.0.1'], models: models.map((model) => ({ ...model, files: model.files.map((entry) => ({ ...entry,
+    size: data.length, sha256: digest(data), source: { url: source.url + '/' + entry.name, revision: 'fixture' } })) })) };
+  for (const { files } of sources.models) {
+    for (const entry of files.slice(1)) {
+      const file = path.join(modelDirs[roots[entry.folder]], entry.name);
+      await fs.writeFile(file, data);
+      untouched.push(file);
+    }
+  }
+  const before = await Promise.all(untouched.map((file) => fs.readFile(file)));
+  const engine = await startFakeEngine({ modelDirs });
+  t.after(engine.stop);
+  const studio = await startFakeStudio({ drivers: studioDrivers, comfyConfig: {
+    url: engine.url, is_remote: false, models_dir: configured, auth_token: 'fixture-private-key' } });
+  t.after(studio.stop);
+  const directory = studio.progressDir;
+  if (record) await fs.writeFile(path.join(directory, 'setup.json'), JSON.stringify(record));
+  let background;
+  const options = {
+    directory, sources, studio: { origin: studio.url },
+    engine: { probe: async () => ({ folder: root, startedAt: Date.now() - 2000 }) },
+    storage: async () => ({ path: '/', free: 1e12 }),
+    processIdentity: async () => 'fixture',
+    launch(id) {
+      background = runDownload(id, { directory, sources, ca: source.ca, identity: 'fixture' });
+      return { log: 'fixture.log', failure: background.then(() => null, (error) => error) };
+    },
+  };
+  await fs.writeFile(path.join(root, 'main.py'), '');
+  return {
+    own, configured, modelDirs, source, studio, directory, options,
+    finished: () => background,
+    async verifyUntouched() {
+      for (const [index, file] of untouched.entries()) assert.deepEqual(await fs.readFile(file), before[index], file);
+      for (const [url, log] of [['studio', studio.requests],
+        ['engine', (await fs.readFile(engine.log, 'utf8')).trim().split('\n').map(JSON.parse)]]) {
+        assert.ok(log.length && log.every(({ method }) => method === 'GET'), url);
+      }
+      assert.doesNotMatch(await fs.readFile(path.join(directory, 'setup.json'), 'utf8'), /fixture-private-key/);
+    },
+  };
 }
 
-test('ten full scripted setup sessions preserve unrelated project, settings, workflow, and model data', async (t) => {
-  const source = await startFileSource(Object.fromEntries(models.flatMap(({ files }) => files)
-    .map(({ name }) => ['/' + name, { data }])));
-  t.after(source.stop);
-  for (let index = 0; index < 10; index++) await trial(t, source, index);
-  await trial(t, source, 10, { failImage: true });
-  await trial(t, source, 11, { repeats: 10 });
+async function download(computer, model) {
+  const { directory, options, own, finished } = computer;
+  const offer = await app.downloadList(model, options);
+  assert.deepEqual(offer.items.map((item) => item.model), [model]);
+  assert.deepEqual([offer.withheld, offer.fit.verdict], [[], 'not_proven']);
+  assert.ok(offer.items[0].destination.startsWith(own + path.sep), offer.items[0].destination);
+  await app.saveConsent({ offerId: offer.offerId, words: 'Download the one listed model file' }, directory);
+  await app.downloadStart(options);
+  await finished();
+  assert.equal((await app.downloadStatus(options)).state, 'finished');
+  assert.equal((await app.status(directory)).download, 'finished');
+  assert.equal((await app.downloadList(model, options)).offerId, null);
+}
+
+test('each starter model is downloaded on its own, the video model before the image model', async (t) => {
+  const computer = await computerWithoutModels(t);
+  const { directory, options, source } = computer;
+  assert.equal((await app.check(options)).check, 'passed');
+  await app.compare(undefined, { ...options, report: () => {} });
+  await download(computer, 'video');
+  assert.equal(source.requests.length, 1);
+  assert.equal((await app.downloadList('image', options)).items.length, 1, 'the image model is still offered');
+  await download(computer, 'image');
+  assert.equal(source.requests.length, 2);
+  const record = rules.readRecord(directory);
+  assert.deepEqual([record.models, record.testProject], [{ image: {}, video: {} }, undefined]);
+  await computer.verifyUntouched();
 });
 
-test('setup with the models folder of an older install in the settings still confirms both models', async (t) => {
-  const source = await startFileSource(Object.fromEntries(models.flatMap(({ files }) => files)
-    .map(({ name }) => ['/' + name, { data }])));
-  t.after(source.stop);
-  await trial(t, source, 12, { stale: true });
+test('a file left in the folder of an older install is moved by the director, not downloaded again', async (t) => {
+  const computer = await computerWithoutModels(t, { stale: true });
+  const { own, configured, options } = computer;
+  const inPlace = path.join(own, 'vae', 'ae.safetensors');
+  const left = path.join(configured, 'vae', 'ae.safetensors');
+  await fs.rename(inPlace, left);
+  assert.deepEqual((await app.check(options)).settings.map(({ current, needed }) => [current, needed]), [[configured, own]]);
+  const held = await app.downloadList('image', options);
+  assert.equal(held.offerId, null);
+  assert.deepEqual(held.withheld, [{ model: 'image', reason: 'not_seen', files: [{ name: 'ae.safetensors', blocked: null, path: left }] }]);
+  await fs.rename(left, inPlace);
+  assert.deepEqual((await app.check(options)).settings, []);
+  await app.compare(undefined, { ...options, report: () => {} });
+  await download(computer, 'image');
+  await computer.verifyUntouched();
+});
+
+test('a record of the older setup keeps its tests and its test project through a check and a download', async (t) => {
+  const record = previousRecords().finished;
+  const computer = await computerWithoutModels(t, { record });
+  const { directory, options } = computer;
+  await app.check(options);
+  await app.compare(undefined, { ...options, report: () => {} });
+  await download(computer, 'video');
+  const saved = rules.readRecord(directory);
+  for (const field of ['startedAt', 'completedAt', 'models', 'testProject']) assert.deepEqual(saved[field], record[field], field);
+  assert.deepEqual(saved.consents.slice(0, record.consents.length), record.consents);
+  assert.equal(computer.studio.count('delete_project_api_projects__project_id__delete'), 0);
 });

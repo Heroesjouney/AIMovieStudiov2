@@ -48,6 +48,9 @@ test('a skip needs the words of the director, and unknown input is refused', asy
   const f = await fixture(t);
   for (const [args, input] of [
     [['unknown']], [['status', '--model', 'video']], [['check', '--model', 'image']],
+    [['test', 'offer']], [['test', 'start']], [['test', 'status']], [['test', 'wait']], [['test', 'cancel']],
+    [['finish']], [['remove-test-project']], [['download', 'list']], [['download', 'list', '--model', 'sound']],
+    [['answer'], { answer: 'video_plays', value: true, words: 'Yes' }],
     [['skip-check'], {}], [['skip-check'], { words: ' ' }], [['skip-check'], { words: 'Skip', extra: true }],
     [['answer'], { answer: 'just_launch', words: 'Cloud only' }],
     [['answer'], { answer: 'decline_continue', words: 'Later' }],

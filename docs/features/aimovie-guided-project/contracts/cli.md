@@ -170,6 +170,7 @@ Input: `{"words"}`. Output: `{"check": "skipped"}`. Covers every film on this co
 
 - `verdict` and `reason` have the values of the setup contract §4. When the verdict is not `fits`, the agent says before asking for consent that this computer is not proven to run the model.
 - The video model no longer waits for the image model: the `withheld` reason `image_first` and the code `model.image_first` are gone.
+- `withheld[].files[]` with the reason `not_seen` also has `path`, because `check` no longer lists single files.
 - The rules for consent, source, size, checksum, and free space do not change.
 
 ## 3. Journal commands (`progress.cjs`)

@@ -74,68 +74,6 @@ test('a program that is not Python never passes as a local ComfyUI', { skip: !un
   assert.deepEqual(report.scopeReasons, ['program']);
 });
 
-test('result files are opened for real before a model is confirmed', { skip: !has('ffmpeg', '-version') }, async (t) => {
-  const root = await folder(t, 'aimovie-real-media-');
-  const before = process.env.AIMOVIE_ROOT;
-  process.env.AIMOVIE_ROOT = root;
-  t.after(() => {
-    if (before === undefined) delete process.env.AIMOVIE_ROOT;
-    else process.env.AIMOVIE_ROOT = before;
-  });
-  const assets = join(root, 'backend/assets/generated');
-  await fs.mkdir(assets, { recursive: true });
-  const good = join(assets, 'good.png');
-  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x64', '-frames:v', '1', good]).status, 0);
-  const picture = await fs.readFile(good);
-  await fs.writeFile(join(assets, 'broken.png'), picture.subarray(0, 60));
-  await fs.writeFile(join(assets, 'clip.mp4'), 'a clip');
-  await fs.writeFile(join(root, 'backend/secret.png'), picture);
-  await fs.symlink(join(root, 'backend/secret.png'), join(assets, 'linked.png'));
-
-  for (const [model, name, lastFrame, state] of [
-    ['image', 'good.png', null, 'succeeded'],
-    ['image', 'broken.png', null, 'failed'],
-    ['image', 'absent.png', null, 'failed'],
-    ['image', 'linked.png', null, 'failed'],
-    ['image', '../../secret.png', null, 'failed'],
-    ['video', 'clip.mp4', '/assets/generated/good.png', 'succeeded'],
-    ['video', 'clip.mp4', null, 'awaiting_director'],
-  ]) {
-    const studio = await startFakeStudio();
-    t.after(studio.stop);
-    const client = await app.readStudio({ origin: studio.url });
-    const send = (method, resource, body) => client.request(resource, { method, body });
-    const project = await send('POST', '/api/projects/', { name: 'AI Movie Studio Setup Test' });
-    const shot = await send('POST', '/api/shots/', { project_id: project.id, name: 'Setup video test' });
-    if (lastFrame) await send('PUT', '/api/shots/' + project.id + '/' + shot.id, { last_frame_path: lastFrame });
-    const resource = '/assets/generated/' + name;
-    studio.respond('check_status_api_generate_status__job_id__get',
-      () => ({ status: 'completed', image_paths: [resource] }));
-    studio.respond('check_video_status_api_shots_video_status__job_id__get',
-      () => ({ status: 'completed', video_url: resource }));
-    const at = new Date().toISOString();
-    const consentId = 'consent-' + randomUUID();
-    await rules.updateRecord((record) => {
-      record.consents.push({ id: consentId, kind: 'test', at, words: 'Yes', items: [
-        { model, studioModelId: model === 'image' ? 'z_image' : 'ltx_video_2_3', usedAt: at }] });
-      record.testProject = { id: project.id, name: project.name, requestedAt: at, createdAt: project.created_at };
-      record.models[model].test = { id: 'test-' + randomUUID(), consentId, state: 'running', startedAt: at,
-        waitFrom: at, engineJobId: 'engine-job', studioJobId: 'studio-job',
-        ...(model === 'video' ? { shotId: shot.id } : {}) };
-    }, studio.progressDir);
-    const request = async (path) => path === '/queue' ? { queue_running: [], queue_pending: [] }
-      : { 'engine-job': { status: { completed: true, status_str: 'success' } } };
-    const report = await app.testStatus({ directory: studio.progressDir,
-      services: async () => ({ studio: client, observed: { state: 'running', scope: 'local', request } }) });
-    assert.equal(report.state, state, name + ' ' + lastFrame);
-    if (model === 'image') {
-      const saved = (await client.request('/api/shots/' + project.id)).filter((row) => row.frame_image_path);
-      assert.deepEqual(saved.map((row) => [row.frame_image_path, Boolean(row.hidden)]),
-        state === 'succeeded' ? [[resource, false]] : []);
-    }
-  }
-});
-
 test('the real download worker starts on its own and refuses a file outside the approved list', async (t) => {
   const directory = await folder(t, 'aimovie-real-worker-');
   const entry = { name: 'not-approved.safetensors', size: 10, sha256: null, access: 'open',

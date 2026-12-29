@@ -122,16 +122,15 @@ test('a linked model file is compared through its link and then counts as instal
 });
 
 test('a replacement of another size ends the confirmation of its model only', async (t) => {
-  const { compare, finish } = load();
+  const { compare } = load();
   const [{ name }] = rules.readSources().models[0].files;
   const { directory, path } = await confirmedModel(t, name);
   await fs.writeFile(path, 'another size');
   const files = [{ entry: { name, size: 5, sha256: digest('good!') }, disk: { path } }];
   const options = { report: () => {}, inspect: async () => ({ directory, modelFacts: new Map([['image', { files }]]) }) };
   assert.deepEqual((await compare('image', options)).files, [{ name, checksum: 'mismatch' }]);
-  const report = await finish({ directory });
-  assert.equal(report.complete, false);
-  assert.deepEqual(report.models, { image: { confirmed: false, reason: 'file_changed' }, video: { confirmed: true } });
+  const { image, video } = rules.readRecord(directory).models;
+  assert.deepEqual([image.confirmation, image.removal.reason, Boolean(video.confirmation)], [undefined, 'file_changed', true]);
   const saved = await fs.readFile(join(directory, 'setup.json'), 'utf8');
   assert.deepEqual((await compare('image', options)).files, [{ name, checksum: 'mismatch' }]);
   assert.equal(await fs.readFile(join(directory, 'setup.json'), 'utf8'), saved, 'nothing more to write');

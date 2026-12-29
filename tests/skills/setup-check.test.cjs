@@ -246,12 +246,7 @@ async function oldInstall(t, { unreadable } = {}) {
   t.after(studio.stop);
   const options = { directory: studio.progressDir, studio: { origin: studio.url }, report: () => {},
     sources: { ...all, models: all.models.map((model) => model.id === 'image' ? { ...spec, files } : model) },
-    engine: { probe: async () => ({ folder: join(root, 'ComfyUI'), startedAt: Date.now() - 1000 }) },
-    async inspect(chosen) {
-      const context = await load().collectCheck(chosen, options);
-      context.studio.fresh = true; // The fake server runs in-process.
-      return context;
-    } };
+    engine: { probe: async () => ({ folder: join(root, 'ComfyUI'), startedAt: Date.now() - 1000 }) } };
   const move = async () => {
     for (const { folder, name } of files) {
       await fs.rename(join(stale, names[folder], name), join(own, names[folder], name));
@@ -266,7 +261,7 @@ async function fileStates(options, model = 'image') {
 }
 
 test('files left in the folder of an older install are named with the setting behind them', async (t) => {
-  const { check, compare, downloadList, testOffer } = load();
+  const { check, compare, downloadList } = load();
   const { own, stale, files, options, move } = await oldInstall(t);
   await compare('image', options);
   const report = await check(options);
@@ -277,12 +272,6 @@ test('files left in the folder of an older install are named with the setting be
   assert.equal(report.settings[0].current, stale);
   assert.equal(report.settings[0].needed, own);
   assert.match(report.settings[0].where, /Settings/);
-  await assert.rejects(testOffer('image', options), (error) => {
-    assert.equal(error.code, 'model.not_ready');
-    assert.deepEqual(error.details.files.map(({ name, state }) => [name, state]).sort(),
-      files.map(({ name }) => [name, 'not_seen']).sort());
-    return true;
-  });
   const list = await downloadList('image', options);
   assert.equal(list.offerId, null);
   assert.deepEqual(list.items, []);
@@ -297,18 +286,14 @@ test('files left in the folder of an older install are named with the setting be
 });
 
 test('a file list that the engine did not return proves nothing but is still named', async (t) => {
-  const { check, compare, testOffer } = load();
+  const { check, compare } = load();
   const { files, options, move } = await oldInstall(t, { unreadable: 'vae' });
   await move();
   await compare('image', options);
-  const report = await check(options);
   const { name } = files.find(({ folder }) => folder === 'vae');
-  assert.deepEqual(report.settings, []);
-  await assert.rejects(testOffer('image', options), (error) => {
-    assert.equal(error.code, 'model.not_ready');
-    assert.deepEqual(error.details.files.map((file) => file.name), [name]);
-    return true;
-  });
+  const context = await load().collectCheck('image', options);
+  assert.deepEqual(context.modelFacts.get('image').files.filter(({ seen }) => seen === undefined).map(({ entry }) => entry.name), [name]);
+  assert.deepEqual((await check(options)).settings, []);
 });
 
 test('the video text encoder is found in the older clip folder', async (t) => {
@@ -329,18 +314,14 @@ test('the video text encoder is found in the older clip folder', async (t) => {
   assert.equal(states.find(({ name }) => name === encoder.name).state, 'not_compared');
 });
 
-test('a studio in Docker is told which engine address it needs, and no agreement is spent', async (t) => {
-  const { check, downloadList, testStart } = load();
+test('a studio in Docker is told which engine address it needs', async (t) => {
+  const { check, downloadList } = load();
   const engine = await startFakeEngine();
   t.after(engine.stop);
   const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: '' } });
   t.after(studio.stop);
   const options = { directory: studio.progressDir, studio: { origin: studio.url },
     engine: { docker: true, probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } };
-  await updateRecord((record) => {
-    record.consents.push({ id: 'consent-00000000-0000-4000-8000-000000000001', kind: 'test',
-      at: new Date().toISOString(), words: 'Run the test', items: [{ model: 'image', studioModelId: 'z_image' }] });
-  }, studio.progressDir);
   const report = await check(options);
   assert.equal(report.engine.scope, 'unconfirmed');
   assert.equal(report.settings.length, 1);
@@ -349,13 +330,10 @@ test('a studio in Docker is told which engine address it needs, and no agreement
   assert.match(report.settings[0].where, /Settings/);
   assert.equal(report.engine.ask, null);
   assert.match(report.problems[0].fix, /address/i);
-  for (const command of [() => downloadList(undefined, options), () => testStart(options)]) {
-    await assert.rejects(command, (error) => {
-      assert.equal(error.code, 'engine.not_local');
-      assert.deepEqual(error.details.facts, ['address']);
-      return true;
-    });
-  }
-  assert.equal(readRecord(studio.progressDir).consents[0].items[0].usedAt, undefined);
+  await assert.rejects(downloadList('image', options), (error) => {
+    assert.equal(error.code, 'engine.not_local');
+    assert.deepEqual(error.details.facts, ['address']);
+    return true;
+  });
   assert.ok(studio.requests.every((request) => request.method === 'GET'));
 });

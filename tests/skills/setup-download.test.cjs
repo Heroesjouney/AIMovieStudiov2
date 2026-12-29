@@ -26,7 +26,7 @@ test('no request precedes consent, and stop resumes the same offer without a sec
     sha256: createHash('sha256').update(data).digest('hex') };
   const ctx = {
     directory, state: 'running', observed: { scope: 'local' },
-    modelFacts: new Map([['image', { verdict: { verdict: 'not_proven' }, files: [
+    modelFacts: new Map([['image', { verdict: { verdict: 'not_proven', reason: 'need_not_established', memory: { needed: null, available: 16e9 } }, files: [
       { entry: file, directories: [directory], report: { state: 'missing', blocked: null } },
     ] }]]),
   };
@@ -49,6 +49,7 @@ test('no request precedes consent, and stop resumes the same offer without a sec
   assert.equal(withheld.volumes[0].missing, 2253);
   const offer = await downloadList('image', options);
   assert.equal(offer.items[0].destination, join(directory, file.name));
+  assert.deepEqual(offer.fit, { verdict: 'not_proven', reason: 'need_not_established', memory: { needed: null, available: 16e9 } });
   await assert.rejects(downloadStart(options), { code: 'consent.required' });
   assert.deepEqual(source.requests, []);
   await saveConsent({ offerId: offer.offerId, words: 'Download the image weights' }, directory);
@@ -81,7 +82,7 @@ test('too little free space refuses the start and a recycled PID is never signal
     launch: () => assert.fail('download unexpectedly launched'),
     signal: () => assert.fail('an unrelated process was signalled'),
   };
-  await assert.rejects(downloadList(undefined, options), { code: 'engine.not_responding' });
+  await assert.rejects(downloadList('image', options), { code: 'engine.not_responding' });
   await assert.rejects(downloadStart({ ...options, inspect: async () => ({
     directory, state: 'running', observed: { scope: 'remote', scopeReasons: ['address'] },
   }) }), { code: 'engine.not_local' });
@@ -89,7 +90,7 @@ test('too little free space refuses the start and a recycled PID is never signal
 
   const now = new Date().toISOString();
   await rules.updateRecord((record) => {
-    const offer = rules.storeOffer(record, 'download', [{ name: 'fixture.safetensors', size: 1,
+    const offer = rules.storeOffer(record, [{ name: 'fixture.safetensors', size: 1,
       source: 'https://example.test/fixture', destination: join(directory, 'fixture.safetensors') }], now);
     const { consentId } = rules.acceptOffer(record, offer.id, 'Yes', now);
     record.download = { id: 'download-38ce6ee0-b8b1-4fff-856e-fc23e33efe94', consentId, startedAt: now,
@@ -159,11 +160,6 @@ test('a stale models setting never sends files past the folders of the running e
     return true;
   });
 
-  await rules.updateRecord((record) => {
-    record.models.image.confirmation = { at: new Date().toISOString(), studioModelId: 'z_image', provenBy: 'tool',
-      testId: 'test-00000000-0000-4000-8000-000000000001',
-      result: { path: '/assets/generated/x.png', sha256: 'a'.repeat(64) } };
-  }, studio.progressDir);
   assert.ok(inside(await downloadList('video', options), own), 'a stale checkpoints folder comes later too');
 });
 
@@ -175,11 +171,6 @@ test('the video text encoder goes to the older clip folder only when it is the o
   for (const folder of ['clip', 'checkpoints']) await fs.mkdir(join(models, folder), { recursive: true });
   const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: models } });
   t.after(studio.stop);
-  await rules.updateRecord((record) => {
-    record.models.image.confirmation = { at: new Date().toISOString(), studioModelId: 'z_image', provenBy: 'tool',
-      testId: 'test-00000000-0000-4000-8000-000000000001',
-      result: { path: '/assets/generated/x.png', sha256: 'a'.repeat(64) } };
-  }, studio.progressDir);
   const { name } = rules.readSources().models[1].files.find(({ folder }) => folder === 'text_encoders');
   const destination = async () => (await downloadList('video', { directory: studio.progressDir,
     studio: { origin: studio.url }, storage: async () => ({ path: '/', free: 1e12 }),
