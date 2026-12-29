@@ -45,7 +45,7 @@
 | [T35](./35-work-outside-plan.md) | Keep changes outside the plan away from planned steps | app | neskor | M | T34 | done | COMMIT |
 | [T36](./36-continuation-record.md) | Keep the planned step and the source shot of a continuation | app | neskor | M | T30, T35 | done | COMMIT |
 | [T37](./37-studio-description.md) | Accept the first description that the studio writes | app | neskor | S | T34 | done | COMMIT |
-| [T38](./38-full-losses.md) | Name every loss and keep the previous state | app | neskor | M | T23 | todo | — |
+| [T38](./38-full-losses.md) | Name every loss and keep the previous state | app | neskor | M | T23 | done | COMMIT |
 | [T39](./39-results-and-reasons.md) | Collect every saved result and report the real outcome | app | neskor | M | T24, T25, T32 | todo | — |
 | [T40](./40-locked-films.md) | Unlock undated films, angles, and repeated exports | app | neskor | M | T29, T31, T32 | todo | — |
 

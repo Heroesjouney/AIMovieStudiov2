@@ -329,6 +329,23 @@ function recordMedia(record) {
     .filter((file) => typeof file === 'string' && file.startsWith('/assets/'));
 }
 
+// Every file the studio keeps in the film's folder, and its edit.
+async function filmFiles(projectId) {
+  const list = async (name, field) => (await call(name, { project_id: projectId }))[field] ?? [];
+  const [images, videos, sounds, voices, foley, renders, timeline] = await Promise.all([
+    list('list_images', 'images'), list('list_videos', 'videos'), list('list_audio_files', 'files'),
+    list('list_audio_references', 'files'), list('list_foley_videos', 'videos'), list('list_renders', 'renders'),
+    call('get_timeline', { project_id: projectId }),
+  ]);
+  return {
+    media: [...images.map(({ image_url: file }) => file), ...[...videos, ...renders].map(({ video_url: file }) => file),
+      ...sounds.map(({ audio_url: file }) => file),
+      ...voices.map(({ filename }) => storedFile(projectId, uploadFolders.upload_audio_reference, filename)),
+      ...foley.map(({ filename }) => storedFile(projectId, uploadFolders.upload_foley_video, filename))],
+    timeline: editClips(timeline).length ? timeline : null,
+  };
+}
+
 // Everything the studio removes together with the named object.
 async function deletionScope(name, projectId, args, objects) {
   const fields = { ...args.query, ...args.body, ...args.path };
@@ -356,6 +373,11 @@ async function deletionScope(name, projectId, args, objects) {
   } else {
     const target = objects.find(({ type }) => ['shot', 'asset'].includes(type));
     if (target && name !== 'delete_video_take') rows.push({ type: target.type, record: await readFilmObject(projectId, target) });
+  }
+  if (name === 'delete_project') {
+    const files = await filmFiles(projectId);
+    media.push(...files.media);
+    if (files.timeline) rows.push({ type: 'edit', record: { ...files.timeline, id: projectId } });
   }
   media.push(...rows.flatMap(({ record }) => recordMedia(record)));
   const losses = rows.filter(({ record }) => record)
@@ -388,6 +410,21 @@ function actionObjects(name, projectId, args, startingShot) {
 
 function referenceTarget(name, references) {
   return stepChecks[name] === 'references_linked' ? references.find(({ type }) => type === 'scene' || type === 'shot') : undefined;
+}
+
+// The part of several shots that one operation changes, so that it can be restored.
+async function shotsState(name, projectId, args) {
+  if (!['sync_recipe_to_shots', 'reorder_shots'].includes(name)) return null;
+  const value = await call('list_shots', { project_id: projectId });
+  const shots = Array.isArray(value) ? value : value.shots ?? [];
+  if (name === 'reorder_shots') return { shotIds: shots.map(({ id }) => id) };
+  return { shots: shots.filter(({ scene_id: sceneId }) => sceneId === args.path?.scene_id)
+    .map(({ id, assets }) => ({ id, assets: assets ?? [] })) };
+}
+
+function movedShots(before, order) {
+  const next = [...order, ...before.filter((id) => !order.includes(id))];
+  return before.filter((id, index) => next[index] !== id);
 }
 
 async function previousState(name, projectId, references, project) {
@@ -639,8 +676,10 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   const request = { key: data?.key, ...project, kind, modelId: remoteCaption ? captionModel : modelId, stepId: step?.id ?? null,
     object: target, objects: affected, operation: name, loses: losses, session, count };
   if (!kind && !generation) {
-    assertAvailable(data, request);
-    return { project, data, step, before, objects };
+    const several = await shotsState(name, projectId, args);
+    const changed = several?.shots?.map(({ id }) => id) ?? (several ? movedShots(several.shotIds, args.body) : []);
+    assertAvailable(data, { ...request, objects: [...affected, ...changed.map((id) => ({ type: 'shot', id }))] });
+    return { project, data, step, before, objects, several };
   }
   if (!data) {
     journal.requireConsent({ consents: [] }, request);
@@ -867,7 +906,8 @@ async function recordMutation(name, args, decision, result) {
     const before = /^(?:create_|upload_)/.test(name) ? null : decision.before;
     const change = {
       operation: name, object: target,
-      ...(target?.type === 'edit' ? timelineChange(before, after) : shallowChange(before, after, args.body)),
+      ...(decision.several ? { before: decision.several, after: await shotsState(name, projectId, args) }
+        : target?.type === 'edit' ? timelineChange(before, after) : shallowChange(before, after, args.body)),
     };
     const links = target && ['scene', 'shot', 'asset', 'take'].includes(target.type)
       ? { [target.type + 'Id']: target.id } : {};

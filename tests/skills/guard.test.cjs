@@ -231,3 +231,58 @@ for (const [operation, folder] of [['delete_image', 'images'], ['delete_video', 
     assert.equal(film.fake.requests.filter(({ method }) => method === 'DELETE').length, 0);
   });
 }
+
+test('consent to delete a film names its edit and every file, and ends when they change', async (t) => {
+  const film = await localFilm(t);
+  const files = ['audio/one/rain.wav', 'images/sky.png', 'videos/raw.mp4', 'audio_references/voice.wav',
+    'foley_videos/steps.mp4', 'renders/film.mp4'].map((name) => '/assets/forest/' + name);
+  for (const file of files) film.fake.media.set(file, Buffer.from(file));
+  const edit = { videoTracks: [{ id: 'v', clips: [{ id: 'c', startTime: 0 }] }], audioTracks: [] };
+  film.fake.timelines.set('forest', edit);
+  const request = [['call', 'delete_project'], {}];
+  const refusal = await film.fails('consent.required', ...request);
+  assert.deepEqual(ids(refusal.consent.items[0].loses),
+    ['edit:forest', 'project:forest', ...files.map((file) => 'media:' + file)].sort());
+  await film.consent(refusal);
+  edit.videoTracks[0].clips[0].startTime = 2;
+  const again = await film.fails('consent.required', ...request);
+  assert.deepEqual(again.reasons, ['loss_changed']);
+  await film.consent(again);
+  film.fake.media.set(files[0], Buffer.from('new rain'));
+  assert.deepEqual((await film.fails('consent.required', ...request)).reasons, ['loss_changed']);
+  assert.equal(film.fake.projects.size, 1);
+});
+
+function twoShots(film) {
+  const old = [{ asset_id: 'lamp', retention: 'fully_preserved' }];
+  film.fake.scenes.set('forest', new Map([['scene', { id: 'scene', name: 'Scene',
+    reference_assets: [{ asset_id: 'hero', retention: 'fully_preserved' }] }]]));
+  film.fake.shots.set('forest', new Map([['a', 'scene'], ['b', 'scene'], ['c', 'other']].map(([id, scene_id]) =>
+    [id, { id, project_id: 'forest', scene_id, assets: old, video_takes: [] }])));
+  return old;
+}
+
+test('syncing a scene records the old references of each shot and respects their reservations', async (t) => {
+  const film = await localFilm(t);
+  const old = twoShots(film);
+  const request = [['call', 'sync_recipe_to_shots'], { path: { scene_id: 'scene' } }];
+  const { change } = await film.ok(...request);
+  assert.deepEqual(change.object, { type: 'scene', id: 'scene' });
+  assert.deepEqual(change.before, { shots: [{ id: 'a', assets: old }, { id: 'b', assets: old }] });
+  assert.deepEqual(change.after.shots.map(({ id, assets }) => [id, assets[0].asset_id]), [['a', 'hero'], ['b', 'hero']]);
+  const { operation, before } = (await film.read()).history.at(-1);
+  assert.deepEqual([operation, before], ['sync_recipe_to_shots', change.before]);
+  await film.ok(['job', 'generate_shot_video'], { body: { shot_id: 'b', prompt: 'Fog' } }, ['--submit-only', '--session', 'two']);
+  assert.equal((await film.fails('reservation.conflict', ...request)).reservation.session, 'two');
+  assert.equal(film.fake.count('sync_recipe_to_shots_api_scenes__project_id___scene_id__sync_recipe_post'), 1);
+});
+
+test('reordering records the old order so that it can be restored', async (t) => {
+  const film = await localFilm(t);
+  twoShots(film);
+  const { change } = await film.ok(['call', 'reorder_shots'], { body: ['c', 'a'] });
+  assert.deepEqual([change.before, change.after], [{ shotIds: ['a', 'b', 'c'] }, { shotIds: ['c', 'a', 'b'] }]);
+  await film.ok(['job', 'generate_shot_video'], { body: { shot_id: 'b', prompt: 'Fog' } }, ['--submit-only', '--session', 'two']);
+  await film.fails('reservation.conflict', ['call', 'reorder_shots'], { body: change.before.shotIds });
+  assert.deepEqual([...film.fake.shots.get('forest').keys()], ['c', 'a', 'b']);
+});

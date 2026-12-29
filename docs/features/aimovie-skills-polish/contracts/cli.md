@@ -283,7 +283,8 @@ Classes of the current studio operations. An operation in "depends on data" gets
 Data rules:
 
 - `update_shot`, `update_asset`, and `save_generated_image` lose work when they replace an image or video that is already there. Text, links, and take selection are safe.
-- A deletion names everything that goes with the object: the scenes, shots, library items, and media files under it. All of them are reserved, so the deletion is refused while another session works on any of them.
+- A deletion names everything that goes with the object: the scenes, shots, library items, and media files under it. For a film that also means the edit and every sound, image, video, voice reference, Foley video, and rendered film in its folder. All of them are reserved, so the deletion is refused while another session works on any of them.
+- `sync_recipe_to_shots` and `reorder_shots` change several shots. They are refused while another session holds one of those shots. `change.before` keeps the old references of each shot as `shots`, or the old order as `shotIds`; to undo, send them back with `update_shot` or `reorder_shots`.
 - A deleted or replaced file is named by its path and content. If the file changes after consent, new consent is needed.
 - `generate_camera_angles` works on its shot. It and `update_shot` lose the saved angles they replace. `generate_shot_variation` makes a new shot and loses nothing.
 - `upload_audio_reference` and `upload_foley_video` lose work when the film already has a file with the same name, because the studio replaces it.

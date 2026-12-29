@@ -101,6 +101,20 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
     return '"' + versions.get(content) + '"';
   }
 
+  function listFiles(projectId, folder, describe) {
+    const prefix = `/assets/${projectId}/${folder}/`;
+    return [...media.keys()].filter((file) => file.startsWith(prefix))
+      .map((file) => ({ filename: file.split('/').at(-1), ...describe?.(file) }));
+  }
+  const fileLists = {
+    list_images: ['images', 'images', (file) => ({ image_url: file })],
+    list_videos: ['videos', 'videos', (file) => ({ video_url: file })],
+    list_audio_files: ['files', 'audio', (file) => ({ audio_url: file })],
+    list_audio_references: ['files', 'audio_references'],
+    list_foley_videos: ['videos', 'foley_videos'],
+    list_renders: ['renders', 'renders', (file) => ({ video_url: file })],
+  };
+
   // Like the real studio, a saved library image gets its description later, in the background.
   const captions = new Set();
   function saveGenerated({ project_id: projectId, image_url, asset_type: type, name, description, prompt, asset_id: known }) {
@@ -178,6 +192,23 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
       return { status: 'deleted', project_id: id };
     }
     if (operationId.startsWith('save_generated_image_')) return saveGenerated(body);
+    const files = fileLists[operationId.split('_api_')[0]];
+    if (files) {
+      const projectId = params.project_id ?? query.project_id;
+      return { project_id: projectId, [files[0]]: listFiles(projectId, files[1], files[2]) };
+    }
+    if (operationId.startsWith('sync_recipe_to_shots_')) {
+      const { reference_assets: references = [] } = findOrFail(rows(scenes, params.project_id), params.scene_id);
+      const synced = [...rows(shots, params.project_id).values()].filter(({ scene_id }) => scene_id === params.scene_id);
+      for (const shot of synced) shot.assets = structuredClone(references);
+      return { status: 'ok', updated_count: synced.length };
+    }
+    if (operationId.startsWith('reorder_shots_')) {
+      const collection = rows(shots, params.project_id);
+      const ordered = [...body.filter((id) => collection.has(id)), ...[...collection.keys()].filter((id) => !body.includes(id))];
+      shots.set(params.project_id, new Map(ordered.map((id) => [id, collection.get(id)])));
+      return { status: 'ok', count: ordered.length };
+    }
     if (operationId.startsWith('get_timeline_')) {
       return timelines.get(params.project_id) ?? {
         projectId: params.project_id, fps: 24,

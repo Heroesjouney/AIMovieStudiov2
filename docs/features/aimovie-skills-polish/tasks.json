@@ -840,7 +840,7 @@
         "tests/skills/recording.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/38-full-losses.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T39",
