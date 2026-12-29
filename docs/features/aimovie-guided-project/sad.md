@@ -913,9 +913,10 @@ ADR files live under `docs/features/aimovie-guided-project/adr/NNNN-<title>.md`.
 
 | Risk / debt | Severity | Mitigation | Owner |
 |---|---|---|---|
-| The director still has to ask what comes next, because leading the conversation depends on the agent | High | The tool returns the current and next step with every result; three live runs before merge | neskor |
+| The director still has to ask what comes next, because leading the conversation depends on the agent | High | The tool returns the current step and a ready next move with every result; three live runs before merge | neskor |
 | The agent records a skip or approval that the director did not give | Medium | The words stay visible in the history; paid, deleting, and overwriting work still needs consent | neskor |
 | The agent writes files by hand outside the film folder | Medium | The tool gives the path; misplaced files are reported afterwards (AC-24) | neskor |
+| The agent changes the film past the tool, by calling the studio's API directly or editing its storage | Medium | The instructions forbid it; the next look at the film works out the position from the real results, and storyboards and takes still need the director's approval | neskor |
 | Deleting the studio folder or running `git clean -fdx` deletes every film folder and journal | High | The instructions forbid that command and name the folder before the studio is removed. Backup is a non-goal (spec §3) | neskor |
 | Identifying the engine on Windows is not proven. Windows does not easily show the folder in which a program was started | High | Use the program's command line and location; if that is not enough, ask for the ComfyUI folder and verify it. Confirm in the live run | neskor |
 | The order check adds several reads before each operation | Medium | One set of reads per command, and the timed test in QG-3 | neskor |

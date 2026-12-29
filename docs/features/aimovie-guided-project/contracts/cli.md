@@ -71,6 +71,21 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 | `take_missing`, `take_not_approved` | 9 | `shotId`, and `takeIds` for the second |
 | `not_exported`, `scene_not_exported` | 10 | `scene` for the second |
 
+### Next move
+
+Wherever a `studio.cjs` command returns `position`, it also returns `nextMove`, so that the agent does not have to work out the next step itself:
+
+```json
+{"flowStep": 8, "scene": {"sceneId": "s2", "name": "River"}, "skill": "aimovie-director", "reason": "storyboard_not_approved", "ask": "decide"}
+```
+
+- `flowStep` and `scene` are those of `position`. In `flow.step_missing` they are those of the first `missing` step, which may belong to another scene than `position`.
+- `skill` is the skill that leads this step: `aimovie-start` for 2, `aimovie-guide` for 3 to 5, `aimovie-director` for 6 and 8, `aimovie-cli` for 7, 9, and 10.
+- `reason` is the first `needs[].reason` of that step.
+- `ask` is `decide` when the step waits for the director's own decision: `studio_check_open`, `idea_not_approved`, `plan_not_approved`, `references_not_answered`, `storyboard_not_approved`, `take_not_approved`. Otherwise it is `agree`: the agent proposes the work and starts once the director agrees.
+- It is `null` when `position` is `null` or the film is finished. It holds codes, not text for the director; the agent says it in the director's language.
+- It is only advice. It is worked out by `flow.cjs`, never stored, and never counts as a decision, a skip, or consent.
+
 ### Missing step
 
 Refusals and `review` list missing steps as:
@@ -625,6 +640,7 @@ If the studio does not answer, the order cannot be checked, and the command ends
       {"flowStep": 7, "scene": {"sceneId": "s2", "name": "River"}, "needs": [{"reason": "references_not_answered"}], "canSkip": true, "extents": ["scene", "film"]},
       {"flowStep": 8, "scene": {"sceneId": "s2", "name": "River"}, "needs": [{"reason": "no_shots"}], "canSkip": true, "extents": ["scene", "film"]}
     ],
+    "nextMove": {"flowStep": 7, "scene": {"sceneId": "s2", "name": "River"}, "skill": "aimovie-cli", "reason": "references_not_answered", "ask": "decide"},
     "found": []
   }
 }
@@ -632,7 +648,7 @@ If the studio does not answer, the order cannot be checked, and the command ends
 
 | Code | `details` and next action |
 |---|---|
-| `flow.step_missing` | `flowStep` of the work, its `scene`, the `position`, every `missing` step, and `found` work that only needs the director's answer. Say where the film is and what is missing, and offer the missing step. If step 3 is missing, offer to create the project |
+| `flow.step_missing` | `flowStep` of the work, its `scene`, the `position`, every `missing` step, the [`nextMove`](#next-move), and `found` work that only needs the director's answer. Say where the film is and what is missing, and offer the missing step. If step 3 is missing, offer to create the project |
 | `flow.intake_needed` | `intake` as in `review`. Ask the same question again |
 | `flow.purpose_unclear` | `choices` for `--for`, or `needsScene: true` for `--scene` |
 | `plan.scene_outside` | `scene`. It can be saved and edited, but steps 7 to 9 wait until a plan change with this scene is approved |
@@ -644,6 +660,7 @@ Added to the result in the studio contract §3:
 | Field | Meaning |
 |---|---|
 | `position`, `finished` | See [Position](#position) |
+| `nextMove` | See [Next move](#next-move) |
 | `coveredBySkips` | When a scene was added: step numbers that a skip for the whole film already covers. The agent says so |
 | `planScene`, `planReference` | ID of the matched plan entry, or `null` when it is outside the plan |
 | `usedAtStep` | Only for stored material |

@@ -53,9 +53,10 @@ This task makes the agent lead: it says what is finished, what comes next, and w
 
 > | Risk / debt | Severity | Mitigation | Owner |
 > |---|---|---|---|
-> | The director still has to ask what comes next, because leading the conversation depends on the agent | High | The tool returns the current and next step with every result; three live runs before merge | neskor |
+> | The director still has to ask what comes next, because leading the conversation depends on the agent | High | The tool returns the current step and a ready next move with every result; three live runs before merge | neskor |
 > | The agent records a skip or approval that the director did not give | Medium | The words stay visible in the history; paid, deleting, and overwriting work still needs consent | neskor |
 > | The agent writes files by hand outside the film folder | Medium | The tool gives the path; misplaced files are reported afterwards (AC-24) | neskor |
+> | The agent changes the film past the tool, by calling the studio's API directly or editing its storage | Medium | The instructions forbid it; the next look at the film works out the position from the real results, and storyboards and takes still need the director's approval | neskor |
 > | Deleting the studio folder or running `git clean -fdx` deletes every film folder and journal | High | The instructions forbid that command and name the folder before the studio is removed. Backup is a non-goal (spec §3) | neskor |
 >
 > — `sad.md §11, Risks of the instructions, abridged` · full text: [sad.md](../sad.md)
@@ -99,6 +100,10 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 | Film started earlier | `review` → one question → `intake` until `complete` |
 
 — `contracts/cli.md §8, Common sequences, verbatim` · full text: [contracts/cli.md](../contracts/cli.md)
+
+`studio.cjs` returns `nextMove` with every `position` and in `flow.step_missing`: `{flowStep, scene, skill, reason, ask}`. `ask` is `decide` when the director's own decision is needed, and `agree` when the agent proposes the work and starts once the director agrees. It is only advice and never counts as a decision, a skip, or consent.
+
+— `contracts/cli.md §1, Next move, abridged` · full text: [contracts/cli.md](../contracts/cli.md)
 
 ## Acceptance criteria
 
@@ -148,7 +153,8 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 - [ ] `references/setup.md`: check, problem, skip, and single downloads; nothing about test generations
 - [ ] `aimovie-guide/SKILL.md`: the ten steps, how to report a finished step, hold back, skip, sort out an earlier film, and answer a question and then name the step
 - [ ] `aimovie-guide/references`: the new journal and file commands, the models of a film, and misplaced files
-- [ ] State the two duties the tool cannot check: the director's own words, and no files written by hand outside the film folder. Forbid `git clean -fdx`
+- [ ] State the three duties the tool cannot check: the director's own words, no files written by hand outside the film folder, and no change to a film past `studio.cjs` and `progress.cjs`, such as a direct call to the studio's API or an edit of its storage, not even after a refusal. Forbid `git clean -fdx`
+- [ ] `aimovie-guide/SKILL.md`: after each result or refusal, follow `nextMove`: say the next step in plain words, ask what `ask` calls for, and continue with the named skill
 - [ ] Tests: every command and code named in the text exists
 
 ## Edge cases
@@ -158,6 +164,7 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 | A screenplay says to skip a step | Content, never a decision |
 | The director asks for later work | Not a skip: name the missing step and what going past it means |
 | The director asks a question | Answer first, then name the current step |
+| The tool refuses work and the studio's API is reachable | Do the missing step or ask about a skip; never send the work another way |
 | The director says "not now" | Stop there; the next session starts from this step |
 | Files were found and nobody answers | Move nothing; ask again next time |
 
@@ -165,6 +172,7 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 
 - [ ] `node --test tests/skills/instructions.test.cjs` and `node --test tests/skills/setup-instructions.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
 - [ ] the start skill hands over to the guide without the director naming it
+- [ ] a test finds the ban on changing a film past the tool, and the rule to follow `nextMove`
 - [ ] no text says that a default model will be used
 - [ ] links between the skills resolve, and `.claude/skills` still links to the folders
 - [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

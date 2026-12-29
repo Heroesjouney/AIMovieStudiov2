@@ -5,7 +5,7 @@ layer: "ports"
 deps: ["T10", "T13"]
 blocks: ["T15", "T17", "T18"]
 acs: ["AC-11", "AC-13", "AC-17", "AC-18", "AC-19"]
-files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/aimovie-cli/scripts/storyboard.cjs", "tests/skills/helpers/film.cjs", "tests/skills/guard.test.cjs", "tests/skills/order-check.test.cjs", "tests/skills/recording.test.cjs", "tests/skills/jobs.test.cjs"]
+files_hint: [".agents/skills/aimovie-guide/scripts/flow.cjs", ".agents/skills/aimovie-guide/scripts/journal.cjs", ".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/aimovie-cli/scripts/storyboard.cjs", "tests/skills/helpers/film.cjs", "tests/skills/guard.test.cjs", "tests/skills/order-check.test.cjs", "tests/skills/recording.test.cjs", "tests/skills/jobs.test.cjs"]
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
@@ -101,6 +101,7 @@ If the studio does not answer, the order cannot be checked, and the command ends
       {"flowStep": 7, "scene": {"sceneId": "s2", "name": "River"}, "needs": [{"reason": "references_not_answered"}], "canSkip": true, "extents": ["scene", "film"]},
       {"flowStep": 8, "scene": {"sceneId": "s2", "name": "River"}, "needs": [{"reason": "no_shots"}], "canSkip": true, "extents": ["scene", "film"]}
     ],
+    "nextMove": {"flowStep": 7, "scene": {"sceneId": "s2", "name": "River"}, "skill": "aimovie-cli", "reason": "references_not_answered", "ask": "decide"},
     "found": []
   }
 }
@@ -108,7 +109,7 @@ If the studio does not answer, the order cannot be checked, and the command ends
 
 | Code | `details` and next action |
 |---|---|
-| `flow.step_missing` | `flowStep` of the work, its `scene`, the `position`, every `missing` step, and `found` work that only needs the director's answer. Say where the film is and what is missing, and offer the missing step. If step 3 is missing, offer to create the project |
+| `flow.step_missing` | `flowStep` of the work, its `scene`, the `position`, every `missing` step, the [`nextMove`](../contracts/cli.md#next-move), and `found` work that only needs the director's answer. Say where the film is and what is missing, and offer the missing step. If step 3 is missing, offer to create the project |
 | `flow.intake_needed` | `intake` as in `review`. Ask the same question again |
 | `flow.purpose_unclear` | `choices` for `--for`, or `needsScene: true` for `--scene` |
 | `plan.scene_outside` | `scene`. It can be saved and edited, but steps 7 to 9 wait until a plan change with this scene is approved |
@@ -118,11 +119,27 @@ If the studio does not answer, the order cannot be checked, and the command ends
 | Field | Meaning |
 |---|---|
 | `position`, `finished` | See [Position](../contracts/cli.md#position) |
+| `nextMove` | See [Next move](../contracts/cli.md#next-move) |
 | `coveredBySkips` | When a scene was added: step numbers that a skip for the whole film already covers. The agent says so |
 | `planScene`, `planReference` | ID of the matched plan entry, or `null` when it is outside the plan |
 | `usedAtStep` | Only for stored material |
 
 — `contracts/cli.md §5, Result of a change, abridged` · full text: [contracts/cli.md](../contracts/cli.md)
+
+Wherever a `studio.cjs` command returns `position`, it also returns `nextMove`, so that the agent does not have to work out the next step itself:
+
+```json
+{"flowStep": 8, "scene": {"sceneId": "s2", "name": "River"}, "skill": "aimovie-director", "reason": "storyboard_not_approved", "ask": "decide"}
+```
+
+- `flowStep` and `scene` are those of `position`. In `flow.step_missing` they are those of the first `missing` step, which may belong to another scene than `position`.
+- `skill` is the skill that leads this step: `aimovie-start` for 2, `aimovie-guide` for 3 to 5, `aimovie-director` for 6 and 8, `aimovie-cli` for 7, 9, and 10.
+- `reason` is the first `needs[].reason` of that step.
+- `ask` is `decide` when the step waits for the director's own decision: `studio_check_open`, `idea_not_approved`, `plan_not_approved`, `references_not_answered`, `storyboard_not_approved`, `take_not_approved`. Otherwise it is `agree`: the agent proposes the work and starts once the director agrees.
+- It is `null` when `position` is `null` or the film is finished. It holds codes, not text for the director; the agent says it in the director's language.
+- It is only advice. It is worked out by `flow.cjs`, never stored, and never counts as a decision, a skip, or consent.
+
+— `contracts/cli.md §1, Next move, verbatim` · full text: [contracts/cli.md](../contracts/cli.md)
 
 ## Acceptance criteria
 
@@ -172,6 +189,8 @@ If the studio does not answer, the order cannot be checked, and the command ends
 - [ ] `studio.cjs`: the options `--for` and `--scene`; `storyboard.cjs` passes the scene it works on
 - [ ] `studio.cjs`: storing operations with `usedAtStep`; never link stored material
 - [ ] `studio.cjs`: `position`, `finished`, and `coveredBySkips` in results; save `lastScene` with the work
+- [ ] `flow.cjs`: one function that turns a step, its scene, and its needs into `nextMove`; `studio.cjs` returns it with every `position`, including `review`, and in `flow.step_missing`
+- [ ] `journal.cjs`: `checkOrder` adds the same `nextMove` to its `flow.step_missing`
 - [ ] `film.cjs`: the usual test film is in the flow with its earlier steps settled, so that existing tests keep their meaning
 
 ## Edge cases
@@ -180,6 +199,8 @@ If the studio does not answer, the order cannot be checked, and the command ends
 |---|---|
 | The agent repeats refused work | Refused again; the studio receives nothing |
 | The studio is silent | `studio.unavailable`, nothing started |
+| The refused scene is not the one in `position` | `nextMove` names the first missing step of the refused scene |
+| The film is finished | `nextMove` is `null` |
 | `resume` and `finish` | Never held back |
 | A paid job after a skip | Still `consent.required` |
 | Renaming a scene while its video is being made | Done at once; no finished step reopens |
@@ -191,6 +212,7 @@ If the studio does not answer, the order cannot be checked, and the command ends
 - [ ] `node --test tests/skills/order-check.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
 - [ ] for each step from 6 to 10, one refused request after which the fake studio has received no change
 - [ ] the order of the eight checks has its own test
+- [ ] `nextMove` is tested for each step from 2 to 10, with both values of `ask`, and every skill it names exists
 - [ ] work in one scene is not held back by another
 - [ ] `node --check` passes for every changed script (the repository has no linter for them)
 - [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
