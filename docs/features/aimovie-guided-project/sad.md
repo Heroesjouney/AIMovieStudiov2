@@ -388,6 +388,472 @@ sequenceDiagram
 - Moving needs the director's answer. An existing file is never overwritten, and a file is removed from its old place only after the copy is verified.
 - After the project is deleted in the studio, the journal and files stay. A new project is linked to the same journal, whose key and folder never change.
 
+In the flows below, the client is the agent acting for the director, and the service is the skill tools. The data store is the film folder with its journal, or the setup record for what belongs to this computer. The external system is the studio, the generation engine, or version control, as each message says.
+
+### Create the film's project or link a new one
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the film has no project, or its project was deleted in the studio
+    opt the director asks for a scene, image, video, sound or trial first
+        C->>S: start the work
+        S-->>C: refused, the project comes first and this step cannot be skipped
+    end
+    C->>S: create the project once the director agrees
+    S->>D: read the studio check and the film's journal
+    D-->>S: check state, journal if there is one
+    alt the studio check has neither passed nor been skipped
+        S-->>C: refused, the studio check comes first
+    else the film is new
+        S->>X: create the project in the studio
+        X-->>S: project identity
+        S->>D: create the film folder and the journal
+        Note over S,D: persists journal with its flow part and project identity
+        S-->>C: project, path of the film folder, next step
+    else the journal exists and its project is gone
+        S->>X: create a new project in the studio
+        X-->>S: project identity
+        S->>D: link the new project to the same journal
+        Note over S,D: persists project link, while the key, folder, plan and history stay
+        S-->>C: plan kept, lost results shown as missing
+    else the studio does not answer or the outcome is unknown
+        S-->>C: nothing recorded, look for the project in the studio before trying again
+    end
+    Note over C,S: Postcondition: the film has one project, one journal and one folder, or nothing was recorded
+```
+
+### Return to a film
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the studio check has passed or been skipped
+    C->>S: review the films
+    S->>D: read the journals
+    S->>X: read the projects in the studio
+    alt the studio does not answer
+        S-->>C: last known position with its date, no work can start from it
+    else there is no film
+        S-->>C: offer to create one
+    else there are several films and none was named
+        S-->>C: ask which film
+    else the film is known
+        S->>X: read its scenes, shots, library, frames and takes
+        X-->>S: what exists now
+        S->>S: work out the settled, current and missing steps
+        alt the journal has no flow part
+            S-->>C: a film started earlier, its steps are sorted out first
+        else the project is gone
+            S-->>C: scenes and media are gone, the film folder is still there, offer a new project
+            Note over C,S: the film folder is removed only after consent to exactly that
+        else the project exists
+            S->>D: save the position for showing
+            Note over S,D: persists last known position with its date
+            opt a result that finished a step was removed
+                S-->>C: what is missing, only the affected scene returns to that step
+            end
+            opt a storyboard, frame or take has no recorded approval
+                S-->>C: what was found, asked about once
+                C->>S: the director's answer
+                S->>D: save the answer for this version
+                Note over S,D: persists approval, or the answer that it is not approved
+            end
+            S-->>C: film, scene last worked on, its current step, what is needed next, other scenes in brief
+        end
+    end
+    Note over C,S: Postcondition: the position comes from what the studio holds now, nothing was made again
+```
+
+### Choose the film's models and approve the plan
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the film has a project, and the director described the film
+    C->>S: which models can be chosen
+    S->>X: read supported models from the studio and installed files from the engine
+    X-->>S: abilities and files, or no answer
+    S->>D: read the models confirmed on this computer
+    S-->>C: cloud models with cost and sending, local ones as installed, confirmed, neither or unknown
+    C->>S: save the plan with the main image and video model the director chose
+    S->>D: save the draft plan
+    Note over S,D: persists draft plan with its main models
+    opt a chosen local model is not installed
+        alt it is a starter model
+            S-->>C: offer this download alone, with a warning if this computer is not proven to run it
+            opt the director consents to the exact list
+                C->>S: start the download
+                S->>D: save the consent
+                Note over S,D: persists download consent
+                S->>X: download in the background, by the existing rules
+            end
+        else it is another model
+            S-->>C: what the director has to install
+        end
+    end
+    C->>S: approve the plan with the director's words
+    S->>D: read the idea approval, skips and draft
+    alt the idea is neither approved nor skipped
+        S-->>C: refused, the idea and style come first
+    else a main image or video model is not chosen
+        S-->>C: refused, names the missing choice
+    else the plan is complete
+        S->>D: approve the plan
+        Note over S,D: persists plan approval and the film's models
+        S-->>C: approved, next step, and which work waits for a model
+    end
+    Note over C,S: Postcondition: the choice covers this film only, no trial generation was made
+```
+
+### Use a model in real work
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the order check allowed the work
+    C->>S: make an image, video or sound, with a model named or not
+    S->>D: read the film's models, confirmed models and consents
+    S->>X: read what the model can do and whether it is installed
+    X-->>S: abilities and files, or no answer
+    alt no model is recorded for this work, or the model cannot do it
+        S-->>C: refused, lists the models that can
+        C->>S: the director's answer, for this item or for the film
+        opt the answer is for the film
+            S->>D: record the model
+            Note over S,D: persists film model for this kind of work
+        end
+    else the local model is not installed, or the engine does not answer
+        S-->>C: what is missing, only this work waits
+    else the local model has no result on this computer and this was not announced
+        S-->>C: not started, this will be its first use here
+        C->>S: start again once the director knows
+    else the work needs consent that is not recorded
+        S-->>C: refused, names the model and what it costs, sends or replaces
+        opt the director consents
+            C->>S: save the consent and start again
+            S->>D: save the consent
+            Note over S,D: persists consent, separate from any skip
+        end
+    else the work may start
+        S->>D: reserve the work, or stop if it is already reserved
+        Note over S,D: persists reservation
+        S->>X: start the generation
+        Note over S,X: progress is read repeatedly, the generation itself is never sent again automatically
+        alt the result is saved
+            X-->>S: result
+            S->>D: record the result
+            Note over S,D: persists result, and confirms a local model for every film here
+            S-->>C: result and current step
+        else the generation failed
+            X-->>S: failure
+            S->>D: record the failure and end the reservation
+            Note over S,D: persists failure with its cause if known
+            S-->>C: try again, or choose another model through a plan change
+        else the outcome stays unknown
+            S->>D: set the work aside as an unknown result
+            Note over S,D: persists unknown result
+            S-->>C: check the saved results before any repeat
+        end
+    end
+    Note over C,S: Postcondition: no default model was used and nothing was paid without consent
+```
+
+### Change earlier work or the plan
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the film is at some flow step
+    C->>S: make a change
+    S->>D: read the plan, approvals and skips
+    S->>X: read the work it touches
+    X-->>S: current state
+    alt it belongs to a later step
+        S-->>C: refused, names the missing steps
+    else it costs money, deletes or overwrites, and no consent is recorded
+        S-->>C: refused, names what would be paid or lost, nothing changed
+    else it changes current or earlier work
+        S->>X: make the change
+        X-->>S: changed
+        S->>D: record it and mark later work that depends on it
+        Note over S,D: persists history entry and marks for another look
+        S-->>C: changed, what to look at again, no finished step reopened
+        Note over C,S: only a result that is now missing reopens its step
+    else it changes the approved plan, or a scene is outside the plan
+        S->>D: save the proposed change beside the approved plan
+        Note over S,D: persists draft plan change
+        S-->>C: the proposal, only what it touches waits
+        Note over C,S: a scene outside the plan can be saved and edited, steps 7 to 9 wait for it
+        alt the director approves
+            C->>S: approve with the director's words
+            S->>D: replace the approved plan
+            Note over S,D: persists plan approval
+            S-->>C: work on the new part is open
+        else the director declines or does not answer
+            S-->>C: the approved plan stays in force, that scene does not count for the finished film
+        end
+    end
+    Note over C,S: Postcondition: work the change does not touch was never held back
+```
+
+### Export the finished film or a draft
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the film has a project, and its plan is approved or skipped
+    C->>S: export the finished film, or a draft
+    S->>D: read planned scenes, approvals and skips
+    S->>X: read scenes, frames, takes and the edit
+    X-->>S: what exists now
+    alt a draft is asked for
+        alt at least one scene is ready and has something to show
+            S->>X: export the ready scenes only
+            X-->>S: file
+            S->>D: record the draft
+            Note over S,D: persists draft export with the scenes left out
+            S-->>C: file called a draft, scenes left out, the last step stays open
+        else no scene is ready
+            S-->>C: nothing exported, what is missing
+        end
+    else a planned scene has an open video step or nothing to show
+        S-->>C: refused, names these scenes and the ways on
+        alt complete the scenes
+            C->>S: work on the named scene
+        else skip only their video step
+            C->>S: record the skip with the director's words
+            S->>D: save the skip for each scene
+            Note over S,D: persists skip, the scene stays in with what it has
+        else leave the scenes out
+            C->>S: change the plan with the director's words
+            S->>D: save the changed plan
+            Note over S,D: persists plan change, nothing is deleted in the studio
+        else take a draft
+            C->>S: export a draft
+        end
+    else every planned scene is settled and has something to show
+        S->>X: export the whole film
+        X-->>S: file
+        S->>S: verify the file
+        alt the file is verified
+            S->>D: record the export
+            Note over S,D: persists verified export with its scenes
+            S-->>C: finished film, the last step is finished
+        else the check fails
+            S-->>C: what is wrong, the last step stays open
+        end
+    end
+    Note over C,S: Postcondition: only a verified export of every planned scene finishes the flow
+```
+
+### Save material or a working file
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the director handed something over, or the agent made a working file
+    C->>S: save it for the film
+    S->>D: find the film
+    alt it is not clear which film is meant
+        S-->>C: ask which film, nothing saved
+    else the film has no project
+        S-->>C: offer to create the project first, nothing saved
+    else it is a working file or a screenplay
+        opt a place outside the film folder was asked for
+            S->>X: ask version control whether that place is ignored
+            X-->>S: ignored, tracked or no answer
+            Note over S,X: unless it is ignored, the film folder is used, and the ignore rules never change
+        end
+        S->>D: save the file
+        Note over S,D: persists working file
+        S-->>C: link, and the step that will use it
+    else it is a reference image
+        S->>X: store it in the film's library in the studio
+        X-->>S: library item
+        S-->>C: link, and the step that will use it
+    else it is a clip or a sound
+        S->>X: store it in the film's media in the studio
+        X-->>S: media file
+        S-->>C: link, and the step that will use it
+    end
+    Note over C,S: Postcondition: nothing was linked to a scene or generated from it, the current step is the same
+```
+
+### Find misplaced files
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Trigger: a film is opened or a flow step is finished
+    C->>S: look for misplaced files
+    S->>X: ask version control for new files it neither tracks nor ignores
+    X-->>S: new files, or no answer
+    S->>D: read the files already left in place
+    alt version control does not answer
+        S-->>C: could not be checked, the conversation goes on
+    else no new images, video, sound or text documents
+        S-->>C: nothing to report
+    else some were found
+        S-->>C: the files, and the film they seem to belong to
+        alt the person agrees to move all or some, to this or another film
+            C->>S: move the named files
+            loop each file
+                S->>D: copy it to the film folder and compare the copy
+                Note over S,D: persists moved file
+                alt the copy matches
+                    S->>S: remove the file from its old place
+                else the name is taken or the copy differs
+                    S-->>C: this file stays where it was, with the reason
+                end
+            end
+            S-->>C: what was moved, with links
+        else the person wants to leave them
+            C->>S: leave the named files
+            S->>D: remember them
+            Note over S,D: persists files left in place
+        else there is no answer
+            Note over C,S: nothing is moved, the question returns next time
+        end
+    end
+    Note over C,S: Postcondition: nothing moved without agreement, nothing overwritten or committed
+```
+
+### Take in a film started earlier
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as Service
+    participant D as Data store
+    participant X as External system
+
+    Note over C,S: Precondition: the film has no journal, or its journal has no flow part
+    C->>S: open the film
+    S->>D: read the journal, if there is one
+    S->>X: read scenes, library, frames and takes
+    alt the studio does not answer
+        S-->>C: the position cannot be worked out, nothing recorded
+    else the studio answers
+        X-->>S: what exists now
+        S->>S: work out which steps look finished and which are missing
+        S-->>C: steps that look finished, and each missing earlier step
+        Note over C,S: a plan approved earlier counts as finished, missing models are asked for before the first image or video
+        opt work that creates something is asked for before the answers are saved
+            C->>S: start the work
+            S-->>C: refused, the same question again
+        end
+        loop until every missing step has an answer
+            C->>S: corrections, and do now or skip for each named step
+            S->>D: save the answers
+            Note over S,D: persists confirmed approvals and one skip for each skipped step
+            S-->>C: steps still without an answer, if any
+        end
+        S->>D: complete the flow part of the journal
+        Note over S,D: persists flow part, older content stays as it was
+        alt a step is to be done now
+            S-->>C: the first of these steps
+        else nothing is missing
+            S-->>C: confirmed position and what is needed next
+        end
+    end
+    Note over C,S: Postcondition: nothing finished is made again
+```
+
+**Coverage of the user stories and acceptance criteria.**
+
+| Story | Flows |
+|---|---|
+| US-01 | Critical flow 2; Create the film's project or link a new one |
+| US-02 | Critical flow 2 |
+| US-03 | Return to a film |
+| US-04 | Choose the film's models and approve the plan; Use a model in real work |
+| US-05 | Critical flow 1; Create the film's project or link a new one; Save material or a working file |
+| US-06 | Critical flow 1; Critical flow 2; Use a model in real work |
+| US-07 | Change earlier work or the plan |
+| US-08 | Critical flow 1; Export the finished film or a draft |
+| US-09 | Save material or a working file; Create the film's project or link a new one |
+| US-10 | Save material or a working file; Find misplaced files |
+| US-11 | Take in a film started earlier |
+
+| Criterion | Shown in |
+|---|---|
+| AC-01 | Critical flow 2: both answer; Create the film's project: the film is new |
+| AC-02 | Critical flow 1: all earlier steps are settled, result and next step |
+| AC-03 | Critical flow 2: both answer |
+| AC-04 | Critical flow 2: the engine is missing or silent; Create the film's project: the studio check has neither passed nor been skipped |
+| AC-05 | Critical flow 2: settled; Use a model in real work: the engine does not answer |
+| AC-06 | Return to a film: no film, several films, and the project exists |
+| AC-07 | Return to a film: a result that finished a step was removed |
+| AC-08 | Choose the film's models: the plan is complete; Use a model in real work: no model is recorded for this work |
+| AC-09 | Choose the film's models: a chosen local model is not installed; Use a model in real work: only this work waits |
+| AC-10 | Use a model in real work: first use, the result is saved, and the generation failed |
+| AC-11 | Critical flow 1: an earlier step is missing |
+| AC-12 | Create the film's project: work is asked for first |
+| AC-13 | Save material or a working file |
+| AC-14 | No flow: the agent answers from the instructions and nothing changes. The current step comes from "Return to a film" |
+| AC-15 | Critical flow 1: the director clearly decides to skip; Critical flow 2: skipped; Use a model in real work: no model is recorded. The extent of a skip is in "Rules behind skips" |
+| AC-16 | Critical flow 1: neither; the skip is recorded only with the director's words, steps and extent |
+| AC-17 | Use a model in real work: the work needs consent that is not recorded |
+| AC-18 | Change earlier work or the plan: it changes current or earlier work |
+| AC-19 | Critical flow 1: all earlier steps are settled, checked inside the scene concerned |
+| AC-20 | Export the finished film or a draft: every branch |
+| AC-21 | Save material or a working file: working file, reference image, and clip or sound |
+| AC-22 | Return to a film: the project is gone; Create the film's project: the journal exists and its project is gone |
+| AC-23 | Save material or a working file: a place outside the film folder |
+| AC-24 | Find misplaced files |
+| AC-25 | Take in a film started earlier |
+| AC-26 | Change earlier work or the plan: it changes the approved plan, or a scene is outside the plan |
+| AC-27 | Return to a film: a storyboard, frame or take has no recorded approval |
+
+**Flagged for design.**
+
+- A plan approved in the previous version names no models, while §5 finishes step 5 only with both main models. "Take in a film started earlier" counts such a plan as finished, and the model is asked for before the first image or video, as after a skipped plan.
+- The first use of a local model is announced by stopping once before the generation. The work starts when it is asked for again. The rules above say only that it is reported beforehand.
+- If the studio creates a project and its journal is not saved, the project has no journal. It then opens as a film started earlier, so no second project is needed.
+- The generation in "Use a model in real work" can outlast one command. Its reservation prevents a double start, and an unknown result is set aside instead of being sent again automatically, because a repeat could cost money. The journal of the previous version already works this way.
+
 ## 7. Deployment view
 
 <!-- N/A: no deployment unit changes -->
