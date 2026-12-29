@@ -91,3 +91,27 @@ test('help lists every command and option, and the contract lists every error co
     assert.ok(listed.includes('`' + code + '`'), code);
   }
 });
+
+test('the start skill gives a link and reports local generation separately', () => {
+  const start = read('aimovie-start/SKILL.md');
+  const finish = start.slice(start.indexOf('## Finish for the user'));
+  assert.match(finish, /\[Open AI Movie Studio\]\(http:\/\/localhost:3000\)/);
+  assert.match(finish, /state whether local generation is available/);
+  assert.match(start, /Distinguish “interface ready”, “local generation service ready”, and “generation not yet tested”/);
+});
+
+test('the tutor answers in the director’s language with exact names and visible results', () => {
+  const tutor = read('aimovie-tutor/SKILL.md');
+  assert.match(tutor, /in the user's language, defaulting to Ukrainian/);
+  assert.match(tutor, /Verify the relevant button and tab names in the current interface/);
+  assert.match(tutor, /Preserve exact English button\/tab labels/);
+  assert.match(tutor, /what they should see after each step/);
+});
+
+test('keys are entered in the studio settings and never repeated', () => {
+  const tutor = read('aimovie-tutor/SKILL.md');
+  assert.match(tutor, /Settings → Cloud API Keys/);
+  assert.match(tutor, /enter the key directly in the studio/);
+  assert.match(tutor, /If they paste a key in chat[^.]*without repeating it/);
+  assert.match(read('aimovie-cli/SKILL.md'), /show only whether keys are set/);
+});

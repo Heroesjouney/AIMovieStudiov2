@@ -40,6 +40,6 @@
 | [T30](./30-continuation-source.md) | Continue only from the selected take | app | neskor | M | T13 | done | COMMIT |
 | [T31](./31-export-proof.md) | Check every render and name sound that export loses | app | neskor | M | T16, T17 | done | COMMIT |
 | [T32](./32-command-contract.md) | Refuse unknown fields and align commands with the contract | app | neskor | M | T18, T22, T23, T24, T25, T26, T27, T28, T29, T30, T31 | done | COMMIT |
-| [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | neskor | S | T4 | in_progress | RED |
+| [T33](./33-missing-tests.md) | Test the studio start, the tutor instructions, and hidden keys | tests | neskor | S | T4 | done | COMMIT |
 
 **Total:** 33 tasks: 5 of size S and 28 of size M. Sizes are relative; none is larger than one day. T21 to T33 fix the findings of the [review](../_review/review-2026-12-29.md).

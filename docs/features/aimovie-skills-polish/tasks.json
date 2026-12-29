@@ -730,7 +730,7 @@
         "tests/skills/recording.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/33-missing-tests.md",
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }

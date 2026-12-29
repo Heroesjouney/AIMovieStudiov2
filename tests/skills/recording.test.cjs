@@ -267,3 +267,26 @@ test('an image generated into the library links its asset and completes the step
   assert.deepEqual(credited(done), [sid(1), 'done']);
   assert.deepEqual((await film.read()).plan.steps[0].links, { path: picture, assetId: 'lamp' });
 });
+
+test('a saved key never reaches the output, a file, or an error', async (t) => {
+  const film = await localFilm(t);
+  const key = 'fal-0123456789abcdef';
+  film.fake.respond('get_api_keys_api_settings_api_keys_get', () => ({
+    fal: { label: 'fal.ai', is_set: true, masked_value: 'fal-0123...cdef', api_key: key },
+  }));
+  const run = (args) => film.fake.run(studio, args);
+  const shown = await run(['call', 'get_api_keys']);
+  assert.equal(shown.code, 0, shown.stderr);
+  assert.deepEqual(JSON.parse(shown.stdout).fal,
+    { label: 'fal.ai', is_set: true, masked_value: '[redacted]', api_key: '[redacted]' });
+  const out = path.join(film.fake.progressDir, 'keys.json');
+  assert.equal((await run(['call', 'get_api_keys', '--out', out])).code, 0);
+  assert.doesNotMatch(await require('node:fs/promises').readFile(out, 'utf8'), /fal-0123/);
+  film.fake.respond('save_api_key_api_settings_api_keys_post', ({ body }) => {
+    throw Object.assign(new Error('Cannot store ' + body.value), { status: 500 });
+  });
+  const failed = await run(['call', 'save_api_key', '--json', JSON.stringify({ body: { key_name: 'fal', value: key } })]);
+  assert.equal(JSON.parse(failed.stderr.trim().split('\n').at(-1)).code, 'studio.request_failed');
+  assert.match(failed.stderr, /Cannot store \[redacted\]/);
+  assert.doesNotMatch(failed.stdout + failed.stderr, new RegExp(key));
+});

@@ -9,8 +9,8 @@ files_hint: ["tests/skills/start.test.cjs","tests/skills/instructions.test.cjs",
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T33 — Test the studio start, the tutor instructions, and hidden keys
@@ -49,8 +49,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] each of the three criteria has a test that fails when the behaviour is removed
-- [ ] the new tests fail when the checked behaviour is removed
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] each of the three criteria has a test that fails when the behaviour is removed
+- [x] the new tests fail when the checked behaviour is removed
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed
