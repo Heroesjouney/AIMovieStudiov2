@@ -139,3 +139,12 @@ test('a disk without hard links still publishes a verified file and never overwr
     link.mock.restore();
   }
 });
+
+test('the worker itself refuses an agreed file whose source needs an account or accepted terms', async (t) => {
+  for (const access of ['account', 'terms']) {
+    const f = await fixture(t);
+    f.sources.models[0].files[0].access = access;
+    await assert.rejects(f.run(), { code: 'consent.required' });
+    assert.equal(f.server.requests.length, 0, access);
+  }
+});
