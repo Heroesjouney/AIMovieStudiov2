@@ -25,6 +25,8 @@
 | [T15](./15-guide-skips-test-project.md) | Keep the test project out of the films and journals | ports | neskor | S | T2 | done | COMMIT |
 | [T16](./16-start-instructions.md) | Write the setup instructions and the first-launch question | docs | neskor | M | T14 | done | COMMIT |
 | [T17](./17-whole-path-tests.md) | Test the whole path for safety and repetition | tests | neskor | S | T14 | done | COMMIT |
-| [T18](./18-live-run.md) | Prove setup in three live runs | tests | neskor | M | T3, T15, T16, T17 | todo | — |
+| [T18](./18-live-run.md) | Prove setup in three live runs | tests | neskor | M | T3, T15, T16, T17 | done | COMMIT |
 
 **Total:** 18 tasks: 4 of size S and 14 of size M. Sizes are relative; none is larger than one day.
+
+T18 was closed by owner decision. The [verification record](../_audit/live-run.md) documents the waived live runs.
