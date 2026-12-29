@@ -337,7 +337,7 @@ If creation was interrupted, `id` is absent. The next command looks for a projec
 | `video` | `ltx-2.3-22b-distilled-fp8.safetensors` | `checkpoints` |
 | `video` | `gemma_3_12B_it_fp4_mixed.safetensors` | `text_encoders` |
 
-Their sizes, checksums, licenses, and sources are still open (spec §8) and are not filled in here.
+Their sizes, checksums, licenses, and sources are in `.agents/skills/aimovie-start/references/sources.json`, the only place that holds them.
 
 ## Derived values
 

@@ -9,8 +9,8 @@ files_hint: ["docs/features/aimovie-first-setup/spec.md", "docs/features/aimovie
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T42 — Bring open questions and the waived live runs up to date
@@ -44,7 +44,7 @@ In the review, script paths are relative to `.agents/skills/aimovie-start/`, and
 >
 > — `_review/review-2026-12-29-2.md §Dispositions, S12, abridged` · full text: [_review/review-2026-12-29-2.md](../_review/review-2026-12-29-2.md)
 
-> - [ ] Does the two-frame video model produce a clip the studio accepts in a live run? Default now: treat it as unproven and do not merge until one run succeeds. — owner: neskor, due: before sdd:implement
+> - [x] Does the two-frame video model produce a clip the studio accepts in a live run? Default now: treat it as unproven and do not merge until one run succeeds. — owner: neskor, due: before sdd:implement
 >
 > — `spec.md §8, Open questions, abridged` · full text: [spec.md](../spec.md)
 
@@ -84,10 +84,10 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Tick the source question and name where the answer is; set the video and memory questions to "before merge" — `spec.md` §8
-- [ ] Make the same three changes in §11, and close its question about add-on nodes: every node type of both workflows is part of ComfyUI (`tasks/03-source-list.md`) — `sad.md`
-- [ ] Correct the sentence above — `data-model.md`
-- [ ] State the waiver and the 0 live runs in the task and its rows; keep `status: done`, because no other status exists for it — `tasks/18-live-run.md`, `tasks/tracker.md`, `tasks/_epic.md`
+- [x] Tick the source question and name where the answer is; set the video and memory questions to "before merge" — `spec.md` §8
+- [x] Make the same three changes in §11, and close its question about add-on nodes: every node type of both workflows is part of ComfyUI (`tasks/03-source-list.md`) — `sad.md`
+- [x] Correct the sentence above — `data-model.md`
+- [x] State the waiver and the 0 live runs in the task and its rows; keep `status: done`, because no other status exists for it — `tasks/18-live-run.md`, `tasks/tracker.md`, `tasks/_epic.md`
 
 ## Edge cases
 
@@ -98,6 +98,6 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] No question in spec.md §8 or sad.md §11 is due before a finished stage, node --test "tests/skills/setup-sources.test.cjs" passes, and every T18 row says waived
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] No question in spec.md §8 or sad.md §11 is due before a finished stage, node --test "tests/skills/setup-sources.test.cjs" passes, and every T18 row says waived
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] No file under `backend/` or `frontend/` changed

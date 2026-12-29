@@ -15,7 +15,7 @@ step: "COMMIT"
 
 # T18 — Prove setup in three live runs
 
-**Development closure (2026-12-29).** The project owner waived live runs during development and asked to close this task. The checklist below describes live evidence that was not collected. See the [verification record](../_audit/live-run.md) for the waiver, automated coverage, and draft studio reports.
+**Waived, not proven (2026-12-29).** The project owner waived live runs during development and asked to close this task. **0 live runs** were performed. The status is `done` only because no other status exists for a waived task. The waiver does not cover the merge: one successful live run is still required before it (`spec.md` §8). The checklist below describes live evidence that was not collected. See the [verification record](../_audit/live-run.md) for the waiver, automated coverage, and draft studio reports.
 
 ## Place in the sequence
 

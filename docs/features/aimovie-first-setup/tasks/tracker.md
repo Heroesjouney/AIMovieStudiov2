@@ -25,7 +25,7 @@
 | [T15](./15-guide-skips-test-project.md) | Keep the test project out of the films and journals | ports | neskor | S | T2 | done | COMMIT |
 | [T16](./16-start-instructions.md) | Write the setup instructions and the first-launch question | docs | neskor | M | T14 | done | COMMIT |
 | [T17](./17-whole-path-tests.md) | Test the whole path for safety and repetition | tests | neskor | S | T14 | done | COMMIT |
-| [T18](./18-live-run.md) | Prove setup in three live runs | tests | neskor | M | T3, T15, T16, T17 | done | COMMIT |
+| [T18](./18-live-run.md) | Prove setup in three live runs (**waived by the owner, 0 live runs**) | tests | neskor | M | T3, T15, T16, T17 | done | COMMIT |
 | [T19](./19-reload-startup.md) | Recognize the studio server when it runs with reload | infra | neskor | M | T6 | done | COMMIT |
 | [T20](./20-model-folder-choice.md) | Choose one model folder when old and new folder names both exist | app | neskor | S | T10 | done | COMMIT |
 | [T21](./21-compare-keeps-truth.md) | Remove a confirmation when a compared or downloaded file differs, and compare linked files | app | neskor | M | T11 | done | COMMIT |
@@ -49,9 +49,9 @@
 | [T39](./39-finish-reasons.md) | Give finish its real reason and document setup.failed | app | neskor | S | — | done | COMMIT |
 | [T40](./40-clean-engine-errors.md) | Remove names, addresses, and tokens from engine errors | app | neskor | S | — | done | COMMIT |
 | [T41](./41-missing-guidance.md) | Tell the director about uncertainty, free space, and the risk of a repeat | docs | neskor | S | T31, T34, T35, T39 | done | COMMIT |
-| [T42](./42-close-open-questions.md) | Bring open questions and the waived live runs up to date | docs | neskor | S | — | todo | — |
+| [T42](./42-close-open-questions.md) | Bring open questions and the waived live runs up to date | docs | neskor | S | — | done | COMMIT |
 | [T43](./43-corrected-path.md) | Test the corrected path as a whole and update the architecture | tests | neskor | M | T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T40, T41, T42 | todo | — |
 
 **Total:** 43 tasks: 17 of size S and 26 of size M. Sizes are relative; none is larger than one day. T19 to T29 fix the findings of the [first review](../_review/review-2026-12-29.md), and T30 to T43 those of the [second](../_review/review-2026-12-29-2.md).
 
-T18 was closed by owner decision. The [verification record](../_audit/live-run.md) documents the waived live runs.
+T18 was waived by owner decision, not proven: 0 live runs were performed, and one successful run is still required before merge. See the [verification record](../_audit/live-run.md).

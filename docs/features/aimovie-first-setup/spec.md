@@ -247,9 +247,9 @@ Among the five image and video tools reviewed, none documents this whole path, f
 
 ## 8. Open questions
 
-- [ ] Does the two-frame video model produce a clip the studio accepts in a live run? Default now: treat it as unproven and do not merge until one run succeeds. — owner: neskor, due: before sdd:implement
-- [ ] Which official source, size, checksum, and license belong to each starter file? Default now: a file without a verified entry is not downloaded. — owner: neskor, due: before sdd:tasks
-- [ ] What memory does the two-frame video model really need, and does it run on Apple computers? Default now: the video verdict is "not proven" on every Apple computer and wherever the need is not established, and an attempt is allowed after a warning. — owner: neskor, due: before sdd:implement
+- [ ] Does the two-frame video model produce a clip the studio accepts in a live run? Default now: treat it as unproven and do not merge until one run succeeds. The owner waived live runs for development only; 0 were performed. — owner: neskor, due: before merge
+- [x] Which official source, size, checksum, and license belong to each starter file? Answered on 2026-12-28: all five files have an approved entry in `.agents/skills/aimovie-start/references/sources.json`, explained in [T3](./tasks/03-source-list.md). A file without a verified entry is still not downloaded. — owner: neskor
+- [ ] What memory does the two-frame video model really need, and does it run on Apple computers? Default now: the video verdict is "not proven" on every Apple computer and wherever the need is not established, and an attempt is allowed after a warning. — owner: neskor, due: before merge
 - [ ] Who reports the broken basic video workflow and the unreliable model check to the studio's author? Default now: file separate issues after the owner approves the text. — owner: neskor, due: before merge
 - [ ] Can the checksum be tied to the file ComfyUI really loads when a file with the same name exists in a model folder the studio does not know (AC-03, AC-08, AC-10b; review finding R1)? Default now: a known limitation; before merge, verify the path ComfyUI uses or narrow the criteria. — owner: neskor, due: before merge
 - [ ] How is the test project protected from a change between the last contents check and its deletion (AC-20; review finding R7)? Default now: the tool rechecks identity and contents immediately before deleting; before merge, add a conditional deletion to the studio or narrow the criterion. — owner: neskor, due: before merge
