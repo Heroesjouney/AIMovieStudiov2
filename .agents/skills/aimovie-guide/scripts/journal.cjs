@@ -552,7 +552,7 @@ function acceptLosses(input) {
 
 const objectTypes = new Set(['project', 'scene', 'shot', 'take', 'asset', 'media', 'clip', 'edit']);
 const consentKinds = new Set(['paid', 'loss']);
-const releaseFindings = new Set(['result_saved', 'failed', 'not_found', 'still_running']);
+const releaseFindings = new Set(['result_saved', 'failed', 'not_found', 'still_running', 'not_checked']);
 const uuidSuffix = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const consentIdPattern = new RegExp('^consent-' + uuidSuffix + '$');
 const reservationIdPattern = new RegExp('^reservation-' + uuidSuffix + '$');
@@ -711,7 +711,7 @@ function reserve(input) {
 const jobFields = new Set([
   'name', 'operation', 'job_id', 'sub_job_id', 'project_id', 'shot_id', 'model_id', 'status',
   'result', 'sub_jobs', 'save', 'asset_id', 'asset_type', 'path', 'output_path', 'output_url',
-  'video_url', 'audio_url', 'image_url', 'image_urls', 'images', 'seed', 'width', 'height',
+  'video_url', 'audio_url', 'image_url', 'image_urls', 'images', 'take_id', 'seed', 'width', 'height',
   'index', 'angle', 'generator', 'clip_name',
 ]);
 

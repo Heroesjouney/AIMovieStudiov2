@@ -987,7 +987,7 @@ async function savedJobResult(projectId, entry) {
   const shotId = record?.shot_id ?? entry.objects.find(({ type }) => type === 'shot')?.id;
   if (shotId) {
     const shot = await readFilmObject(projectId, { type: 'shot', id: shotId });
-    return { frame: shot?.frame_image_path ?? null, takes: shot?.video_takes ?? [] };
+    return { frame: shot?.frame_image_path ?? null, angles: shot?.angle_images ?? {}, takes: shot?.video_takes ?? [] };
   }
   if (entry.operation === 'start_audio_job') {
     return call('list_audio_files', { project_id: projectId });
@@ -1176,6 +1176,13 @@ async function saveToLibrary(write, project_id, body) {
     thumbnail: file.image_url, status: 'ready', ...(prompt ? { generation_prompt: prompt } : {}) } });
 }
 
+async function finishedTake(project_id, shot_id, result) {
+  const shot = await call('get_shot', { project_id, path: { shot_id } });
+  const take = shot.video_takes?.find((item) =>
+    (result.take_id && item.id === result.take_id) || (result.video_url && item.path === result.video_url));
+  return take?.path && await mediaHash(take.path) ? { ...take, takeId: take.id } : null;
+}
+
 async function materialize(record) {
   const {name,project_id,shot_id,result,save} = record;
   check(jobs[name] && result?.job_id, 'Expected job record');
@@ -1201,6 +1208,10 @@ async function materialize(record) {
   }
   if (result.status !== 'completed') {
     process.exitCode = 1;
+    if (name === 'generate_long_take' && result.status === 'partial_failure') {
+      const take = await finishedTake(project_id, shot_id, result);
+      if (take) record.saved = take;
+    }
     return record;
   }
   if (name === 'analyze_character') {
@@ -1209,11 +1220,9 @@ async function materialize(record) {
     record.saved = await write('update_asset',{project_id,path:{asset_id:record.asset_id},body:{description}});
   }
   if (['generate_shot_video','generate_retake','generate_long_take'].includes(name)) {
-    const shot = await call('get_shot',{project_id,path:{shot_id}});
-    const take = shot.video_takes?.find((item) =>
-      (result.take_id && item.id === result.take_id) || (result.video_url && item.path === result.video_url));
-    need(take?.path && await mediaHash(take.path), 'Video finished but the take file was missing');
-    record.saved = { ...take, takeId: take.id };
+    const take = await finishedTake(project_id, shot_id, result);
+    need(take, 'Video finished but the take file was missing');
+    record.saved = take;
   }
   if (name === 'generate_shot_frame' || name === 'generate_shot_variation') {
     need(images.length, 'No generated frame');
@@ -1284,18 +1293,50 @@ function offlineJournal(projectId) {
   return candidates[0] ?? null;
 }
 
-async function confirmSavedOutcome(projectId, entry, status) {
-  const result = status ?? entry.job?.result ?? {};
+// The studio writes take times in UTC without saying so.
+function studioTime(value) {
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(value ?? '') ? value : value + 'Z');
+}
+
+async function confirmSavedOutcome(data, entry, parts = []) {
+  const { projectId } = data;
+  const recorded = entry.job?.result ?? {};
+  const results = parts.length ? parts : [recorded];
   const since = Date.parse(entry.startedAt);
   const stored = await savedJobResult(projectId, entry);
   const output = [];
+  const add = async (file, extra = {}) => {
+    if (file && !output.some(({ path }) => path === file) && await mediaHash(file)) output.push({ path: file, ...extra });
+  };
   for (const take of stored?.takes ?? []) {
-    const matches = (result.take_id && take.id === result.take_id) || (result.video_url && take.path === result.video_url)
-      || (Number.isFinite(since) && Date.parse(take.created_at) >= since && (!entry.modelId || take.model_id === entry.modelId));
+    const matches = results.some((result) => (result.take_id && take.id === result.take_id)
+      || (result.video_url && take.path === result.video_url))
+      || (studioTime(take.created_at) >= since && (!entry.modelId || take.model_id === entry.modelId));
     if (matches && await mediaHash(take.path)) output.push(take);
   }
-  for (const file of [result.video_url, result.audio_url, ...(result.image_urls ?? [])]) {
-    if (file && !output.some(({ path }) => path === file) && await mediaHash(file)) output.push({ path: file });
+  // Work the director agreed to replace was there before the job, so it is not the result.
+  const replaced = (data.consents?.find(({ id }) => id === entry.consentId)?.items ?? []).flatMap(({ loses }) => loses ?? []);
+  const addNew = async (file, extra) => {
+    const old = replaced.find(({ id }) => id === file);
+    if (!old || old.sha256 !== await mediaHash(file)) await add(file, extra);
+  };
+  if (entry.operation === 'generate_shot_frame' || (entry.operation === 'generate_shot_variation' && entry.job?.shot_id)) {
+    await addNew(stored?.frame);
+  }
+  if (entry.operation === 'generate_camera_angles') {
+    for (const { angle } of recorded.sub_jobs ?? []) await addNew(stored?.angles?.[angle], { angle });
+  }
+  if (entry.operation === 'start_audio_job') {
+    const folder = recorded.job_id && '/audio/' + recorded.job_id + '/';
+    for (const { audio_url: file, modified_at: at } of stored?.files ?? []) {
+      if (folder ? file.includes(folder) : Date.parse(at) >= since) await add(file, folder ? {} : { possible: true });
+    }
+  }
+  for (const { video_url, audio_url, image_urls, angle } of results) {
+    for (const file of [video_url, audio_url, ...(image_urls ?? [])]) {
+      if (file?.startsWith('/assets/')) await add(file, angle ? { angle } : {});
+      else if (file && image_urls?.includes(file)) output.push({ ...(angle ? { angle } : {}), url: file, temporary: true });
+    }
   }
   return output;
 }
@@ -1305,29 +1346,34 @@ async function reviewReservation(args, data) {
   const entry = data?.reservations?.find(({ id }) => id === args.reservation_id);
   if (!entry) refuse('reservation.not_found', 'Reservation not found', { reservationId: args.reservation_id });
   const summary = { reservation: reservationView(entry), key: data.key, revision: data.revision };
-  let saved = await confirmSavedOutcome(data.projectId, entry);
+  let saved = await confirmSavedOutcome(data, entry);
   if (saved.length) return { finding: 'result_saved', saved, ...summary };
   const record = entry.job;
   if (!record?.result?.job_id) return { finding: 'not_found', saved, ...summary };
-  if (entry.operation === 'generate_long_take') return { finding: 'still_running', saved, ...summary };
+  // Checking a long take starts its next part, so its state cannot be read safely.
+  if (entry.operation === 'generate_long_take') return { finding: 'not_checked', saved, ...summary };
   const [name] = jobs[entry.operation] ?? [];
   if (!name || !operationClasses[name] || operationClasses[name] !== 'jobCheck') {
     return { finding: 'still_running', saved, ...summary };
   }
   const query = entry.modelId && route(name).parameters.some(({ in: place, name }) => place === 'query' && name === 'model_id')
     ? { model_id: entry.modelId } : {};
-  const job_id = record.result.sub_jobs?.[0]?.job_id ?? record.result.sub_jobs?.[0]?.sub_job_id ?? record.result.job_id;
-  let status;
-  try {
-    status = await call(name, { project_id: data.projectId, path: { job_id }, query }, { skipGuard: true });
-    process.exitCode = 0;
-  } catch (error) {
-    if (error.details?.status === 404) return { finding: 'not_found', saved, ...summary };
-    throw error;
+  const parts = [];
+  for (const part of record.result.sub_jobs ?? [record.result]) {
+    try {
+      const status = await call(name, { project_id: data.projectId,
+        path: { job_id: part.job_id ?? part.sub_job_id }, query }, { skipGuard: true });
+      parts.push({ ...part, ...status, missing: missingJob(status.error ?? status.error_message ?? status.message) });
+    } catch (error) {
+      if (error.details?.status !== 404) throw error;
+      parts.push({ ...part, missing: true });
+    }
   }
-  saved = await confirmSavedOutcome(data.projectId, entry, status);
-  const finding = saved.length ? 'result_saved' : missingJob(status.error ?? status.error_message ?? status.message) ? 'not_found'
-    : ['failed', 'cancelled', 'partial_failure', 'completed'].includes(status.status) ? 'failed' : 'still_running';
+  process.exitCode = 0;
+  saved = await confirmSavedOutcome(data, entry, parts);
+  const ended = ['failed', 'cancelled', 'partial_failure', 'completed', 'error'];
+  const finding = parts.some(({ status, missing }) => !missing && !ended.includes(status)) ? 'still_running'
+    : saved.length ? 'result_saved' : parts.every(({ missing }) => missing) ? 'not_found' : 'failed';
   return { finding, saved, ...summary };
 }
 

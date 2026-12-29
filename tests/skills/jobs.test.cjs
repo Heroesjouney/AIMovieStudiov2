@@ -151,3 +151,19 @@ for (const saved of [true, false]) {
     assert.equal(film.fake.count('get_audio_job_status_api_audio_status__job_id__get'), 1);
   });
 }
+
+test('a partly finished long take reports the take the studio kept', async (t) => {
+  const film = await localFilm(t);
+  const shot = { id: 'opening', project_id: 'forest', video_takes: [] };
+  film.fake.shots.set('forest', new Map([['opening', shot]]));
+  film.fake.respond('generate_long_take_api_shots_long_take_post', () => ({ job_id: 'long', take_id: 'part', status: 'generating' }));
+  film.fake.respond('check_long_take_status_api_shots_long_take_status__job_id__get', () => {
+    const take = { id: 'part', path: '/assets/forest/part.mp4', partial: true };
+    shot.video_takes = [take];
+    film.fake.media.set(take.path, Buffer.from('part'));
+    return { status: 'partial_failure', take_id: 'part', video_url: take.path };
+  });
+  const failure = await film.fails('generation.failed', ['job', 'generate_long_take'], { body: { shot_id: 'opening', prompt: 'Fog' } });
+  assert.equal(failure.saved.takeId, 'part');
+  assert.equal((await film.read()).generations[0].saved.path, '/assets/forest/part.mp4');
+});

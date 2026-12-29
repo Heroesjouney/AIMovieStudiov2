@@ -104,3 +104,97 @@ test('reviewing an abandoned ordinary job polls exactly once, without releasing 
   assert.equal((await review(fake)).revision, 2);
   assert.equal(fake.count('check_video_status_api_shots_video_status__job_id__get'), 1);
 });
+
+const { localFilm } = require('./helpers/film.cjs');
+const reservationId = 'reservation-00000000-0000-4000-8000-000000000001';
+const consentId = 'consent-00000000-0000-4000-8000-000000000001';
+const started = '2026-12-28T12:00:00.000Z';
+
+async function abandoned(t, reservation, journal = {}) {
+  const film = await localFilm(t, { journal: { ...journal, reservations: [{
+    id: reservationId, stepId: null, session: 'gone', startedAt: started,
+    objects: [{ type: 'shot', id: 'opening' }], ...reservation,
+  }] } });
+  film.shot = { id: 'opening', project_id: 'forest', video_takes: [] };
+  film.fake.shots.set('forest', new Map([['opening', film.shot]]));
+  film.inspect = (env) => film.ok(['review'], { reservation_id: reservationId, session_ended: true }, [], { env });
+  return film;
+}
+
+for (const zone of ['UTC', 'Europe/Kyiv', 'America/New_York']) {
+  test('a take is matched to its lost job by studio time in ' + zone, async (t) => {
+    const film = await abandoned(t, { operation: 'generate_shot_video', modelId: 'fal_seedance_2_5',
+      job: { name: 'generate_shot_video', shot_id: 'opening', result: { job_id: 'lost', status: 'processing' } } });
+    const take = { id: 'take', path: '/assets/forest/take.mp4', model_id: 'fal_seedance_2_5' };
+    film.fake.media.set(take.path, Buffer.from('take'));
+    film.shot.video_takes = [{ ...take, created_at: '2026-12-28T12:05:00.123456' }];
+    const found = await film.inspect({ TZ: zone });
+    assert.equal(found.finding, 'result_saved');
+    assert.deepEqual(found.saved.map(({ id }) => id), ['take']);
+    film.shot.video_takes = [{ ...take, created_at: '2026-12-28T11:00:00.123456' }];
+    assert.equal((await film.inspect({ TZ: zone })).finding, 'not_found');
+  });
+}
+
+test('a saved frame is found, but the frame it was meant to replace is not a result', async (t) => {
+  const old = '/assets/forest/old.png';
+  const film = await abandoned(t, { operation: 'generate_shot_frame', modelId: 'qwen_image_edit', consentId },
+    { consents: [{ id: consentId, kind: 'loss', operation: 'generate_shot_frame', words: 'Replace it', at: started,
+      items: [{ object: { type: 'shot', id: 'opening' }, agreed: 1, used: 1,
+        loses: [{ type: 'media', id: old, sha256: createHash('sha256').update('old').digest('hex') }] }] }] });
+  film.shot.frame_image_path = old;
+  film.fake.media.set(old, Buffer.from('old'));
+  assert.equal((await film.inspect()).finding, 'not_found');
+  film.shot.frame_image_path = '/assets/forest/new.png';
+  film.fake.media.set('/assets/forest/new.png', Buffer.from('new'));
+  const found = await film.inspect();
+  assert.equal(found.finding, 'result_saved');
+  assert.deepEqual(found.saved, [{ path: '/assets/forest/new.png' }]);
+});
+
+test('a saved sound is found by its job, and a sound of a lost submission is only a candidate', async (t) => {
+  const files = [
+    { filename: 'a.wav', audio_url: '/assets/forest/audio/other/a.wav', modified_at: '2026-12-29T12:00:00' },
+    { filename: 'b.wav', audio_url: '/assets/forest/audio/lost/b.wav', modified_at: '2026-12-29T12:00:00' },
+    { filename: 'c.wav', audio_url: '/assets/forest/audio/early/c.wav', modified_at: '2026-12-26T12:00:00' },
+  ];
+  const sound = { operation: 'start_audio_job', modelId: 'fal_audio', objects: [{ type: 'project', id: 'forest' }] };
+  for (const [job, expected] of [
+    [{ job: { name: 'start_audio_job', result: { job_id: 'lost', status: 'processing' } } }, [{ path: files[1].audio_url }]],
+    [{}, [{ path: files[0].audio_url, possible: true }, { path: files[1].audio_url, possible: true }]],
+  ]) {
+    const film = await abandoned(t, { ...sound, ...job });
+    for (const { audio_url: file } of files) film.fake.media.set(file, Buffer.from(file));
+    film.fake.respond('list_audio_files_api_audio_files__project_id__get', () => ({ files }));
+    const found = await film.inspect();
+    assert.equal(found.finding, 'result_saved');
+    assert.deepEqual(found.saved, expected);
+  }
+});
+
+test('every angle of an abandoned job is checked', async (t) => {
+  const film = await abandoned(t, { operation: 'generate_camera_angles', modelId: 'qwen_multiangle',
+    job: { name: 'generate_camera_angles', shot_id: 'opening', result: { status: 'processing',
+      job_id: 'parent', sub_jobs: [{ sub_job_id: 'one', angle: 'front' }, { sub_job_id: 'two', angle: 'overhead' }] } } });
+  const poll = 'check_angles_status_api_shots_angles_status__job_id__get';
+  const replies = { one: { status: 'failed' }, two: { status: 'completed', image_urls: ['http://127.0.0.1:8188/view?filename=two.png'] } };
+  film.fake.respond(poll, ({ params }) => replies[params.job_id]);
+  const found = await film.inspect();
+  assert.equal(found.finding, 'result_saved');
+  assert.deepEqual(found.saved, [{ angle: 'overhead', url: 'http://127.0.0.1:8188/view?filename=two.png', temporary: true }]);
+  assert.equal(film.fake.count(poll), 2);
+  replies.two = { status: 'processing' };
+  assert.equal((await film.inspect()).finding, 'still_running');
+  replies.two = { status: 'failed', error: 'Job not found' };
+  assert.equal((await film.inspect()).finding, 'failed');
+});
+
+test('an abandoned long take without a result can be released after the director confirms', async (t) => {
+  const film = await abandoned(t, { operation: 'generate_long_take', modelId: 'ltx_video_2_3',
+    job: { name: 'generate_long_take', shot_id: 'opening', result: { job_id: 'lost', take_id: 'long', status: 'generating' } } });
+  const found = await film.inspect();
+  assert.equal(found.finding, 'not_checked');
+  assert.equal(film.fake.count('check_long_take_status_api_shots_long_take_status__job_id__get'), 0);
+  film.write('release', { key: found.key, revision: found.revision, reservationId, finding: found.finding, words: 'It has stopped' });
+  assert.deepEqual((await film.read()).reservations, []);
+});

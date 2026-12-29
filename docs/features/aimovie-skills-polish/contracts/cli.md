@@ -212,7 +212,7 @@ Input: `{"key", "revision", "reservationId", "finding", "words"}`. `finding` is 
 | `finding` | Step status afterwards |
 |---|---|
 | `result_saved` | `needs_recheck` |
-| `failed`, `not_found`, `still_running` | `todo` |
+| `failed`, `not_found`, `still_running`, `not_checked` | `todo` |
 
 Output: `{"key", "revision", "step"}`. Code: `reservation.not_found`.
 
@@ -449,7 +449,9 @@ Input: `--project ID`, or `{"key"}` for a film without a project or when the stu
 
 Journals in `otherFilms` are not offered again. A review of a film never checks jobs.
 
-**Review of one reservation.** Input adds `"reservation_id"` and `"session_ended": true`, which is given only after the director said that the other session no longer works. The gateway reads saved objects. If nothing is saved and there is a job record that is not a long take, it checks that job once. Output: `{"finding", "saved", "reservation", "key", "revision"}`, with the values of `finding` listed under `release`. The reservation stays until `release`. If the finding is `still_running`, review it again later instead of releasing it.
+**Review of one reservation.** Input adds `"reservation_id"` and `"session_ended": true`, which is given only after the director said that the other session no longer works. The gateway reads saved objects. If nothing is saved and there is a job record that is not a long take, it checks every part of that job once. Output: `{"finding", "saved", "reservation", "key", "revision"}`, with the values of `finding` listed under `release`. The reservation stays until `release`. If the finding is `still_running`, review it again later instead of releasing it.
+
+`saved` lists the results. An item with `"possible": true` is a sound saved after the lost request, which may belong to other work. An item with `"temporary": true` was made but is not stored in the film yet. An abandoned long take without a saved result gives `not_checked`, because checking it would start its next part. Look in the studio, then release it after the director confirms that it has stopped.
 
 ### `confirm`
 
