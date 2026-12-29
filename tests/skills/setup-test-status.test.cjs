@@ -4,6 +4,8 @@ const fs = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { startFakeEngine } = require('./helpers/fake-engine.cjs');
+const { readEngine } = require('../../.agents/skills/aimovie-start/scripts/engine.cjs');
 const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
 
 const load = () => require('../../.agents/skills/aimovie-start/scripts/setup.cjs');
@@ -168,4 +170,59 @@ test('an engine error keeps its cleaned text, and an empty one stays unknown', a
   assert.match(cleaned, /^Bad tensor at /);
   assert.doesNotMatch(cleaned, /10\.0\.0\.5|token|someone|\n/);
   assert.ok(cleaned.length <= 200);
+});
+
+test('an engine without the job cancel route stops only the identified waiting or running test', async (t) => {
+  const { testCancel } = load();
+  const mine = [1, 'engine-job'];
+  const other = [2, 'other'];
+  for (const [queue, left, interrupts] of [
+    [{ queue_running: [other], queue_pending: [mine] }, { queue_running: [other], queue_pending: [] }, 0],
+    [{ queue_running: [mine], queue_pending: [other] }, { queue_running: [], queue_pending: [other] }, 1],
+  ]) {
+    const f = await fixture(t);
+    const engine = await startFakeEngine({ queue });
+    t.after(engine.stop);
+    const observed = await readEngine({ url: engine.url, is_remote: false },
+      { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) });
+    const report = await testCancel({ ...f.options, services: async () => ({ observed }) });
+    assert.equal(report.state, 'stopped');
+    assert.deepEqual(await (await fetch(engine.url + '/queue')).json(), left);
+    const sent = (await fs.readFile(engine.log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+    assert.deepEqual(sent.filter(({ path }) => path === '/interrupt').map(({ body }) => body),
+      Array(interrupts).fill({ prompt_id: 'engine-job' }));
+  }
+});
+
+test('a test that finishes while an older engine is asked to cancel keeps its real result', async (t) => {
+  const { testCancel } = load();
+  const f = await fixture(t);
+  const { observed, studio } = await f.options.services();
+  f.job.status = { status: 'completed', image_paths: [result.path] };
+  f.job.proof = { ...result, file: '/tmp/test.png', opens: true };
+  const request = async (resource, options) => {
+    if (resource.startsWith('/api/jobs/')) throw Object.assign(new Error('missing'), { status: 404 });
+    if (options?.method === 'POST') {
+      assert.equal(resource, '/queue', 'nothing is interrupted');
+      f.job.queue.queue_running = [];
+      f.job.history = { [f.engineId]: { status: { completed: true, status_str: 'success' } } };
+      return null;
+    }
+    return observed.request(resource, options);
+  };
+  assert.equal((await testCancel({ ...f.options, services: async () => ({ observed: { ...observed, request }, studio }) })).state,
+    'succeeded');
+});
+
+test('an engine that breaks during cancellation leaves the test running', async (t) => {
+  const { testCancel } = load();
+  const f = await fixture(t);
+  const { observed } = await f.options.services();
+  const request = async (resource, options) => {
+    if (options?.method === 'POST') throw Object.assign(new Error('broken'), { status: 500 });
+    return observed.request(resource, options);
+  };
+  await assert.rejects(testCancel({ ...f.options, services: async () => ({ observed: { ...observed, request } }) }),
+    { code: 'engine.not_responding' });
+  assert.equal(rules.readRecord(f.directory).models.image.test.state, 'running');
 });

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs",".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T24 — Cancel a test on ComfyUI versions without the job cancel route
@@ -34,8 +34,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] waiting and running tests are cancelled by identity on an older engine and other jobs stay
-- [ ] the new test fails before the fix and passes after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] waiting and running tests are cancelled by identity on an older engine and other jobs stay
+- [x] the new test fails before the fix and passes after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

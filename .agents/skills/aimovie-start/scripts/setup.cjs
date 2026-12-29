@@ -1018,6 +1018,29 @@ async function testWait(options = {}) {
   return testStatus(options);
 }
 
+// Returns false when the job ended by itself, so that its real result can be reported.
+async function cancelJob(observed, test) {
+  const id = segment(test.engineJobId);
+  try {
+    return (await observed.request('/api/jobs/' + id + '/cancel', { method: 'POST' }))?.cancelled === true;
+  } catch (error) {
+    if (![404, 405].includes(error.status)) throw error;
+  }
+  // Older engines have no route for one job. Remove it while it waits, or stop it only while it is the one running.
+  const send = (resource, body) => observed.request(resource, { method: 'POST', body, empty: true });
+  const read = async () => {
+    const facts = await jobFacts(observed, test);
+    if (!facts) throw new Error('The engine queue could not be read.');
+    return facts;
+  };
+  await send('/queue', { delete: [id] });
+  const waiting = await read();
+  if (waiting.failed || waiting.complete) return false;
+  if (!waiting.queued) return true;
+  await send('/interrupt', { prompt_id: id });
+  return !(await read()).complete;
+}
+
 async function testCancel(options = {}) {
   const directory = options.directory ?? rules.progressDirectory();
   const record = rules.readRecord(directory);
@@ -1034,8 +1057,7 @@ async function testCancel(options = {}) {
   if (latest?.test.id !== current.test.id || latest.test.state !== 'running') return testStatus(options);
   let cancelled;
   try {
-    const reply = await observed.request('/api/jobs/' + segment(current.test.engineJobId) + '/cancel', { method: 'POST' });
-    cancelled = reply?.cancelled === true;
+    cancelled = await cancelJob(observed, current.test);
   } catch {
     throw new rules.SetupError('engine.not_responding', 'The engine could not confirm targeted cancellation.', {}, 2);
   }

@@ -495,7 +495,7 @@
         "tests/skills/helpers/fake-engine.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/24-cancel-fallback.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T25",

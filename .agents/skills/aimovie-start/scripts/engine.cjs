@@ -120,7 +120,7 @@ async function probeComfy(port) {
   }
 }
 
-async function requestJson(origin, resource, { timeout = defaultTimeout, token, method = 'GET', body } = {}) {
+async function requestJson(origin, resource, { timeout = defaultTimeout, token, method = 'GET', body, empty = false } = {}) {
   const url = new URL(resource, origin);
   if (url.origin !== origin) throw new Error('Unexpected request origin');
   const headers = { accept: 'application/json' };
@@ -129,7 +129,7 @@ async function requestJson(origin, resource, { timeout = defaultTimeout, token, 
   const response = await fetch(url, { method, headers, redirect: 'error', signal: AbortSignal.timeout(timeout),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   if (!response.ok) throw Object.assign(new Error('Request failed'), { status: response.status });
-  return response.json();
+  return empty ? null : response.json();
 }
 
 function settingsFreshness(startedAt, modifiedAt) {

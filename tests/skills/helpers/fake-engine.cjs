@@ -76,12 +76,20 @@ async function serve({ facts, log }) {
           case 'queue':
             if (request.method === 'POST' && Array.isArray(body?.delete)) {
               queue.queue_pending = queue.queue_pending.filter((entry) => !body.delete.includes(entry[1]));
+              response.end(); // ComfyUI answers changes with an empty body.
+              return;
             }
             result = queue;
             break;
           case 'interrupt':
-            result = {};
-            break;
+            // ComfyUI 0.3.76 stops the named job only. Without a name it stops whatever runs.
+            for (const [, id] of queue.queue_running) {
+              if (body?.prompt_id && body.prompt_id !== id) continue;
+              jobs.set(id, { status: { status_str: 'error', messages: [['execution_interrupted', {}]] } });
+              queue.queue_running = queue.queue_running.filter((entry) => entry[1] !== id);
+            }
+            response.end();
+            return;
           case 'prompt':
             if (request.method === 'POST') {
               const id = 'fake-prompt-' + (queue.queue_pending.length + 1);

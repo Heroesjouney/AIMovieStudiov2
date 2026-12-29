@@ -31,7 +31,7 @@
 | [T21](./21-compare-keeps-truth.md) | Remove a confirmation when a compared or downloaded file differs, and compare linked files | app | neskor | M | T11 | done | COMMIT |
 | [T22](./22-next-step.md) | Lead a one-model check to a step that is allowed | domain | neskor | S | T7, T8 | done | COMMIT |
 | [T23](./23-collect-result.md) | Collect a finished test reliably and name its real cause | app | neskor | M | T13 | done | COMMIT |
-| [T24](./24-cancel-fallback.md) | Cancel a test on ComfyUI versions without the job cancel route | app | neskor | M | T23 | todo | — |
+| [T24](./24-cancel-fallback.md) | Cancel a test on ComfyUI versions without the job cancel route | app | neskor | M | T23 | done | COMMIT |
 | [T25](./25-refused-start.md) | Tell a refused test start from a lost one | app | neskor | M | T12, T13 | todo | — |
 | [T26](./26-disk-without-links.md) | Finish a download on a disk without hard links | infra | neskor | S | T9 | todo | — |
 | [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | neskor | M | T16 | todo | — |
