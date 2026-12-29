@@ -753,7 +753,7 @@
         "tests/skills/fingerprint.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/34-step-fingerprints.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T35",

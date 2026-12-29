@@ -132,7 +132,7 @@ test('scene references and uploaded sound can complete their matching steps', as
   assert.equal(recorded[1].links.path, audioPath);
 });
 
-const { localFilm, step } = require('./helpers/film.cjs');
+const { localFilm, step, stepId } = require('./helpers/film.cjs');
 
 function filmShot(film, extra = {}) {
   const shot = { id: 'opening', project_id: 'forest', scene_id: 'scene', name: 'Opening', video_takes: [], ...extra };
@@ -289,4 +289,58 @@ test('a saved key never reaches the output, a file, or an error', async (t) => {
   assert.equal(JSON.parse(failed.stderr.trim().split('\n').at(-1)).code, 'studio.request_failed');
   assert.match(failed.stderr, /Cannot store \[redacted\]/);
   assert.doesNotMatch(failed.stdout + failed.stderr, new RegExp(key));
+});
+
+const clip = (id, shotId, startTime) => ({ id, sourceId: shotId, sourceType: 'shot', startTime,
+  trimInSeconds: 0, trimOutSeconds: 2, speed: 1 });
+const editOf = (...clips) => ({ body: { videoTracks: [{ id: 'v', clips }], audioTracks: [] } });
+const states = async (film) => (await film.read()).plan.steps.map(({ status }) => status);
+
+test('clips added one by one complete their own steps and reopen no other', async (t) => {
+  const film = await localFilm(t, { steps: ['a', 'b', 'c'].map((shotId, index) =>
+    step(index + 1, 'clips_in_edit', { links: { shotId } })) });
+  film.fake.shots.set('forest', new Map(['a', 'b', 'c', 'x'].map((id) => [id, { id, video_takes: [] }])));
+  const clips = [];
+  for (const [index, shotId] of ['a', 'b', 'c'].entries()) {
+    clips.push(clip(String(index), shotId, index * 2));
+    const saved = await film.ok(['call', 'save_timeline'], editOf(...clips));
+    assert.deepEqual(saved.step, { id: stepId(index + 1), status: 'done' });
+    assert.deepEqual(saved.recheck, []);
+  }
+  const extra = await film.ok(['call', 'save_timeline'], editOf(...clips, clip('9', 'x', 6)));
+  assert.deepEqual([extra.step, extra.recheck, extra.outsidePlan], [null, [], true]);
+  assert.deepEqual((await film.ok(['review'])).differences, []);
+  assert.deepEqual(await states(film), ['done', 'done', 'done']);
+});
+
+test('a changed clip reopens only its own step', async (t) => {
+  const film = await localFilm(t, { steps: ['a', 'b'].map((shotId, index) =>
+    step(index + 1, 'clips_in_edit', { links: { shotId } })) });
+  film.fake.shots.set('forest', new Map(['a', 'b'].map((id) => [id, { id, video_takes: [] }])));
+  await film.ok(['call', 'save_timeline'], editOf(clip('1', 'a', 0)));
+  await film.ok(['call', 'save_timeline'], editOf(clip('1', 'a', 0), clip('2', 'b', 2)));
+  film.fake.timelines.set('forest', editOf(clip('1', 'a', 0), { ...clip('2', 'b', 2), trimOutSeconds: 1 }).body);
+  assert.deepEqual((await film.ok(['review'])).differences.map(({ stepId: id }) => id), [stepId(2)]);
+});
+
+test('linking a second reference leaves the first step done', async (t) => {
+  const film = await localFilm(t, { steps: ['hero', 'lamp'].map((assetId, index) =>
+    step(index + 1, 'references_linked', { links: { sceneId: 's', assetId } })) });
+  const scene = { id: 's', name: 'S', reference_assets: [] };
+  film.fake.scenes.set('forest', new Map([['s', scene]]));
+  film.fake.assets.set('forest', new Map(['hero', 'lamp'].map((id) => {
+    const primary_image = '/assets/forest/' + id + '.png';
+    film.fake.media.set(primary_image, Buffer.from(id));
+    return [id, { id, name: id, type: 'prop', primary_image }];
+  })));
+  film.fake.respond('add_reference_asset_api_scenes__project_id___scene_id__reference_assets_post', ({ body }) => {
+    scene.reference_assets.push(body);
+    return scene;
+  });
+  for (const [index, asset_id] of ['hero', 'lamp'].entries()) {
+    const linked = await film.ok(['link'], { scene_id: 's', asset_id });
+    assert.deepEqual([linked.step, linked.recheck], [{ id: stepId(index + 1), status: 'done' }, []]);
+  }
+  scene.reference_assets[0].retention = 'weak_reference';
+  assert.deepEqual((await film.ok(['review'])).differences.map(({ stepId: id }) => id), [stepId(1)]);
 });

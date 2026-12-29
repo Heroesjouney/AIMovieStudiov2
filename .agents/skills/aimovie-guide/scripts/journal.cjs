@@ -854,7 +854,11 @@ function buildFingerprint(step, snapshot, at = new Date().toISOString()) {
     for (const name of names) section[prefix + '.' + name] = hashValue(source?.[name]);
   }
   function references(section) {
-    const bound = snapshot.references ?? shot?.assets ?? scene?.reference_assets ?? [];
+    const all = snapshot.references ?? shot?.assets ?? scene?.reference_assets ?? [];
+    // A step about one reference does not depend on the others.
+    const { assetId } = step.links ?? {};
+    const bound = step.criterion.check === 'references_linked' && assetId
+      ? all.filter((item) => (item.asset_id ?? item.id) === assetId) : all;
     const assets = Array.isArray(snapshot.assets) ? snapshot.assets : Object.values(snapshot.assets ?? {});
     const details = bound.map((item) => {
       const id = item.asset_id ?? item.id;

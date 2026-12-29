@@ -208,6 +208,12 @@ function clipFits(links, clip) {
     && (!links.takeId || clip.sourceId === links.takeId || clip.takeId === links.takeId);
 }
 
+// The clips this save adds, changes, or removes. Without the earlier edit, all of them.
+function changedClips(before, after) {
+  const change = timelineChange(before, after);
+  return [...change.before.clips, ...change.after.clips];
+}
+
 function workStep(data, name, references, body, before) {
   if (flags.step === 'none') return null;
   const steps = journal.workingSteps(data);
@@ -225,9 +231,16 @@ function workStep(data, name, references, body, before) {
   const settled = ({ status }) => ['done', 'skipped'].includes(status);
   const assets = criterion === 'references_linked' ? changedAssets(ids, body, before) : null;
   const forAsset = ({ assetId }) => !assetId || assets.has(assetId);
-  const own = matches.filter(({ links = {}, status }) => {
+  const touched = criterion === 'clips_in_edit' ? changedClips(before, body) : [];
+  const fitsAny = (links, clips) => clips.some((clip) => clipFits(links, clip));
+  const edited = matches.filter(({ links = {} }) => fitsAny(links, touched));
+  const own = matches.filter((step) => {
+    const { links = {}, status } = step;
     if (criterion === 'export_matches') return !settled({ status });
-    if (criterion === 'clips_in_edit') return editClips(body).some((clip) => clipFits(links, clip));
+    if (criterion === 'clips_in_edit') {
+      if (edited.length) return edited.includes(step);
+      return fitsAny(links, editClips(body)) && !(touched.length && settled(step));
+    }
     if (criterion === 'references_linked') {
       const target = ids.shotId ? links.shotId === ids.shotId : links.sceneId === ids.sceneId && !links.shotId;
       return target && Boolean(ids.shotId ?? ids.sceneId) && forAsset(links);
@@ -688,6 +701,8 @@ async function stepSnapshot(projectId, step, read = (target) => readFilmObject(p
     .map((id) => read({ type: 'asset', id })));
   const timeline = ['export_matches', 'clips_in_edit'].includes(step.criterion.check)
     ? await read({ type: 'edit', id: projectId }) : undefined;
+  const clipIds = step.criterion.check === 'clips_in_edit'
+    ? editClips(timeline).filter((clip) => clipFits(links, clip)).map(({ id }) => id) : undefined;
   let approvedTakes;
   if (step.criterion.check === 'export_matches') {
     const report = await inspectEdit({ project_id: projectId });
@@ -697,7 +712,7 @@ async function stepSnapshot(projectId, step, read = (target) => readFilmObject(p
     asset?.primary_image, take?.path, earlierTake?.path, ...references.map((ref) => ref.image_path),
     ...assets.map((entry) => entry?.primary_image), ...(approvedTakes ?? []).map((entry) => entry.path)].filter(Boolean));
   const fileHashes = Object.fromEntries(await Promise.all([...files].map(async (file) => [file, await mediaHash(file)])));
-  return { shot, scene, asset, take, earlierTake, references, fileHashes, assets: assets.filter(Boolean), timeline, approvedTakes };
+  return { shot, scene, asset, take, earlierTake, references, fileHashes, assets: assets.filter(Boolean), timeline, clipIds, approvedTakes };
 }
 
 function confirmationFailure(step, snapshot, data, words) {
