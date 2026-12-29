@@ -20,7 +20,7 @@ const data = Buffer.alloc(4096, 7);
 const roots = { unet: 'diffusion_models', clip: 'text_encoders', vae: 'vae', checkpoints: 'checkpoints',
   text_encoders: 'text_encoders' };
 
-async function trial(t, source, index, failImage = false) {
+async function trial(t, source, index, { failImage = false, repeats = 1 } = {}) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'aimovie-whole-path-')));
   const disposers = [() => fs.rm(root, { recursive: true, force: true })];
   const verify = ['settings.json', 'custom-workflow.json', 'unrelated.safetensors'];
@@ -140,6 +140,22 @@ async function trial(t, source, index, failImage = false) {
     assert.equal((await app.check(undefined, options)).nextStep, 'finish');
     assert.equal(source.requests.length - sourceOffset, 2);
 
+    // Set the same studio up again from nothing. The files are already there, so only the tests run.
+    for (let run = 1; run < repeats; run++) {
+      await fs.rm(file(directory, 'setup.json'));
+      await app.check(undefined, options);
+      await app.compare(undefined, { ...options, report: () => {} });
+      assert.equal((await app.check(undefined, options)).nextStep, 'test');
+      assert.equal((await testModel('image')).state, 'succeeded');
+      assert.equal((await testModel('video')).state, 'succeeded');
+      const again = await app.finish(options);
+      assert.equal(again.complete, true);
+      await agree(again.deletion, 'Delete only this test project and the listed contents');
+      assert.equal((await app.removeTestProject(options)).deleted, true);
+      assert.deepEqual([...studio.projects.keys()], [original.id]);
+    }
+    assert.equal(source.requests.length - sourceOffset, 2, 'repeated setup downloads nothing');
+
     const allowed = new Set([
       'create_project_api_projects__post', 'generate_image_api_generate_image_post',
       'create_shot_api_shots__post', 'generate_shot_video_api_shots_video_post',
@@ -181,5 +197,6 @@ test('ten full scripted setup sessions preserve unrelated project, settings, wor
     .map(({ name }) => ['/' + name, { data }])));
   t.after(source.stop);
   for (let index = 0; index < 10; index++) await trial(t, source, index);
-  await trial(t, source, 10, true);
+  await trial(t, source, 10, { failImage: true });
+  await trial(t, source, 11, { repeats: 10 });
 });

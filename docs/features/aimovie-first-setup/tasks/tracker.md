@@ -35,7 +35,7 @@
 | [T25](./25-refused-start.md) | Tell a refused test start from a lost one | app | neskor | M | T12, T13 | done | COMMIT |
 | [T26](./26-disk-without-links.md) | Finish a download on a disk without hard links | infra | neskor | S | T9 | done | COMMIT |
 | [T27](./27-guidance.md) | Complete the director guidance and show the test shots | docs | neskor | M | T16 | done | COMMIT |
-| [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | neskor | M | T19, T20, T21, T22, T23, T24, T25, T26, T27 | todo | — |
+| [T28](./28-risky-code-tests.md) | Test process detection, media proof, the worker launch, and repeated setup | tests | neskor | M | T19, T20, T21, T22, T23, T24, T25, T26, T27 | done | COMMIT |
 | [T29](./29-architecture-sync.md) | Describe compare and the corrected rules in the architecture | docs | neskor | S | T28 | todo | — |
 
 **Total:** 29 tasks: 8 of size S and 21 of size M. Sizes are relative; none is larger than one day. T19 to T29 fix the findings of the [review](../_review/review-2026-12-29.md).

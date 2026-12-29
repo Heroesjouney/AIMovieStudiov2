@@ -9,8 +9,8 @@ files_hint: ["tests/skills/setup-real-parts.test.cjs","tests/skills/setup-path.t
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T28 — Test process detection, media proof, the worker launch, and repeated setup
@@ -49,8 +49,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] the real process, media, and launch code runs in tests, and setup repeats ten times on one studio
-- [ ] the new test fails before the fix and passes after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] the real process, media, and launch code runs in tests, and setup repeats ten times on one studio
+- [x] the new test fails before the fix and passes after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed
