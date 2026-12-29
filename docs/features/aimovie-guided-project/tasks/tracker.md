@@ -11,7 +11,7 @@
 | [T1](./01-journal-parts.md) | Store the flow part, plan scenes, and new answers in the journal | infra | neskor | M | — | done | COMMIT |
 | [T2](./02-setup-record-parts.md) | Store the studio check, confirmed models, and left files in the setup record | infra | neskor | S | — | done | COMMIT |
 | [T3](./03-flow-positions.md) | Work out finished, current, and missing steps from given facts | domain | neskor | M | — | done | COMMIT |
-| [T4](./04-step-of-operations.md) | Assign every studio operation to a step and decide whether it may start | domain | neskor | M | T3 | todo | — |
+| [T4](./04-step-of-operations.md) | Assign every studio operation to a step and decide whether it may start | domain | neskor | M | T3 | done | COMMIT |
 | [T5](./05-windows-engine.md) | Identify the generation engine on Windows | infra | neskor | M | — | todo | — |
 | [T6](./06-model-catalogue.md) | List supported models with their abilities and whether they are installed | infra | neskor | M | T2 | todo | — |
 | [T7](./07-studio-check.md) | Run the studio check once and record that it passed or was skipped | app | neskor | M | T2, T5, T6 | todo | — |

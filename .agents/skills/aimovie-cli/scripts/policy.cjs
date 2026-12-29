@@ -33,6 +33,74 @@ const operationClasses = Object.freeze(Object.assign(Object.create(null),
   Object.fromEntries(Object.entries(groups).flatMap(([kind, operations]) =>
     operations.split(/\s+/).map((operation) => [operation, kind])))));
 
+// The flow step each operation belongs to, by what its result is for.
+const stepGroups = {
+  3: 'create_project delete_project',
+  6: 'create_scene update_scene delete_scene delete_all_scenes import_screenplay upload_screenplay',
+  7: `create_asset update_asset delete_asset save_generated_image generate_asset_sheet generate_character_sheet
+    generate_turnaround_sheet analyze_character add_reference_asset remove_reference_asset
+    update_reference_asset_retention sync_recipe_to_shots`,
+  8: `create_shot update_shot delete_shot reorder_shots generate_shot_frame generate_shot_variation
+    generate_camera_angles delete_image`,
+  9: `generate_shot_video generate_retake generate_long_take render_video select_video_take delete_video_take
+    cleanup_stale_video_refs delete_video save_previs_scene render_previs_to_mp4`,
+  10: `save_timeline save_timeline_post delete_audio_file delete_audio_reference render_timeline
+    export_edl export_xml`,
+};
+const operationSteps = new Map(Object.entries(stepGroups).flatMap(([step, operations]) =>
+  operations.trim().split(/\s+/).map((operation) => [operation, Number(step)])));
+
+// Material the director hands over is stored before the step that uses it.
+const storedForStep = new Map(Object.entries({
+  upload_asset: 7, upload_image: 8, save_image_from_url: 8, upload_video: 9, upload_foley_video: 9,
+  upload_audio_file: 10, upload_audio_reference: 10,
+}));
+
+const purposes = {
+  generate_image: { reference: 7, frame: 8 },
+  start_audio_job: { video: 9, sound: 10 },
+};
+
+const referenceDefaults = ['hero_cast_id', 'location_id', 'prop_id'];
+const videoFields = ['video_clip_path', 'video_takes', 'last_frame_path', 'audio_clip_path'];
+const stepOfField = {
+  update_scene(field, value) {
+    if (field === 'establishing_frame_path') return 8;
+    const linksDefault = field === 'defaults' && referenceDefaults.some((name) => value && Object.hasOwn(value, name));
+    return field === 'reference_assets' || linksDefault ? 7 : 6;
+  },
+  update_shot(field) {
+    if (videoFields.includes(field)) return 9;
+    return field === 'assets' ? 7 : 8;
+  },
+};
+
+const isTrue = (value) => [true, 'true', '1', 1, 'on', 'yes', 'y', 't'].includes(value);
+
+// Says where work belongs: {flowStep}, where null is never held back; {storing, usedAtStep} for handed-over
+// material; {choices} or {needsScene} when the purpose is unclear; {refused}; or null without a rule.
+function stepOf(operation, { body, form, save, purpose, scene, before } = {}) {
+  const kind = operationClasses[operation];
+  if (!kind) return null;
+  if (operation === 'generate_tts') return { refused: true };
+  if (['read', 'jobCheck', 'studioWide'].includes(kind)) return { flowStep: null };
+  if (storedForStep.has(operation)) return { storing: true, usedAtStep: storedForStep.get(operation) };
+  if (purposes[operation]) {
+    const choices = purposes[operation];
+    const chosen = purpose ?? (operation === 'generate_image' && save ? 'reference' : undefined);
+    if (!Object.hasOwn(choices, chosen ?? '')) return { choices: Object.keys(choices) };
+    return chosen === 'video' && !scene ? { needsScene: true } : { flowStep: choices[chosen] };
+  }
+  if (/_screenplay$/.test(operation) && isTrue(body?.dry_run ?? form?.dry_run)) return { flowStep: null };
+  if (stepOfField[operation]) {
+    // The latest step among the fields that change counts.
+    const changed = Object.entries(body ?? {}).filter(([field, value]) =>
+      !before || !isDeepStrictEqual(before[field], value)).map(([field, value]) => stepOfField[operation](field, value));
+    return { flowStep: changed.length ? Math.max(...changed) : operationSteps.get(operation) };
+  }
+  return operationSteps.has(operation) ? { flowStep: operationSteps.get(operation) } : null;
+}
+
 const defaultModels = Object.freeze({
   generate_image: 'qwen_image',
   generate_asset_sheet: 'qwen_image_edit',
@@ -156,4 +224,4 @@ function classify(operation, before, after) {
   return { kind, losses };
 }
 
-module.exports = { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses };
+module.exports = { captionModel, captionedOperations, classify, defaultModels, isFree, isTrue, operationClasses, stepOf };

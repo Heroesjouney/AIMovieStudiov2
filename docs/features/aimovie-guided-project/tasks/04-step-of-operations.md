@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/flow.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Assign every studio operation to a step and decide whether it may start
@@ -123,10 +123,10 @@ Step 1 is checked by reaching the studio. An edit of current or earlier work is 
 
 ## Checklist
 
-- [ ] `policy.cjs`: the step table, next to the existing classes, with a purpose rule for `generate_image`, `start_audio_job`, `update_scene`, and `update_shot`
-- [ ] `policy.cjs`: `stepOf(operation, input)` returns the step, "storing", "none", or the choices when the purpose is unclear
-- [ ] `flow.cjs`: `missingFor(facts, {flowStep, scene})` returns every open earlier step
-- [ ] `flow-order.test.cjs`: go through every operation of `references/openapi.json`; leave `defaultModels` for T17
+- [x] `policy.cjs`: the step table, next to the existing classes, with a purpose rule for `generate_image`, `start_audio_job`, `update_scene`, and `update_shot`
+- [x] `policy.cjs`: `stepOf(operation, input)` returns the step, "storing", "none", or the choices when the purpose is unclear
+- [x] `flow.cjs`: `missingFor(facts, {flowStep, scene})` returns every open earlier step
+- [x] `flow-order.test.cjs`: go through every operation of `references/openapi.json`; leave `defaultModels` for T17
 
 ## Edge cases
 
@@ -140,9 +140,9 @@ Step 1 is checked by reaching the studio. An edit of current or earlier work is 
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/flow-order.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] the test reads the operation list from the schema, not from a copy
-- [ ] one allowed and one refused case for each step from 3 to 10
-- [ ] two scenes at different steps do not affect each other
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/flow-order.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] the test reads the operation list from the schema, not from a copy
+- [x] one allowed and one refused case for each step from 3 to 10
+- [x] two scenes at different steps do not affect each other
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

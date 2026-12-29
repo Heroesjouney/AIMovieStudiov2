@@ -75,7 +75,7 @@
         "tests/skills/policy.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/04-step-of-operations.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",

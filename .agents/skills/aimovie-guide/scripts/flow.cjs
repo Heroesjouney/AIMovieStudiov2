@@ -225,6 +225,12 @@ function missingSteps(state, flowStep, scene) {
   return [...film, ...nearest];
 }
 
+// Every open step that this work would jump over. Handed-over material waits only for the project.
+function missingFor(facts, { flowStep, scene, storing = false }) {
+  const missing = missingSteps(filmState(facts), storing ? 4 : flowStep, scene);
+  return storing ? missing.filter((entry) => entry.flowStep === 3) : missing;
+}
+
 function finishedSteps(before, after) {
   const newly = (previous, current) => current.state === 'finished' && previous?.state !== 'finished';
   const film = (numbers) => numbers.filter((number) => newly(before.film[number], after.film[number]))
@@ -259,4 +265,4 @@ function foundWork(facts, state = filmState(facts)) {
   });
 }
 
-module.exports = { filmState, finishedSteps, foundWork, missingSteps, sameScene, sceneName, sceneReferences, storyboardVersion };
+module.exports = { filmState, finishedSteps, foundWork, missingFor, missingSteps, sameScene, sceneName, sceneReferences, storyboardVersion };
