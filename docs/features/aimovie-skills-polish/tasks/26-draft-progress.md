@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/journal.cjs",".agents/skills/
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T26 — Keep progress when a draft is revised or a reservation ends
@@ -58,8 +58,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] a revised draft keeps confirmed and reserved steps, and no step stays in progress without a reservation
-- [ ] the new tests fail before the fix and pass after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] a revised draft keeps confirmed and reserved steps, and no step stays in progress without a reservation
+- [x] the new tests fail before the fix and pass after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

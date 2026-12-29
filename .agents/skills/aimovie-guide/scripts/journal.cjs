@@ -384,13 +384,15 @@ function changePlan(input, operation) {
     if (operation === 'draft') {
       check(text(input.note), 'Expected a note for the draft');
       verifyPlan(input.steps, 'proposal', new Set(approved.keys()));
-      const previousIds = new Set(previous?.steps.map(({ id }) => id));
+      const proposed = new Map(previous?.steps.map((step) => [step.id, step]));
       const ids = Object.fromEntries(input.steps.map(({ id }) => [
-        id, approved.has(id) || previousIds.has(id) ? id : 'step-' + randomUUID(),
+        id, approved.has(id) || proposed.has(id) ? id : 'step-' + randomUUID(),
       ]));
       const steps = input.steps.map((step) => {
         const definition = { ...step, id: ids[step.id], dependsOn: step.dependsOn.map((id) => ids[id]) };
-        return approved.has(step.id) ? definition : { ...definition, status: initialStepStatus(step, data) };
+        if (approved.has(step.id)) return definition;
+        return proposed.has(step.id) ? reviseDraftStep(proposed.get(step.id), definition)
+          : { ...definition, status: initialStepStatus(step, data) };
       });
       preventDroppingReserved(data, previous?.steps ?? [], [...approved.values(), ...steps]);
       data.draftPlan = { steps, proposedAt: now, note: input.note };
@@ -425,10 +427,30 @@ function changePlan(input, operation) {
   });
 }
 
+// Work may start on a proposed step, so an open draft counts next to the approved plan.
+function workingSteps(data) {
+  const approved = data?.plan?.steps ?? [];
+  const ids = new Set(approved.map(({ id }) => id));
+  return [...approved, ...(data?.draftPlan?.steps ?? []).filter(({ id }) => !ids.has(id))];
+}
+
+const progressFields = ['status', 'links', 'notes', 'obstacle', 'skip', 'acceptedLosses', 'fingerprint', 'confirmation'];
+
+function reviseDraftStep(previous, definition) {
+  const progress = Object.fromEntries(progressFields.filter((name) => name in previous).map((name) => [name, previous[name]]));
+  const step = { ...progress, ...definition };
+  const same = ['criterion', 'links'].every((name) => isDeepStrictEqual(previous[name], step[name]));
+  if (step.status === 'done' && !same) step.status = 'needs_recheck';
+  return step;
+}
+
+function outsidePlan(data, step) {
+  return Boolean(data.plan && !data.plan.steps.some(({ id }) => id === step?.id));
+}
+
 function findStep(data, id) {
   check(text(id), 'Expected a step ID');
-  const step = data.plan?.steps.find((item) => item.id === id) ??
-    data.draftPlan?.steps.find((item) => item.id === id);
+  const step = workingSteps(data).find((item) => item.id === id);
   check(step, 'Step not found', 'step.not_found', { stepId: id }, 2);
   return step;
 }
@@ -505,7 +527,7 @@ function approveTakes(input) {
     for (const [shotId, takes] of approved) {
       let shot = data.shots.find(({ id }) => id === shotId);
       if (!shot) {
-        const related = (data.plan?.steps ?? []).find(({ links }) => links?.shotId === shotId);
+        const related = workingSteps(data).find(({ links }) => links?.shotId === shotId);
         shot = { id: shotId, stage: related?.stage ?? '4', status: 'unknown' };
         data.shots.push(shot);
       }
@@ -518,7 +540,7 @@ function approveTakes(input) {
     }
     history.takes = input.takes;
     history.words = input.words;
-    const confirm = (data.plan?.steps ?? []).filter((step) =>
+    const confirm = workingSteps(data).filter((step) =>
       !settled.has(step.status) && step.criterion.check === 'take_approved' &&
       approved.get(step.links?.shotId)?.has(step.links?.takeId)).map(({ id }) => id);
     return { confirm, next: undefined };
@@ -1006,7 +1028,7 @@ function confirmJournalSteps(input) {
 
 function recordStudioChange(input) {
   return changeJournal(input, input.operation, (data, history, now) => {
-    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const steps = workingSteps(data);
     const step = input.stepId ? steps.find(({ id }) => id === input.stepId) : null;
     const changed = [];
     for (const current of steps) {
@@ -1041,19 +1063,21 @@ function recordStudioChange(input) {
     if (input.reservationId) {
       const entry = heldReservation(data, input.reservationId, input.session);
       data.reservations = data.reservations.filter(({ id }) => id !== entry.id);
+      // The reservation has ended, so a step left open must be offered again.
+      if (step?.status === 'in_progress') step.status = input.after === null ? 'todo' : 'needs_recheck';
     }
     if (input.recipe) history.recipe = input.recipe;
     data.verifiedAt = now;
     return {
       step: step ? { id: step.id, status: step.status } : null,
-      recheck, outsidePlan: Boolean(data.plan && !step), next: undefined,
+      recheck, outsidePlan: outsidePlan(data, step), next: undefined,
     };
   }, { allowCreate: true, requireRevision: false, reuseExisting: true });
 }
 
 function recordReview(input) {
   return changeJournal(input, 'review', (data, history, now) => {
-    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const steps = workingSteps(data);
     const recheck = invalidateSteps(steps, input.differences.map(({ stepId }) => stepId));
     history.source = 'studio';
     history.note = 'Reviewed the film against current studio evidence';
@@ -1206,6 +1230,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

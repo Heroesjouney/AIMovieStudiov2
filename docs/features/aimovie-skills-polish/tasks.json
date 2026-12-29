@@ -566,7 +566,7 @@
         "tests/skills/recording.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/26-draft-progress.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T27",

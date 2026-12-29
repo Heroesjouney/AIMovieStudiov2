@@ -121,6 +121,7 @@ Input and output are unchanged: `{key?, revision, source, note, changes, verifie
 - `steps` is the complete order, not a difference.
 - `id` is a permanent `step-<uuid>` for a step that already exists, or any other temporary name for a new one. The tool replaces temporary names with permanent IDs, also inside `dependsOn`.
 - A new step may also have `links` and `notes`. A step that is already in the approved plan may hold only its definition.
+- A revised draft keeps the progress of steps that were already proposed: status, links, notes, obstacle, and confirmation. A done step whose check or links changed becomes `needs_recheck`.
 - `status` is not accepted. A new step starts as `todo`. If its check is `take_approved` and its linked take has no recorded approval, it starts as `needs_recheck`. `studio.cjs confirm` marks work that already exists as done.
 
 Output: `{"key", "revision", "ids": {"scene": "step-<uuid>"}, "awaitingApproval": true}`
@@ -313,23 +314,25 @@ A safe change skips check 5 and makes no reservation, but it is refused with `re
 ### Matching work to a step
 
 1. `--step ID` names the step. `--step none` means that no step covers the work.
-2. Otherwise the gateway looks in the approved plan, or in the draft if there is no approved plan, for steps whose check fits the operation:
+2. Otherwise the gateway looks for steps whose check fits the operation, first in the approved plan and then among the new steps of an open draft:
 
 | Work | Check |
 |---|---|
 | Scene created or changed | `scene_saved` |
 | Shot created or changed | `shot_saved` |
-| Asset image added or generated | `asset_image_saved` |
+| Asset image added, uploaded, or generated | `asset_image_saved` |
 | Reference linked | `references_linked` |
 | Establishing frame set | `establishing_frame_set` |
-| Shot frame generated | `frame_saved` |
+| Shot frame generated or set | `frame_saved` |
 | Video generated | `take_approved` |
 | Sound generated or uploaded | `sound_saved` |
 | Edit saved | `clips_in_edit` |
 | Film exported | `export_matches` |
 
 3. A step linked to the same object wins. If there is none, unfinished steps without a link are considered.
-4. One match is used and gets the link. No match means work outside the plan. Several matches are refused with `step.ambiguous` and the list, and the caller repeats the command with `--step`.
+4. One match is used and gets the link. No match, or a match only in an open draft beside an approved plan, means work outside the plan. Several matches are refused with `step.ambiguous` and the list, and the caller repeats the command with `--step`.
+
+When a reserved change is saved but its step cannot be confirmed yet, the step becomes `needs_recheck`, or `todo` after a deletion.
 
 ### Result of a change
 

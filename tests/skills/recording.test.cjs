@@ -131,3 +131,58 @@ test('scene references and uploaded sound can complete their matching steps', as
   assert.equal(recorded[0].links.sceneId, 'scene');
   assert.equal(recorded[1].links.path, audioPath);
 });
+
+const { localFilm, step } = require('./helpers/film.cjs');
+
+function filmShot(film, extra = {}) {
+  const shot = { id: 'opening', project_id: 'forest', scene_id: 'scene', name: 'Opening', video_takes: [], ...extra };
+  film.fake.scenes.set('forest', new Map([['scene', { id: 'scene', name: 'Scene' }]]));
+  film.fake.shots.set('forest', new Map([[shot.id, shot]]));
+  return shot;
+}
+
+for (const withPlan of [false, true]) {
+  test('uploads and manual frames complete draft steps ' + (withPlan ? 'beside a plan' : 'before approval'), async (t) => {
+    const draftPlan = { proposedAt: '2026-12-28', note: 'Proposal', steps: [
+      step(1, 'asset_image_saved'), step(2, 'frame_saved', { links: { shotId: 'opening' } }),
+      step(3, 'shot_saved', { links: { shotId: 'opening' } }),
+    ] };
+    const film = await localFilm(t, withPlan ? { steps: [step(9, 'sound_saved')], journal: { draftPlan } } : { journal: { draftPlan } });
+    filmShot(film);
+    const picture = '/assets/forest/lamp.png';
+    film.fake.media.set(picture, Buffer.from('lamp'));
+    const file = path.join(film.fake.progressDir, 'lamp.png');
+    await writeFile(file, 'lamp');
+    film.fake.respond('upload_asset_api_assets_upload_post', () => {
+      const asset = { id: 'lamp', name: 'Lamp', primary_image: picture };
+      film.fake.assets.set('forest', new Map([['lamp', asset]]));
+      return asset;
+    });
+    const uploaded = await film.ok(['call', 'upload_asset'], { form: { file, asset_type: 'prop', name: 'Lamp' } });
+    assert.deepEqual([uploaded.step?.id, uploaded.step?.status], [step(1, 'x').id, 'done']);
+    assert.equal(uploaded.outsidePlan, withPlan);
+    const framed = await film.ok(['call', 'update_shot'], { path: { shot_id: 'opening' }, body: { frame_image_path: picture } });
+    assert.deepEqual([framed.step?.id, framed.step?.status], [step(2, 'x').id, 'done']);
+    const saved = (await film.read()).draftPlan.steps;
+    assert.equal(saved[0].links.assetId, 'lamp');
+    assert.equal(saved[2].status, 'todo');
+    const confirmed = await film.ok(['confirm'], { steps: [step(3, 'x').id] });
+    assert.equal(confirmed.steps[0].status, 'done');
+  });
+}
+
+test('an agreed edit change that does not finish its step leaves the step free to continue', async (t) => {
+  const film = await localFilm(t, { steps: [step(1, 'clips_in_edit', { links: { shotId: 'opening' } })] });
+  filmShot(film);
+  const clip = (id, startTime) => ({ id, sourceId: id, sourceType: 'shot', startTime, trimInSeconds: 0, trimOutSeconds: 2, speed: 1 });
+  const edit = (clips) => ({ body: { videoTracks: [{ id: 'video', clips }], audioTracks: [] } });
+  film.fake.timelines.set('forest', edit([clip('first', 0), clip('second', 2)]).body);
+  const flags = ['--step', step(1, 'x').id];
+  const change = edit([clip('second', 0), clip('first', 2)]);
+  await film.consent(await film.fails('consent.required', ['call', 'save_timeline'], change, flags));
+  const moved = await film.ok(['call', 'save_timeline'], change, flags);
+  assert.equal(moved.step.status, 'needs_recheck');
+  const journal = await film.read();
+  assert.deepEqual(journal.reservations, []);
+  assert.equal((await film.ok(['review'])).next.id, step(1, 'x').id);
+});

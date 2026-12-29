@@ -140,7 +140,7 @@ const stepChecks = {
   create_scene: 'scene_saved', update_scene: 'scene_saved',
   create_shot: 'shot_saved', update_shot: 'shot_saved',
   create_asset: 'asset_image_saved', update_asset: 'asset_image_saved',
-  save_generated_image: 'asset_image_saved', generate_image: 'asset_image_saved',
+  save_generated_image: 'asset_image_saved', upload_asset: 'asset_image_saved', generate_image: 'asset_image_saved',
   generate_asset_sheet: 'asset_image_saved', generate_character_sheet: 'asset_image_saved',
   generate_turnaround_sheet: 'asset_image_saved',
   add_reference_asset: 'references_linked', remove_reference_asset: 'references_linked',
@@ -158,20 +158,22 @@ function refuse(code, message, details = {}, exitCode = 2) {
 
 function workStep(data, name, references, body) {
   if (flags.step === 'none') return null;
-  const steps = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+  const steps = journal.workingSteps(data);
   if (flags.step) {
     const explicit = steps.find(({ id }) => id === flags.step);
     if (!explicit) refuse('step.not_found', 'The named step is missing', { stepId: flags.step });
     return explicit;
   }
   const criterion = name === 'render_timeline' ? 'export_matches' : name === 'update_scene' && Object.hasOwn(body ?? {}, 'establishing_frame_path')
-    ? 'establishing_frame_set' : stepChecks[name];
+    ? 'establishing_frame_set' : name === 'update_shot' && body?.frame_image_path ? 'frame_saved' : stepChecks[name];
   if (!criterion) return null;
   const matches = steps.filter(({ criterion: check }) => check.check === criterion);
   const linked = matches.filter(({ links }) => links && references.some(({ type, id }) =>
     links[type + 'Id'] === id || (type === 'media' && links.path === id)));
-  const available = linked.length ? linked : matches.filter(({ links, status }) =>
+  const open = matches.filter(({ links, status }) =>
     (!links || Object.keys(links).length === 0) && !['done', 'skipped'].includes(status));
+  const approved = open.filter((step) => !journal.outsidePlan(data, step));
+  const available = linked.length ? linked : approved.length ? approved : open;
   if (available.length > 1) {
     refuse('step.ambiguous', 'Several steps fit this action', { steps: available.map(({ id, action }) => ({ id, action })) });
   }
@@ -652,7 +654,7 @@ async function confirmSteps(args) {
     && args.steps.every((id) => typeof id === 'string' && id) &&
     new Set(args.steps).size === args.steps.length, 'Provide project_id and distinct step IDs');
   const { project, data } = await activeFilm(args.project_id);
-  const steps = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+  const steps = journal.workingSteps(data);
   const failures = [];
   const results = [];
   for (const id of args.steps) {
@@ -713,7 +715,7 @@ async function recordMutation(name, args, decision, result) {
     const links = target && ['scene', 'shot', 'asset', 'take'].includes(target.type)
       ? { [target.type + 'Id']: target.id } : {};
     if (name === 'upload_audio_file' && (result?.audio_url || result?.url)) links.path = result.audio_url ?? result.url;
-    const candidates = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+    const candidates = journal.workingSteps(data);
     const snapshots = Object.fromEntries(await Promise.all(candidates.flatMap((entry) =>
       entry.status === 'done' && entry.fingerprint
         ? [stepSnapshot(projectId, entry, read).then((snapshot) => [entry.id, snapshot])]
@@ -977,7 +979,7 @@ function pendingJob(holder, record, outcome = 'in_progress', saved) {
     outcome, result: saved ?? journal.cleanJobRecord(record), key: holder.key, ...record?.look,
     revision: journal.read(holder.key).revision,
     step: holder.entry.stepId ? { id: holder.entry.stepId, status: outcome === 'in_progress' ? 'in_progress'
-      : (holder.data.plan?.steps ?? holder.data.draftPlan?.steps ?? []).find(({ id }) => id === holder.entry.stepId)?.status } : null,
+      : journal.workingSteps(holder.data).find(({ id }) => id === holder.entry.stepId)?.status } : null,
     reservation: reservationView(holder.entry), recheck: [], outsidePlan: Boolean(holder.data.plan && !holder.entry.stepId),
   };
 }
@@ -1020,7 +1022,7 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
   return journal.changeJournal({ key }, entry.operation, (data, history, at) => {
     const live = data.reservations?.find(({ id }) => id === entry.id);
     if (!live || live.session !== session) refuse('reservation.not_found', 'The job is no longer reserved by this session');
-    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const steps = journal.workingSteps(data);
     const step = steps.find(({ id }) => id === live.stepId);
     const discoveredShot = record?.shot_id;
     if (discoveredShot && !live.objects.some(({ type, id }) => type === 'shot' && id === discoveredShot)) {
@@ -1060,7 +1062,7 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
       live.job = job;
     }
     if (outcome === 'done') data.verifiedAt = at;
-    return { step: step ? { id: step.id, status: step.status } : null, outsidePlan: Boolean(data.plan && !step),
+    return { step: step ? { id: step.id, status: step.status } : null, outsidePlan: journal.outsidePlan(data, step),
       recheck: [], ...look, next: undefined };
   }, { requireRevision: false });
 }
@@ -1150,7 +1152,7 @@ async function resumeJob(input, immediate, finishOnly = false) {
   if (statusValue === 'partial_failure') failedJob(holder, record, 'generation.failed', 'Some parts did not finish', saved);
   const filePath = saved?.path ?? saved?.frame_image_path ?? saved?.[0]?.primary_image;
   let confirmation;
-  const current = (holder.data.plan?.steps ?? holder.data.draftPlan?.steps ?? [])
+  const current = journal.workingSteps(holder.data)
     .find(({ id }) => id === holder.entry.stepId);
   if (current) {
     const step = { ...current, links: { ...current.links } };
@@ -1262,7 +1264,7 @@ async function materialize(record) {
   return record;
 }
 function reviewSummary(data, studio, differences = [], takes = []) {
-  const steps = data?.plan?.steps ?? data?.draftPlan?.steps ?? [];
+  const steps = journal.workingSteps(data);
   const summary = {
     studio, confirmed: studio === 'available' && Boolean(data?.projectId), verifiedAt: data?.verifiedAt ?? null,
     key: data?.key ?? null, revision: data?.revision ?? null, name: data?.name ?? null,
@@ -1403,7 +1405,7 @@ async function reviewFilm(args) {
         .map(({ id, path }) => ({ shotId: shot.id, takeId: id, path })));
     if (!data) return { ...reviewSummary(null, 'available', [], takes), name: project.name };
     const differences = [];
-    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const steps = journal.workingSteps(data);
     for (const step of steps) {
       if (step.status !== 'done' || !step.fingerprint) continue;
       const snapshot = await stepSnapshot(projectId, step);
@@ -1598,7 +1600,7 @@ function recordExport(edit, holder, { file, actual, draft, differences, fingerpr
   return journal.changeJournal({ key: holder.key }, 'render_timeline', (data, history, at) => {
     const live = data.reservations?.find(({ id }) => id === holder.entry.id);
     if (!live || live.session !== session) refuse('reservation.not_found', 'The render is no longer reserved');
-    const steps = data.plan?.steps ?? data.draftPlan?.steps ?? [];
+    const steps = journal.workingSteps(data);
     const step = steps.find(({ id }) => id === live.stepId);
     if (finding !== 'unknown') data.reservations = data.reservations.filter(({ id }) => id !== live.id);
     if (step) {
@@ -1618,7 +1620,7 @@ function recordExport(edit, holder, { file, actual, draft, differences, fingerpr
     history.acceptedLosses = accepted;
     if (finding === 'result_saved') data.verifiedAt = at;
     return { step: step ? { id: step.id, status: step.status } : null, next: undefined,
-      outsidePlan: Boolean(data.plan && !step), recheck: [] };
+      outsidePlan: journal.outsidePlan(data, step), recheck: [] };
   }, { requireRevision: false });
 }
 

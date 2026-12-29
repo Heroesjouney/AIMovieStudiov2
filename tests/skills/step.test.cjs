@@ -91,3 +91,18 @@ test('a legacy film can still set its manual stage and record export losses in h
   assert.equal(current.stages[1], 'done');
   assert.equal(current.history.at(-1).losses[0].detail, 'Draft quality');
 });
+
+for (const withPlan of [false, true]) {
+  test('approving a take names its step in a draft ' + (withPlan ? 'beside an approved plan' : 'of an older journal'), async (t) => {
+    const env = await journalWorkspace(t);
+    const waiting = planStep(first, [], { status: 'needs_recheck', stage: '3', links: { shotId: 'shot', takeId: 'take-1' },
+      criterion: { text: 'The take is approved', check: 'take_approved' } });
+    const draftPlan = { steps: [waiting], proposedAt: '2026-01-01', note: 'Proposal' };
+    const journal = withPlan ? approved([planStep(second, [], { status: 'todo' })], { draftPlan }) : legacyJournal({ draftPlan });
+    await env.fixture(journal);
+    const result = await call(env, 'approve-takes', { key: journal.key, revision: 1, words: 'Good',
+      takes: [{ shotId: 'shot', takeId: 'take-1' }] });
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(result.value.confirm, [first]);
+  });
+}

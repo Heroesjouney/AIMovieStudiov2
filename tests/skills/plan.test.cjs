@@ -88,3 +88,26 @@ test('plan changes retain live progress and refuse to drop a reserved step', asy
   assert.equal(result.draftPlan, undefined);
   assert.equal(result.history.at(-1).operation, 'reject');
 });
+
+test('revising a draft keeps the progress of its steps', async (t) => {
+  const env = await journalWorkspace(t);
+  const [done, blocked, changed] = ['a', 'b', 'c'].map((digit) => 'step-00000000-0000-4000-8000-' + digit.repeat(12));
+  const at = '2026-01-01';
+  const proof = { links: { shotId: 'shot' }, fingerprint: { at, result: { shot: 'one' }, inputs: {} } };
+  const { key } = legacyJournal();
+  await env.fixture(legacyJournal({ key, draftPlan: { proposedAt: at, note: 'First', steps: [
+    planStep(done, [], { status: 'done', confirmation: { at, words: 'Good' }, ...proof }),
+    planStep(blocked, [done], { status: 'blocked', obstacle: { text: 'No lamp', at } }),
+    planStep(changed, [], { status: 'done', ...proof }),
+  ] } }));
+  const revised = await call(env, 'draft', { key, revision: 1, note: 'Second', steps: [
+    planStep(done, [], { action: 'New words', notes: 'Keep the fog' }), planStep(blocked, [done]),
+    planStep(changed, [], { criterion: { text: 'The scene is saved', check: 'scene_saved' } }), planStep('new', [blocked]),
+  ] });
+  assert.equal(revised.code, 0, revised.stderr);
+  const { draftPlan } = (await env.run(['read', key]).result).value;
+  assert.deepEqual(draftPlan.steps.map(({ status }) => status), ['done', 'blocked', 'needs_recheck', 'todo']);
+  assert.deepEqual(draftPlan.steps[0], planStep(done, [], { action: 'New words', notes: 'Keep the fog', status: 'done',
+    confirmation: { at, words: 'Good' }, ...proof }));
+  assert.equal(draftPlan.steps[1].obstacle.text, 'No lamp');
+});
