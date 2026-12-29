@@ -106,3 +106,66 @@ test('cancel uses only the test job id and leaves the other queue item available
   assert.deepEqual(f.requests.filter(({ request }) => request?.method === 'POST').map(({ resource }) => resource),
     ['/api/jobs/engine-job/cancel']);
 });
+
+test('a job that finishes between the two engine reads is collected instead of failed', async (t) => {
+  const { testStatus } = load();
+  const f = await fixture(t);
+  const { observed, studio } = await f.options.services();
+  let reads = 0;
+  const request = async (resource) => {
+    const finished = reads++ > 0; // The job ends right after the first read, whichever that is.
+    if (resource === '/queue') return { queue_running: finished ? [] : [[0, f.engineId]], queue_pending: [] };
+    return finished ? { [f.engineId]: { status: { completed: true, status_str: 'success' } } } : {};
+  };
+  f.job.status = { status: 'completed', image_paths: [result.path] };
+  f.job.proof = { ...result, file: '/tmp/test.png', opens: true };
+  const services = async () => ({ observed: { ...observed, request }, studio });
+  assert.equal((await testStatus({ ...f.options, services })).state, 'succeeded');
+});
+
+test('a finished video is found by its saved take after the first studio reply was lost', async (t) => {
+  const { testStatus } = load();
+  for (const status of [
+    { status: 'completed', video_url: 'http://127.0.0.1:8188/view?filename=a.mp4' },
+    { status: 'failed', error_message: 'Job not found' },
+  ]) {
+    const f = await fixture(t, 'video');
+    await rules.updateRecord((record) => {
+      Object.assign(record.models.video.test, { shotId: 'shot-1', takeId: 'take-1' });
+    }, f.directory);
+    f.job.history[f.engineId] = { status: { completed: true, status_str: 'success' } };
+    const { observed } = await f.options.services();
+    const take = { id: 'take-1', path: '/assets/setup/shots/shot-1/take-1.mp4' };
+    const timeouts = [];
+    const studio = { async request(resource, options) {
+      if (resource === '/api/projects/setup') return { id: 'setup', created_at: started };
+      if (resource === '/api/shots/setup/shot-1') return { id: 'shot-1', video_takes: [{ id: 'other', path: '/x' }, take] };
+      timeouts.push(options?.timeout);
+      return status;
+    } };
+    const report = await testStatus({ ...f.options, services: async () => ({ observed, studio }),
+      prove: async (model, resource) => ({ path: resource, sha256: 'c'.repeat(64), file: '/tmp/a.mp4', opens: true }) });
+    assert.equal(report.state, 'succeeded', status.status);
+    assert.equal(report.result.path, take.path);
+    assert.ok(timeouts[0] >= 60_000, 'collecting a video needs more than the usual limit');
+  }
+});
+
+test('an engine error keeps its cleaned text, and an empty one stays unknown', async (t) => {
+  const { testStatus } = load();
+  const cause = async (exception_message) => {
+    const f = await fixture(t);
+    f.job.history[f.engineId] = { status: { status_str: 'error', messages: [['execution_error', { exception_message }]] } };
+    const report = await testStatus(f.options);
+    assert.equal(report.state, 'failed');
+    return report.cause;
+  };
+  assert.equal(await cause('Expected all tensors to be on the same device'),
+    'Expected all tensors to be on the same device');
+  assert.equal(await cause('  '), null);
+  const cleaned = await cause('Bad tensor\n at http://10.0.0.5:8188/x?token=abc and 10.0.0.5:8188 in '
+    + '/Users/someone/ComfyUI/nodes.py or C:\\Users\\someone\\nodes.py ' + 'x'.repeat(500));
+  assert.match(cleaned, /^Bad tensor at /);
+  assert.doesNotMatch(cleaned, /10\.0\.0\.5|token|someone|\n/);
+  assert.ok(cleaned.length <= 200);
+});

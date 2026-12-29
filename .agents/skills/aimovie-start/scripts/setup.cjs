@@ -593,6 +593,7 @@ const testName = 'AI Movie Studio Setup Test';
 const testImagePrompt = 'A yellow ceramic cup on a blue table in soft window light, still-life photograph.';
 const testVideoPrompt = 'A still-life shot of the cup with a slight change in light. Static camera. No speech or music.';
 const videoSeconds = 4;
+const collectTimeout = 60_000;
 
 function requireTestEngine(context) {
   requireLocal(context);
@@ -752,6 +753,20 @@ function knownCause(reply) {
   return 'The studio or engine refused the test request.';
 }
 
+function shortCause(text) {
+  const clean = text.replace(/\b[a-z][a-z\d+.-]*:\/\/\S+/gi, '[address]')
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[address]')
+    .replace(/(?:\b[a-z]:)?(?:[\\/][^\s\\/:'"]+){2,}/gi, '[path]').replace(/\s+/g, ' ').trim();
+  return clean.slice(0, 200) || null;
+}
+
+// The job ran and failed, so its own error is the cause, even when it is not a familiar one.
+function engineCause(message) {
+  if (!rules.text(message)) return null;
+  if (/out of memory|allocation failed/i.test(message)) return 'The engine ran out of memory.';
+  return shortCause(message);
+}
+
 async function submitTest(context, reserved, project) {
   const { item, image, id } = reserved;
   const { studio, directory } = context;
@@ -862,15 +877,14 @@ async function testServices(record, options) {
 }
 
 async function jobFacts(observed, test) {
-  const [history, queue] = await Promise.all([
-    observed.request('/history/' + segment(test.engineJobId)).catch(() => null),
-    observed.request('/queue').catch(() => null),
-  ]);
+  // The engine moves a job from the queue to the history in one step. Reading the queue first cannot miss it.
+  const queue = await observed.request('/queue').catch(() => null);
+  const history = await observed.request('/history/' + segment(test.engineJobId)).catch(() => null);
   if (!rules.object(history) || !Array.isArray(queue?.queue_running) || !Array.isArray(queue.queue_pending)) return null;
   const entry = history[test.engineJobId];
   const error = entry?.status?.messages?.find((message) => ['execution_error', 'execution_interrupted'].includes(message[0]));
   return { failed: entry?.status?.status_str === 'error' || Boolean(error),
-    cause: error ? knownCause({ error_message: error[1]?.exception_message }) : null,
+    cause: error ? engineCause(error[1]?.exception_message) : null,
     complete: entry?.status?.completed === true || entry?.status?.status_str === 'success',
     queued: [...queue.queue_pending, ...queue.queue_running].some((row) => row[1] === test.engineJobId) };
 }
@@ -916,19 +930,23 @@ async function collectTestResult(studio, record, model, test, options) {
   const project = record.testProject;
   const modelId = record.consents.find(({ id }) => id === test.consentId).items.find((item) => item.model === model).studioModelId;
   const endpoint = model === 'image' ? '/api/generate/status/' : '/api/shots/video/status/';
-  const reply = await studio.request(endpoint + segment(test.studioJobId) + '?model_id=' + encodeURIComponent(modelId));
-  if (reply?.status === 'failed') {
+  // The first reply for a finished video also downloads it and reads its frames.
+  const reply = await studio.request(endpoint + segment(test.studioJobId) + '?model_id=' + encodeURIComponent(modelId),
+    { timeout: collectTimeout });
+  const shot = model === 'video' && project?.id && test.shotId
+    ? await studio.request('/api/shots/' + segment(project.id) + '/' + segment(test.shotId)).catch(() => null) : null;
+  // Only the first finished reply names the saved file. The take in the shot still does afterwards.
+  const take = test.takeId && shot?.video_takes?.find(({ id }) => id === test.takeId);
+  if (reply?.status === 'failed' && !take) {
     const cause = /job not found|unknown job/i.test(reply.error_message ?? '')
-      ? 'The studio no longer knows this job.' : knownCause(reply);
+      ? 'The studio no longer knows this job.' : engineCause(reply.error_message);
     return { state: 'failed', cause };
   }
-  if (reply?.status !== 'completed') return null;
+  if (reply?.status !== 'completed' && !take) return null;
   if (!project?.id || !rules.matchingProject(project, await studio.request('/api/projects/' + segment(project.id)))) {
     return { state: 'failed', cause: 'The test project is no longer available.' };
   }
-  const shot = model === 'video' && test.shotId
-    ? await studio.request('/api/shots/' + segment(project.id) + '/' + segment(test.shotId)).catch(() => null) : null;
-  const resource = model === 'image' ? reply.image_paths?.[0] ?? reply.image_urls?.[0] : reply.video_url;
+  const resource = model === 'image' ? reply.image_paths?.[0] ?? reply.image_urls?.[0] : take?.path ?? reply.video_url;
   const proof = await (options.prove ?? proveMedia)(model, resource, shot);
   if (!proof || (model === 'image' && !proof.opens)) {
     return { state: 'failed', cause: 'The result file could not be opened.' };
