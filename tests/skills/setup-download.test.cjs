@@ -125,3 +125,44 @@ test('old and new folder names side by side still give one exact destination per
   for (const root of [configured, extra]) await fs.rm(join(root, 'vae'), { recursive: true });
   await assert.rejects(downloadList('image', options), { code: 'download.destination_unknown' });
 });
+
+test('a stale models setting never sends files past the folders of the running engine', async (t) => {
+  const { downloadList, downloadStart, saveConsent } = load();
+  const engine = await startFakeEngine();
+  t.after(engine.stop);
+  const own = join(await fs.realpath(engine.cwd), 'models');
+  const stale = join(await fs.realpath(engine.cwd), '../OldComfyUI/models');
+  const folders = ['diffusion_models', 'text_encoders', 'vae', 'checkpoints'];
+  for (const folder of folders) await fs.mkdir(join(stale, folder), { recursive: true });
+  const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false,
+    models_dir: stale, checkpoints_dir: join(stale, 'checkpoints') } });
+  t.after(studio.stop);
+  const options = { directory: studio.progressDir, studio: { origin: studio.url },
+    engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) },
+    storage: async () => ({ path: '/', free: 1e12 }), launch: () => assert.fail('download unexpectedly launched') };
+  const inside = (offer, root) => offer.items.length > 0
+    && offer.items.every(({ destination }) => destination.startsWith(root + '/'));
+
+  const before = await downloadList('image', options);
+  assert.ok(inside(before, stale), 'a folder that the engine root lacks is still found elsewhere');
+  await saveConsent({ offerId: before.offerId, words: 'Download these files' }, studio.progressDir);
+
+  for (const folder of folders) await fs.mkdir(join(own, folder), { recursive: true });
+  const after = await downloadList('image', options);
+  assert.ok(inside(after, own), after.items[0].destination);
+  assert.equal(after.consentCovers, false);
+  assert.ok(after.offerId);
+  await assert.rejects(downloadStart(options), (error) => {
+    assert.equal(error.code, 'consent.required');
+    assert.deepEqual(error.details.reasons, ['changed']);
+    assert.ok(error.details.changes.every(({ fields }) => fields.join() === 'destination'));
+    return true;
+  });
+
+  await rules.updateRecord((record) => {
+    record.models.image.confirmation = { at: new Date().toISOString(), studioModelId: 'z_image', provenBy: 'tool',
+      testId: 'test-00000000-0000-4000-8000-000000000001',
+      result: { path: '/assets/generated/x.png', sha256: 'a'.repeat(64) } };
+  }, studio.progressDir);
+  assert.ok(inside(await downloadList('video', options), own), 'a stale checkpoints folder comes later too');
+});

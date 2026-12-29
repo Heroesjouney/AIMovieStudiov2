@@ -98,17 +98,20 @@ function engineFolderState(record, observed) {
   return 'not_responding';
 }
 
+// The running engine certainly reads its own folder. The studio's setting may still name an older install.
 function configuredRoots(config, folder) {
   const configured = rules.absolute(config.models_dir) ? config.models_dir : null;
-  const roots = [configured, folder ? path.join(folder, 'models') : null,
+  const roots = [folder ? path.join(folder, 'models') : null, configured,
     ...(Array.isArray(config.extra_model_dirs) ? config.extra_model_dirs.filter(rules.absolute) : [])];
   return [...new Set(roots.filter(Boolean))];
 }
 
-function folderChoices(config, roots, folder) {
+function folderChoices(config, roots, folder, engineFolder) {
   const names = modelFolders[folder]?.names ?? [folder];
   const folders = roots.flatMap((root) => names.map((name) => path.join(root, name)));
-  if (folder === 'checkpoints' && rules.absolute(config.checkpoints_dir)) folders.unshift(config.checkpoints_dir);
+  if (folder === 'checkpoints' && rules.absolute(config.checkpoints_dir)) {
+    folders.splice(engineFolder ? names.length : 0, 0, config.checkpoints_dir);
+  }
   return [...new Set(folders)];
 }
 
@@ -170,7 +173,7 @@ async function collectCheck(model, options = {}) {
   ]);
   const nodeTypes = rules.object(nodeReply) ? Object.keys(nodeReply) : null;
   const listed = new Map(folders.map((name, index) => [name, Array.isArray(fileReplies[index]) ? fileReplies[index] : null]));
-  const locations = new Map(folders.map((name) => [name, existingDirectories(folderChoices(studio.engine, roots, name))]));
+  const locations = new Map(folders.map((name) => [name, existingDirectories(folderChoices(studio.engine, roots, name, folder))]));
   const modelFacts = new Map();
   for (const { spec, facts } of papers) {
     const entries = new Map(spec.files.map((file) => [file.name, file]));
@@ -288,7 +291,7 @@ function downloadPlan(context, record, chosen) {
     .map(([model, facts]) => [model, facts.files.map(({ entry, report, directories }) => ({
       ...report,
       item: { model, name: entry.name, size: entry.size, source: entry.source?.url, purpose: entry.purpose,
-        // Folders come in a fixed order: the configured root first, and the current folder name before the old one.
+        // Folders come in a fixed order: the engine's own root first, and the current folder name before the old one.
         destination: directories.length ? path.join(directories[0], entry.name) : null,
         license: entry.license, checksumPublished: entry.sha256 !== null },
     }))]));

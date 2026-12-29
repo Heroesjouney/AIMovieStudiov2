@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", "tests/skills/set
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T30 — Download into the models folder of the running ComfyUI
@@ -92,9 +92,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Write the failing test: the configured `models_dir` belongs to an old install, the engine runs from another folder, and both contain model folders — `tests/skills/setup-download.test.cjs`
-- [ ] Put the confirmed engine root first in `configuredRoots` — `scripts/setup.cjs`
-- [ ] Keep the configured and extra roots as places to look for existing files, and as destinations when the engine root lacks that folder — `scripts/setup.cjs`
+- [x] Write the failing test: the configured `models_dir` belongs to an old install, the engine runs from another folder, and both contain model folders — `tests/skills/setup-download.test.cjs`
+- [x] Put the confirmed engine root first in `configuredRoots` — `scripts/setup.cjs`
+- [x] Keep the configured and extra roots as places to look for existing files, and as destinations when the engine root lacks that folder — `scripts/setup.cjs`
 
 ## Edge cases
 
@@ -107,8 +107,8 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] A test in setup-download.test.cjs shows that a stale models_dir gives destinations inside the running engine, and an earlier consent to the old folder no longer applies
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] A test in setup-download.test.cjs shows that a stale models_dir gives destinations inside the running engine, and an earlier consent to the old folder no longer applies
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed
