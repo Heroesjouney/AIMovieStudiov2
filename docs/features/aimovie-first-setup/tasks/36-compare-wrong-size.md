@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs", "tests/skills/set
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T36 — End the confirmation when compare finds a file of another size
@@ -84,8 +84,8 @@ A file of another size therefore gets no `files` entry. Only the confirmation is
 
 ## Checklist
 
-- [ ] Write the failing test: a confirmed file is replaced by one of another size, then `compare` and `finish` run — `tests/skills/setup-compare.test.cjs`
-- [ ] Remove the confirmation in the size branch, inside one record update that checks the file again — `scripts/setup.cjs`
+- [x] Write the failing test: a confirmed file is replaced by one of another size, then `compare` and `finish` run — `tests/skills/setup-compare.test.cjs`
+- [x] Remove the confirmation in the size branch, inside one record update that checks the file again — `scripts/setup.cjs`
 
 ## Edge cases
 
@@ -97,8 +97,8 @@ A file of another size therefore gets no `files` entry. Only the confirmation is
 
 ## Definition of Done
 
-- [ ] A test in setup-compare.test.cjs shows that finish no longer reports complete after compare finds another size
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] A test in setup-compare.test.cjs shows that finish no longer reports complete after compare finds another size
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed

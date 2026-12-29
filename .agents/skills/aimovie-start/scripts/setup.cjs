@@ -561,11 +561,17 @@ async function compare(chosen, options = {}) {
       if (!target) continue;
       const before = await fs.promises.lstat(target).catch(() => null);
       if (!before?.isFile()) continue;
+      const latest = rules.readRecord(context.directory);
       if (before.size !== entry.size) {
-        files.push({ name: entry.name, checksum: 'mismatch' });
+        const differs = !latest?.models[model].confirmation || await rules.updateRecord((record) => {
+          const now = fileFacts(disk.path);
+          if (now?.size === undefined || now.size === entry.size) return false;
+          rules.removeConfirmation(record, model, 'file_changed', entry.name, new Date().toISOString());
+          return true;
+        }, context.directory);
+        if (differs) files.push({ name: entry.name, checksum: 'mismatch' });
         continue;
       }
-      const latest = rules.readRecord(context.directory);
       const cached = latest?.files.find((file) => file.name === entry.name && file.path === disk.path
         && file.size === before.size && file.modifiedAt === before.mtime.toISOString()
         && file.expectedSha256 === entry.sha256);

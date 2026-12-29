@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const { createHash, randomUUID } = require('node:crypto');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
+const { setTimeout: delay } = require('node:timers/promises');
 const rules = require('../../.agents/skills/aimovie-start/scripts/setup-rules.cjs');
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -119,4 +120,39 @@ test('a linked model file is compared through its link and then counts as instal
   assert.deepEqual(result.files, [{ name: entry.name, checksum: 'match' }]);
   const checked = rules.readRecord(directory).files[0];
   assert.equal(rules.fileReport(entry, { disk, checked, seen: true }).state, 'installed');
+});
+
+test('a replacement of another size ends the confirmation of its model only', async (t) => {
+  const { compare, finish } = load();
+  const [{ name }] = rules.readSources().models[0].files;
+  const { directory, path } = await confirmedModel(t, name);
+  await fs.writeFile(path, 'another size');
+  const files = [{ entry: { name, size: 5, sha256: digest('good!') }, disk: { path } }];
+  const options = { report: () => {}, inspect: async () => ({ directory, modelFacts: new Map([['image', { files }]]) }) };
+  assert.deepEqual((await compare('image', options)).files, [{ name, checksum: 'mismatch' }]);
+  const report = await finish({ directory });
+  assert.equal(report.complete, false);
+  assert.deepEqual(report.models, { image: { confirmed: false, reason: 'file_changed' }, video: { confirmed: true } });
+  const saved = await fs.readFile(join(directory, 'setup.json'), 'utf8');
+  assert.deepEqual((await compare('image', options)).files, [{ name, checksum: 'mismatch' }]);
+  assert.equal(await fs.readFile(join(directory, 'setup.json'), 'utf8'), saved, 'nothing more to write');
+  assert.equal(await fs.readFile(path, 'utf8'), 'another size');
+});
+
+test('a confirmation is judged by the file as it is when the record is written', async (t) => {
+  const { compare } = load();
+  const [{ name }] = rules.readSources().models[0].files;
+  const { directory, path } = await confirmedModel(t, name);
+  await fs.writeFile(path, 'another size');
+  const files = [{ entry: { name, size: 5, sha256: digest('good!') }, disk: { path } }];
+  const lock = join(directory, '.setup.lock');
+  await fs.mkdir(lock);
+  await fs.writeFile(join(lock, process.pid + '-' + randomUUID()), '');
+  const compared = compare('image', { report: () => {},
+    inspect: async () => ({ directory, modelFacts: new Map([['image', { files }]]) }) });
+  await delay(200);
+  await fs.writeFile(path, 'good!');
+  await fs.rm(lock, { recursive: true });
+  assert.deepEqual((await compared).files, []);
+  assert.ok(rules.readRecord(directory).models.image.confirmation);
 });

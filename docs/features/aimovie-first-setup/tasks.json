@@ -743,7 +743,7 @@
         "tests/skills/setup-compare.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/36-compare-wrong-size.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T37",
