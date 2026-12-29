@@ -28,7 +28,7 @@
 | [T18](./18-live-run.md) | Prove setup in three live runs | tests | neskor | M | T3, T15, T16, T17 | done | COMMIT |
 | [T19](./19-reload-startup.md) | Recognize the studio server when it runs with reload | infra | neskor | M | T6 | done | COMMIT |
 | [T20](./20-model-folder-choice.md) | Choose one model folder when old and new folder names both exist | app | neskor | S | T10 | done | COMMIT |
-| [T21](./21-compare-keeps-truth.md) | Remove a confirmation when a compared or downloaded file differs, and compare linked files | app | neskor | M | T11 | todo | — |
+| [T21](./21-compare-keeps-truth.md) | Remove a confirmation when a compared or downloaded file differs, and compare linked files | app | neskor | M | T11 | done | COMMIT |
 | [T22](./22-next-step.md) | Lead a one-model check to a step that is allowed | domain | neskor | S | T7, T8 | todo | — |
 | [T23](./23-collect-result.md) | Collect a finished test reliably and name its real cause | app | neskor | M | T13 | todo | — |
 | [T24](./24-cancel-fallback.md) | Cancel a test on ComfyUI versions without the job cancel route | app | neskor | M | T23 | todo | — |

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/setup.cjs",".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T21 — Remove a confirmation when a compared or downloaded file differs, and compare linked files
@@ -50,8 +50,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] a replaced file loses its confirmation in the same write, and a linked model file is compared
-- [ ] the new test fails before the fix and passes after it
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] a replaced file loses its confirmation in the same write, and a linked model file is compared
+- [x] the new test fails before the fix and passes after it
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed

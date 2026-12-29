@@ -433,7 +433,7 @@
         "tests/skills/setup-compare.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/21-compare-keeps-truth.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T22",

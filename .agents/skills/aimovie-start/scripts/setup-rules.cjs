@@ -376,6 +376,17 @@ function removeConfirmation(record, model, reason, detail, at) {
   return true;
 }
 
+// New facts about a confirmed model's file end its confirmation in the same write.
+function saveFileFacts(record, model, file) {
+  const prior = record.files.find(({ name }) => name === file.name);
+  if (file.checksum === 'mismatch'
+    || (prior && ['path', 'size', 'modifiedAt'].some((field) => prior[field] !== file[field]))) {
+    removeConfirmation(record, model, 'file_changed', file.name, file.at);
+  }
+  record.files = record.files.filter(({ name }) => name !== file.name);
+  record.files.push(file);
+}
+
 function statusFromRecord(record) {
   const states = record?.models ?? { image: {}, video: {} };
   const complete = modelIds.every((model) => Boolean(states[model].confirmation));
@@ -462,7 +473,7 @@ function saveAnswer(record, input, at) {
   return { saved: true };
 }
 
-Object.assign(module.exports, { removeConfirmation, statusFromRecord, assessConfirmationChanges, saveAnswer });
+Object.assign(module.exports, { removeConfirmation, saveFileFacts, statusFromRecord, assessConfirmationChanges, saveAnswer });
 
 function memoryVerdict(model, platform, needed, available) {
   const memory = { needed: needed ?? null, available: available ?? null };

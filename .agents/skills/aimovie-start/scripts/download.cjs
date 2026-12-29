@@ -223,8 +223,8 @@ async function runDownload(id, { directory = rules.progressDirectory(), sources 
         const result = await transfer(file, { signal, ca, hosts: sources.hosts, progress });
         await update((latest) => {
           const now = new Date().toISOString();
-          latest.files = latest.files.filter((item) => item.name !== file.name);
-          latest.files.push({ name: file.name, path: file.destination, expectedSha256: file.sha256, at: now, ...result });
+          const model = sources.models.find(({ files }) => files.some(({ name }) => name === file.name)).id;
+          rules.saveFileFacts(latest, model, { name: file.name, path: file.destination, expectedSha256: file.sha256, at: now, ...result });
           latest.consents.find((item) => item.id === latest.download.consentId).items
             .find((item) => item.name === file.name).usedAt = now;
           latest.download.files = latest.download.files.filter((item) => item.name !== file.name);

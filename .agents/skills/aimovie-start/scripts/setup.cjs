@@ -528,10 +528,13 @@ async function compare(chosen, options = {}) {
   const context = await (options.inspect ?? collectCheck)(chosen, options);
   const files = [];
   const progress = options.report ?? ((message) => process.stderr.write(message + '\n'));
-  for (const { files: candidates } of context.modelFacts.values()) {
+  for (const [model, { files: candidates }] of context.modelFacts) {
     for (const { disk, entry } of candidates) {
       if (!disk || !Object.hasOwn(entry, 'sha256')) continue;
-      const before = await fs.promises.lstat(disk.path).catch(() => null);
+      // Model files are often links to a shared store. Read the file that the link names.
+      const target = await fs.promises.realpath(disk.path).catch(() => null);
+      if (!target) continue;
+      const before = await fs.promises.lstat(target).catch(() => null);
       if (!before?.isFile()) continue;
       if (before.size !== entry.size) {
         files.push({ name: entry.name, checksum: 'mismatch' });
@@ -547,7 +550,7 @@ async function compare(chosen, options = {}) {
       }
       let checksum = 'not_published';
       if (entry.sha256 !== null) {
-        const handle = await fs.promises.open(disk.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+        const handle = await fs.promises.open(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
           .catch((error) => { if (!['ENOENT', 'ELOOP'].includes(error.code)) throw error; return null; });
         if (!handle) continue;
         let timer;
@@ -567,10 +570,12 @@ async function compare(chosen, options = {}) {
       }
       const saved = await rules.updateRecord((record) => {
         let current;
-        try { current = fs.lstatSync(disk.path); } catch { return false; }
+        try {
+          if (fs.realpathSync(disk.path) !== target) return false;
+          current = fs.lstatSync(target);
+        } catch { return false; }
         if (!sameFile(before, current)) return false;
-        record.files = record.files.filter((file) => file.name !== entry.name);
-        record.files.push({ name: entry.name, path: disk.path, size: before.size,
+        rules.saveFileFacts(record, model, { name: entry.name, path: disk.path, size: before.size,
           modifiedAt: before.mtime.toISOString(), expectedSha256: entry.sha256,
           checksum, at: new Date().toISOString() });
         return true;

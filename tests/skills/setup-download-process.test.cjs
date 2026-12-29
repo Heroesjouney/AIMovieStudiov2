@@ -94,3 +94,19 @@ test('disk space, consent, and an existing final file are checked before request
   await assert.rejects(f.run(), { code: 'consent.required' });
   assert.deepEqual(f.server.requests, []);
 });
+
+test('a new download of a confirmed model file removes the confirmation in the same write', async (t) => {
+  const f = await fixture(t);
+  const at = '2026-12-28T00:00:00.000Z';
+  await rules.updateRecord((record) => {
+    record.models.image.confirmation = { at, provenBy: 'tool', studioModelId: 'z_image', testId: 'test-' + randomUUID(),
+      result: { path: '/assets/generated/x.png', sha256: 'a'.repeat(64) } };
+    record.files.push({ name: f.item.name, path: f.destination, size: f.item.size, modifiedAt: at, at,
+      expectedSha256: f.sources.models[0].files[0].sha256, checksum: 'match' });
+  }, f.directory);
+  await f.run();
+  const record = rules.readRecord(f.directory);
+  assert.equal(record.files.length, 1);
+  assert.equal(record.models.image.confirmation, undefined);
+  assert.equal(record.models.image.removal.reason, 'file_changed');
+});
