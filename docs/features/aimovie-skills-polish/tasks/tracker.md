@@ -28,7 +28,7 @@
 | [T18](./18-cli-instructions.md) | Rewrite the CLI skill and its references for the new commands | docs | neskor | M | T13, T15, T17 | done | COMMIT |
 | [T19](./19-guide-instructions.md) | Rewrite the guide skill around the saved plan | docs | neskor | M | T18 | done | COMMIT |
 | [T20](./20-live-run.md) | Run one film from idea to export in the real studio | tests | neskor | M | T4, T19 | done | COMMIT |
-| [T21](./21-fake-studio-models.md) | Make the fake studio check jobs by model and offer local generation | tests | neskor | S | T1 | todo | — |
+| [T21](./21-fake-studio-models.md) | Make the fake studio check jobs by model and offer local generation | tests | neskor | S | T1 | done | COMMIT |
 | [T22](./22-guard-uploads.md) | Guard uploads that caption remotely or replace a file | app | neskor | M | T10 | todo | — |
 | [T23](./23-loss-scope.md) | Name every affected object in consent and reservations | app | neskor | M | T10, T12 | todo | — |
 | [T24](./24-collect-results.md) | Collect finished turnaround sheets and sounds | app | neskor | S | T12, T21 | todo | — |

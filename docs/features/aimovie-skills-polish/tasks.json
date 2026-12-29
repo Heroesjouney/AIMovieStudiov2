@@ -447,7 +447,7 @@
         "tests/skills/fake-studio.test.cjs"
       ],
       "file": "docs/features/aimovie-skills-polish/tasks/21-fake-studio-models.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T22",

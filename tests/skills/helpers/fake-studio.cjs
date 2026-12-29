@@ -13,6 +13,8 @@ const routes = Object.entries(schema.paths).flatMap(([path, methods]) => {
     method: method.toUpperCase(),
     operationId: operation.operationId,
     parts,
+    statusModel: operation.operationId.includes('status')
+      ? operation.parameters?.find(({ name }) => name === 'model_id')?.schema.default : undefined,
   }));
 }).sort((a, b) => a.parts.filter((part) => part.startsWith('{')).length
   - b.parts.filter((part) => part.startsWith('{')).length);
@@ -25,7 +27,7 @@ function matchRoute(method, path) {
   if (!route) return null;
   const params = Object.fromEntries(route.parts.flatMap((part, index) =>
     part.startsWith('{') ? [[part.slice(1, -1), parts[index]]] : []));
-  return { operationId: route.operationId, params };
+  return { operationId: route.operationId, params, statusModel: route.statusModel };
 }
 
 function findOrFail(map, key) {
@@ -96,9 +98,10 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
     media.set(shot.last_frame_path, Buffer.from(take.id));
   }
 
-  function poll(jobId) {
+  // Each driver keeps its own jobs, so a check through another model finds nothing.
+  function poll(jobId, model) {
     const job = jobs.get(jobId);
-    if (!job) return { status: 'failed', error: 'Job not found' };
+    if (!job || (model && job.model && job.model !== model)) return { status: 'failed', error: 'Job not found' };
     const state = { ...job.states[Math.min(job.checks++, job.states.length - 1)] };
     if (state.status === 'completed' && !state.empty && job.kind === 'video') {
       if (!job.take) {
@@ -170,13 +173,14 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
       shot.video_clip_path = take.path;
       return { status: 'selected', take_id: takeId, video_clip_path: take.path };
     }
-    if (params.job_id && /status/.test(operationId)) return poll(params.job_id);
+    if (params.job_id && /status/.test(operationId)) return poll(params.job_id, query.model_id ?? request.statusModel);
     const generation = /^(generate_(shot_frame|shot_video|retake|long_take|shot_variation|camera_angles|image|asset_sheet|character_sheet|turnaround_sheet|tts)|start_audio_job|render_timeline)_/.exec(operationId);
     if (generation) {
       const kind = /shot_video|retake|long_take/.test(operationId) ? 'video' : 'generic';
       const job_id = randomUUID();
       jobs.set(job_id, {
         kind, input: { ...params, ...query, ...body }, checks: 0,
+        model: operationId.startsWith('generate_turnaround_sheet_') ? 'qwen_image_edit' : body?.model_id ?? query.model_id,
         states: scripts.shift() ?? [{ status: 'processing' }],
       });
       return { job_id, status: 'pending' };
@@ -207,6 +211,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, now = () => new
       const request = {
         method, path, operationId: route?.operationId ?? null,
         params: route?.params ?? {}, query: Object.fromEntries(url.searchParams),
+        ...(route?.statusModel ? { statusModel: route.statusModel } : {}),
       };
       requests.push(request);
       if (!route && (method === 'GET' || method === 'HEAD') && media.has(path)) {

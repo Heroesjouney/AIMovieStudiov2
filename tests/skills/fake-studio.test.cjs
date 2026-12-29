@@ -42,7 +42,7 @@ test('the fake materializes each finished video only on polling and updates the 
   const submit = async () => (await request(fake, 'POST', '/api/shots/video', {
     project_id: project.id, shot_id: shot.id, model_id: 'local',
   })).body.job_id;
-  const poll = (id) => request(fake, 'GET', `/api/shots/video/status/${id}`);
+  const poll = (id) => request(fake, 'GET', `/api/shots/video/status/${id}?model_id=local`);
 
   fake.scriptJob([{ status: 'processing' }, { status: 'completed' }]);
   const first = await submit();
@@ -91,4 +91,25 @@ test('a skill subprocess gets the fake URL and an isolated progress directory', 
   assert.equal(progressDir, fake.progressDir);
   assert.equal(JSON.parse(second.stdout)[1], progressDir);
   assert.notEqual(progressDir, process.env.AIMOVIE_PROGRESS_DIR);
+});
+
+test('a job is only known to the driver that runs it', async (t) => {
+  const fake = await start(t);
+  const poll = async (id, model) => (await request(fake, 'GET', `/api/generate/status/${id}?model_id=${model}`)).body.status;
+  const sheet = (await request(fake, 'POST', '/api/generate/turnaround-sheet', { project_id: 'film', asset_id: 'hero' })).body;
+  assert.equal(await poll(sheet.job_id, 'qwen_multiangle'), 'failed');
+  assert.equal(await poll(sheet.job_id, 'qwen_image_edit'), 'processing');
+  const image = (await request(fake, 'POST', '/api/generate/image?prompt=Fog&model_id=flux2')).body;
+  assert.equal(await poll(image.job_id, 'qwen_image'), 'failed');
+  assert.equal(await poll(image.job_id, 'flux2'), 'processing');
+});
+
+test('a local film can start a free generation without consent', async (t) => {
+  const { localFilm } = require('./helpers/film.cjs');
+  const film = await localFilm(t);
+  film.fake.shots.set(film.project.id, new Map([['opening', { id: 'opening', project_id: film.project.id, video_takes: [] }]]));
+  const reply = await film.run(['job', 'generate_shot_video'], { body: { shot_id: 'opening', prompt: 'Fog' } }, ['--submit-only']);
+  assert.equal(reply.code, 0, reply.stderr);
+  assert.equal(JSON.parse(reply.stdout).outcome, 'in_progress');
+  assert.equal((await film.read()).reservations.length, 1);
 });

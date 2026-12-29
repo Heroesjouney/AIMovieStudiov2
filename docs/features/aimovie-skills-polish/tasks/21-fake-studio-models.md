@@ -9,8 +9,8 @@ files_hint: ["tests/skills/helpers/fake-studio.cjs","tests/skills/fake-studio.te
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T21 — Make the fake studio check jobs by model and offer local generation
@@ -33,8 +33,8 @@ A fix from the [review of 2026-12-29](../_review/review-2026-12-29.md).
 
 ## Definition of Done
 
-- [ ] a status check with the wrong model gets no job, and gateway tests can run local generation
-- [ ] the new tests fail when the checked behaviour is removed
-- [ ] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] no file under `backend/` or `frontend/` changed
+- [x] a status check with the wrong model gets no job, and gateway tests can run local generation
+- [x] the new tests fail when the checked behaviour is removed
+- [x] the whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] no file under `backend/` or `frontend/` changed
