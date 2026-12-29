@@ -204,6 +204,10 @@ async function collectCheck(model, options = {}) {
     modelFacts.set(spec.id, { spec, files, nodes, verdict, ready });
   }
   const settings = [];
+  if (observed.neededAddress) {
+    settings.push({ name: 'ComfyUI address', current: studio.engine.url, needed: observed.neededAddress,
+      where: 'Open a project, then Settings → ComfyUI.' });
+  }
   if (observed.scope === 'local' && !existingDirectories(roots).length) {
     settings.push({ name: 'ComfyUI models folder', current: studio.engine.models_dir || null, needed: 'The local ComfyUI models folder',
       where: 'Open a project, then Settings → ComfyUI.' });
@@ -267,7 +271,7 @@ async function check(model, options) {
     scope: observed.scope,
     ...(observed.scope === 'local' ? {} : { scopeReasons: observed.scopeReasons }),
     engine: { state, folder: record.engine?.folder ?? null, tokenSet: observed.tokenSet,
-      askInstalled: state === 'not_responding' && observed.scope !== 'remote'
+      askInstalled: state === 'not_responding' && observed.scope !== 'remote' && !observed.neededAddress
         && !record.engine?.folder && !record.engine?.installed,
       ...(state === 'missing' ? { purpose: 'ComfyUI runs the local models.', instructions: comfyInstall } : {}) },
     models, volumes, settings, restartNeeded: studio.restartNeeded,
@@ -287,7 +291,7 @@ function readModelOption(args) {
 
 function requireLocal(context) {
   const { observed, state } = context;
-  if (observed.scope === 'remote' || (state === 'running' && observed.scope !== 'local')) {
+  if (observed.scope === 'remote' || observed.neededAddress || (state === 'running' && observed.scope !== 'local')) {
     throw new rules.SetupError('engine.not_local', 'Local generation could not be confirmed.',
       { facts: observed.scopeReasons }, 2);
   }

@@ -726,7 +726,7 @@
         "tests/skills/setup-check.test.cjs"
       ],
       "file": "docs/features/aimovie-first-setup/tasks/35-docker-engine-address.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T36",

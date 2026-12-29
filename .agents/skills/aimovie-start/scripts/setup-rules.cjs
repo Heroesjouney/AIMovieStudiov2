@@ -525,10 +525,12 @@ function modelStep(model) {
 function nextStep({ scope, engine, settings = [], restartNeeded = false, models,
   imageConfirmed = Boolean(models.image?.confirmed), videoAllowed = imageConfirmed }) {
   if (scope === 'remote') return { nextStep: 'stop' };
+  // A wrong address explains the silence, so the setting comes before the engine.
+  if (engine !== 'missing' && settings.length) return { nextStep: 'setting' };
   // An unanswered engine first needs attention even if its local identity could not be read.
   if (engine !== 'running') return { nextStep: 'attention' };
   if (scope !== 'local') return { nextStep: 'stop' };
-  if (settings.length || restartNeeded) return { nextStep: 'setting' };
+  if (restartNeeded) return { nextStep: 'setting' };
   const candidates = modelIds.filter((id) => models[id]).map((id) => [id, modelStep(models[id])]);
   const pending = candidates.filter(([, step]) => step !== 'finish');
   if (!pending.length) return { nextStep: 'finish' };

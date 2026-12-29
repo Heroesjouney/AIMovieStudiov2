@@ -42,7 +42,7 @@
 | [T32](./32-text-encoder-folder.md) | Find the video text encoder in the older clip folder | app | neskor | S | — | done | COMMIT |
 | [T33](./33-submission-time-limit.md) | Give the test submission its own time limit | app | neskor | S | — | done | COMMIT |
 | [T34](./34-uncollected-result.md) | End a finished test whose result the studio cannot collect | app | neskor | M | — | done | COMMIT |
-| [T35](./35-docker-engine-address.md) | Refuse a loopback engine address when the studio runs in Docker | infra | neskor | M | — | todo | — |
+| [T35](./35-docker-engine-address.md) | Refuse a loopback engine address when the studio runs in Docker | infra | neskor | M | — | done | COMMIT |
 | [T36](./36-compare-wrong-size.md) | End the confirmation when compare finds a file of another size | app | neskor | S | — | todo | — |
 | [T37](./37-stopped-image-test.md) | Treat a stopped image test like a failed one | domain | neskor | S | — | todo | — |
 | [T38](./38-older-test-consent.md) | Ignore test agreements older than the latest attempt | domain | neskor | S | — | todo | — |

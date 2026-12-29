@@ -199,7 +199,8 @@ async function readStudio({ origin = process.env.AIMOVIE_URL ?? 'http://127.0.0.
 
 async function readEngine(settings, { docker = false, probe = probeComfy, timeout = defaultTimeout } = {}) {
   const url = parseAddress(settings.url);
-  const permitted = loopback(url) || (docker && url?.hostname === 'host.docker.internal');
+  // Inside a container, a loopback address names the container itself.
+  const permitted = docker ? url?.hostname === 'host.docker.internal' : loopback(url);
   const reasons = [];
   if (!permitted) reasons.push('address');
   if (settings.is_remote !== false) reasons.push('marked_remote');
@@ -207,6 +208,9 @@ async function readEngine(settings, { docker = false, probe = probeComfy, timeou
   const report = { scope: 'unconfirmed', scopeReasons: reasons, state: 'not_responding',
     folder: null, tokenSet, memory: null };
   if (!permitted || settings.is_remote === true) {
+    if (docker && loopback(url) && settings.is_remote !== true) {
+      return { ...report, neededAddress: url.protocol + '//host.docker.internal:' + portOf(url) };
+    }
     return { ...report, scope: url || settings.is_remote === true ? 'remote' : 'unconfirmed' };
   }
   const origin = localOrigin(url);

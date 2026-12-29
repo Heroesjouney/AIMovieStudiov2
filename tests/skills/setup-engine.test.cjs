@@ -84,3 +84,28 @@ test('a reloading studio server has a readable start time, unlike two unrelated 
     assert.equal(studio.restartNeeded, false, relation);
   }
 });
+
+test('each kind of studio server reaches the engine on this computer through its own address', async (t) => {
+  const { readEngine } = load();
+  const fake = await startFakeEngine();
+  t.after(fake.stop);
+  const { port } = new URL(fake.url);
+  const probe = async () => ({ folder: fake.cwd, startedAt: Date.now() - 1000 });
+  const read = (host, docker, options) => readEngine({ url: 'http://' + host + ':' + port, is_remote: false },
+    { docker, probe, ...options });
+  for (const [host, docker] of [['127.0.0.1', false], ['localhost', false], ['host.docker.internal', true]]) {
+    const report = await read(host, docker);
+    assert.deepEqual([report.scope, report.state, report.scopeReasons], ['local', 'running', []], host);
+    assert.equal(report.neededAddress, undefined);
+  }
+  const unused = { probe: () => assert.fail('An unusable address was probed') };
+  for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+    const report = await read(host, true, unused);
+    assert.deepEqual([report.scope, report.state, report.scopeReasons], ['unconfirmed', 'not_responding', ['address']], host);
+    assert.equal(report.neededAddress, 'http://host.docker.internal:' + port);
+  }
+  assert.equal((await read('host.docker.internal', false, unused)).scope, 'remote');
+  const elsewhere = await read('engine.example.test', true, unused);
+  assert.equal(elsewhere.scope, 'remote');
+  assert.equal(elsewhere.neededAddress, undefined, 'another computer gets no suggested address');
+});

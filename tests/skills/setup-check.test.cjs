@@ -208,3 +208,35 @@ test('the video text encoder is found in the older clip folder', async (t) => {
     engine: { probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } });
   assert.equal(report.models.video.files.find(({ name }) => name === encoder.name).state, 'not_compared');
 });
+
+test('a studio in Docker is told which engine address it needs, and no agreement is spent', async (t) => {
+  const { check, downloadList, testStart } = load();
+  const engine = await startFakeEngine();
+  t.after(engine.stop);
+  const studio = await startFakeStudio({ comfyConfig: { url: engine.url, is_remote: false, models_dir: '' } });
+  t.after(studio.stop);
+  const options = { directory: studio.progressDir, studio: { origin: studio.url },
+    engine: { docker: true, probe: async () => ({ folder: engine.cwd, startedAt: Date.now() - 1000 }) } };
+  await updateRecord((record) => {
+    record.consents.push({ id: 'consent-00000000-0000-4000-8000-000000000001', kind: 'test',
+      at: new Date().toISOString(), words: 'Run the test', items: [{ model: 'image', studioModelId: 'z_image' }] });
+  }, studio.progressDir);
+  const report = await check(undefined, options);
+  assert.equal(report.scope, 'unconfirmed');
+  assert.deepEqual(report.scopeReasons, ['address']);
+  assert.equal(report.settings.length, 1);
+  assert.equal(report.settings[0].current, engine.url);
+  assert.equal(report.settings[0].needed, 'http://host.docker.internal:' + new URL(engine.url).port);
+  assert.match(report.settings[0].where, /Settings/);
+  assert.equal(report.engine.askInstalled, false);
+  assert.equal(report.nextStep, 'setting');
+  for (const command of [downloadList(undefined, options), testStart(options)]) {
+    await assert.rejects(command, (error) => {
+      assert.equal(error.code, 'engine.not_local');
+      assert.deepEqual(error.details.facts, ['address']);
+      return true;
+    });
+  }
+  assert.equal(readRecord(studio.progressDir).consents[0].items[0].usedAt, undefined);
+  assert.ok(studio.requests.every((request) => request.method === 'GET'));
+});

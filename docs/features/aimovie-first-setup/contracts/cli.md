@@ -189,6 +189,8 @@ Marks setup as started and clears an earlier choice to just launch and earlier r
 | `settings` | Settings the director would have to change: `{name, current, needed, where}`. The tool never changes them. The models folder is listed when no model folder is known, or when a `not_seen` file lies in the configured folder and the running engine has its own; `needed` is then the engine's folder. `hasProject: false` means that the settings panel cannot be opened until the director creates a project |
 | `restartNeeded` | The studio's settings are newer than its running server part. The agent warns of a short pause and restarts it |
 
+A studio server in Docker reaches the engine on this computer only as `host.docker.internal`; a loopback address names the container itself. For such an address, `scope` is `unconfirmed` with `scopeReasons: ["address"]`, `settings` holds the current address and `http://host.docker.internal:<same port>`, `askInstalled` is `false`, and `nextStep` is `setting`. Downloads and tests give `engine.not_local`.
+
 | File state | Meaning |
 |---|---|
 | `installed` | Verified. `checksum` says `match`, or `not_published` when only the size was checked |

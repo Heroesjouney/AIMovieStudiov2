@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/engine.cjs", ".agents/skills/
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T35 — Refuse a loopback engine address when the studio runs in Docker
@@ -82,11 +82,11 @@ No new fields. For this case `check` returns `scope: unconfirmed` with `scopeRea
 
 ## Checklist
 
-- [ ] Write failing tests for every pair of backend (native, Docker) and address (loopback, `host.docker.internal`) — `tests/skills/setup-engine.test.cjs`
-- [ ] Permit loopback only for a native backend and `host.docker.internal` only for Docker — `scripts/engine.cjs`
-- [ ] Add the settings entry — `scripts/setup.cjs`
-- [ ] Let a required setting come before a silent or unconfirmed engine in `nextStep` — `scripts/setup-rules.cjs`
-- [ ] Test the whole report, and document the case — `tests/skills/setup-check.test.cjs`, `contracts/cli.md`, `references/setup.md`
+- [x] Write failing tests for every pair of backend (native, Docker) and address (loopback, `host.docker.internal`) — `tests/skills/setup-engine.test.cjs`
+- [x] Permit loopback only for a native backend and `host.docker.internal` only for Docker — `scripts/engine.cjs`
+- [x] Add the settings entry — `scripts/setup.cjs`
+- [x] Let a required setting come before a silent or unconfirmed engine in `nextStep` — `scripts/setup-rules.cjs`
+- [x] Test the whole report, and document the case — `tests/skills/setup-check.test.cjs`, `contracts/cli.md`, `references/setup.md`
 
 ## Edge cases
 
@@ -99,8 +99,8 @@ No new fields. For this case `check` returns `scope: unconfirmed` with `scopeRea
 
 ## Definition of Done
 
-- [ ] Tests in setup-engine.test.cjs and setup-check.test.cjs cover all four pairs, and the refused pair names the needed address without using a consent
-- [ ] The new tests fail before the change and pass after it
-- [ ] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
-- [ ] `node --check` passes for every changed script
-- [ ] No file under `backend/` or `frontend/` changed
+- [x] Tests in setup-engine.test.cjs and setup-check.test.cjs cover all four pairs, and the refused pair names the needed address without using a consent
+- [x] The new tests fail before the change and pass after it
+- [x] The whole suite passes: `node --test "tests/skills/*.test.cjs"`
+- [x] `node --check` passes for every changed script
+- [x] No file under `backend/` or `frontend/` changed
