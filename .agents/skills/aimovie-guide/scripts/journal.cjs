@@ -55,15 +55,20 @@ function validate(project) {
       }
     }
   }
+  project.scenes.forEach(validateSceneAnswers);
+  project.shots.forEach(validateShotAnswers);
+  if ('flow' in project) validateFlow(project.flow);
   if ('plan' in project) {
     check(object(project.plan) && text(project.plan.approval?.at) && text(project.plan.approval?.words),
       'Invalid plan approval');
     verifyPlan(project.plan.steps, 'approved');
+    validatePlanParts(project.plan);
   }
   if ('draftPlan' in project) {
     check(object(project.draftPlan) && text(project.draftPlan.proposedAt) && text(project.draftPlan.note),
       'Invalid draft proposal');
     verifyPlan(project.draftPlan.steps, 'draft', new Set(project.plan?.steps.map(({ id }) => id)));
+    validatePlanParts(project.draftPlan, true);
   }
   validateReservations(project);
   if ('identityLink' in project) {
@@ -76,6 +81,107 @@ function validate(project) {
       && new Set(project.otherFilms.map(({ key }) => key)).size === project.otherFilms.length,
     'Invalid list of other films');
   }
+}
+
+const workKinds = ['image', 'video', 'image_with_references', 'camera_angles', 'image_description',
+  'video_retake', 'long_take', 'voice', 'music', 'sound_effects'];
+const mainKinds = ['image', 'video'];
+const referenceTypes = ['character', 'location', 'prop', 'vehicle', 'style', 'effect'];
+const uuidSuffix = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const planSceneIdPattern = new RegExp('^plan-scene-' + uuidSuffix + '$');
+const planReferenceIdPattern = new RegExp('^plan-reference-' + uuidSuffix + '$');
+
+const answered = (value) => object(value) && text(value.at) && text(value.words);
+const flowStepBetween = (value, first, last) => Number.isInteger(value) && value >= first && value <= last;
+const unique = (values) => new Set(values).size === values.length;
+
+function sceneReference(value) {
+  if (!object(value) || Object.keys(value).length !== 1) return false;
+  return 'planSceneId' in value ? planSceneIdPattern.test(value.planSceneId) : text(value.sceneId);
+}
+
+// Two references mean one scene when either ID is the same. The plan ties the two IDs together.
+function sameScene(left, right, planScenes = []) {
+  const ids = (reference) => {
+    const entry = planScenes.find(({ id, sceneId }) =>
+      reference.planSceneId === id || (sceneId && reference.sceneId === sceneId));
+    return { planSceneId: reference.planSceneId ?? entry?.id, sceneId: reference.sceneId ?? entry?.sceneId };
+  };
+  const [one, two] = [ids(left), ids(right)];
+  return ['planSceneId', 'sceneId'].some((name) => one[name] !== undefined && one[name] === two[name]);
+}
+
+// Checks one optional part. A part that does not apply is absent, never empty or null.
+function checkPart(owner, field, valid) {
+  if (field in owner) check(valid(owner[field]), 'Invalid ' + field);
+}
+
+const everyRow = (valid) => (rows) => Array.isArray(rows) && rows.every((row) => object(row) && valid(row));
+
+function validSkip({ flowStep, extent, scene, ...rest }) {
+  if (!flowStepBetween(flowStep, 4, 9) || !answered(rest)) return false;
+  return extent === 'scene' ? flowStep >= 6 && sceneReference(scene) : extent === 'film' && scene === undefined;
+}
+
+function validIntake(intake) {
+  return object(intake) && text(intake.startedAt) && (!('toDo' in intake) || everyRow((entry) =>
+    flowStepBetween(entry.flowStep, 1, 10) && answered(entry) && (!('scene' in entry)
+      || (flowStepBetween(entry.flowStep, 6, 9) && sceneReference(entry.scene))))(intake.toDo));
+}
+
+function validFinishedExport(value) {
+  return object(value) && text(value.file) && Array.isArray(value.sceneIds) && value.sceneIds.length > 0
+    && value.sceneIds.every(text) && text(value.at)
+    && (value.provenBy === 'tool' || (value.provenBy === 'director' && text(value.words)));
+}
+
+function validLastPosition(value) {
+  // A finished film has no current step.
+  const step = ({ flowStep }) => flowStep === null || flowStepBetween(flowStep, 1, 10);
+  return object(value) && text(value.at) && step(value) && (value.sceneId == null || text(value.sceneId))
+    && (!('scenes' in value) || everyRow(step)(value.scenes));
+}
+
+function validateFlow(flow) {
+  check(object(flow) && ('openedAt' in flow ? text(flow.openedAt) && !('intake' in flow) : validIntake(flow.intake)),
+    'Invalid flow');
+  checkPart(flow, 'idea', (idea) => answered(idea) && text(idea.description));
+  checkPart(flow, 'skips', everyRow(validSkip));
+  checkPart(flow, 'leftOutScenes', everyRow((entry) => answered(entry) && sceneReference(entry.scene)));
+  checkPart(flow, 'models', (models) => everyRow((entry) =>
+    workKinds.includes(entry.kind) && text(entry.modelId) && answered(entry))(models)
+    && unique(models.map(({ kind }) => kind)));
+  checkPart(flow, 'lastScene', (last) => object(last) && text(last.sceneId) && text(last.at));
+  checkPart(flow, 'finishedExport', validFinishedExport);
+  checkPart(flow, 'lastPosition', validLastPosition);
+}
+
+// A draft may be unfinished, and only the approved plan holds links to the studio.
+function validatePlanParts(plan, draft = false) {
+  const validLink = (row, field) => !(field in row) || (!draft && text(row[field]));
+  checkPart(plan, 'models', (models) => object(models)
+    && Object.entries(models).every(([kind, id]) => mainKinds.includes(kind) && text(id))
+    && (draft || mainKinds.every((kind) => kind in models)));
+  checkPart(plan, 'references', (rows) => everyRow((row) => planReferenceIdPattern.test(row.id) && text(row.name)
+    && referenceTypes.includes(row.type) && validLink(row, 'assetId'))(rows) && unique(rows.map(({ id }) => id)));
+  const known = new Set(plan.references?.map(({ id }) => id));
+  checkPart(plan, 'scenes', (rows) => everyRow((row) => planSceneIdPattern.test(row.id) && text(row.name)
+    && (!('references' in row) || (Array.isArray(row.references) && row.references.every((id) => known.has(id))))
+    && validLink(row, 'sceneId'))(rows) && (draft || rows.length > 0)
+    && unique(rows.map(({ id }) => id)) && unique(rows.flatMap(({ sceneId }) => sceneId ?? [])));
+}
+
+function validateSceneAnswers(row) {
+  checkPart(row, 'noReferences', answered);
+  checkPart(row, 'storyboard', (value) => answered(value) && typeof value.approved === 'boolean'
+    && /^[a-f0-9]{64}$/.test(value.version));
+}
+
+function validateShotAnswers(row) {
+  checkPart(row, 'declinedTakes', (takes) => everyRow((take) => text(take.takeId) && answered(take))(takes)
+    && unique(takes.map(({ takeId }) => takeId))
+    && !takes.some(({ takeId }) => row.approvedTakes?.some((take) => (take?.takeId ?? take) === takeId)));
+  checkPart(row, 'readyMaterial', (value) => answered(value) && text(value.path) && value.path.startsWith('/assets/'));
 }
 
 function journal(key) {
@@ -154,6 +260,21 @@ function mergeRows(rows, changes) {
   return [...byId.values()];
 }
 
+// Answers that only their own commands may record.
+const protectedAnswers = {
+  scenes: ['storyboard', 'noReferences'],
+  shots: ['approvedTakes', 'declinedTakes', 'readyMaterial'],
+};
+
+function protectedAnswer(changes) {
+  for (const [rows, names] of Object.entries(protectedAnswers)) {
+    const name = Array.isArray(changes[rows]) && names.find((field) =>
+      changes[rows].some((row) => object(row) && field in row));
+    if (name) return `${rows}[].${name}`;
+  }
+  return null;
+}
+
 function update(input) {
   check(object(input), 'Expected a JSON object');
   const { key, revision, source, note, changes, verified } = input;
@@ -171,9 +292,9 @@ function update(input) {
   check(revision === current.revision, 'Stale revision. Read again and reconcile changes',
     'journal.stale_revision', { revision: current.revision });
   const managedField = current.plan && ['stages', 'next'].find((field) => Object.hasOwn(changes, field));
-  const takeChange = Array.isArray(changes.shots) && changes.shots.some((shot) => object(shot) && 'approvedTakes' in shot);
-  check(!managedField && !takeChange, 'Use the journal command for this field',
-    'journal.field_protected', { field: managedField || 'shots[].approvedTakes' }, 2);
+  const protectedField = managedField || protectedAnswer(changes);
+  check(!protectedField, 'Use the journal command for this field',
+    'journal.field_protected', { field: protectedField }, 2);
   const data = { ...current, ...changes };
   for (const field of ['projectId', 'createdAt']) {
     if (current[field]) {
@@ -584,7 +705,6 @@ function acceptLosses(input) {
 const objectTypes = new Set(['project', 'scene', 'shot', 'take', 'asset', 'media', 'clip', 'edit']);
 const consentKinds = new Set(['paid', 'loss']);
 const releaseFindings = new Set(['result_saved', 'failed', 'not_found', 'still_running', 'not_checked']);
-const uuidSuffix = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const consentIdPattern = new RegExp('^consent-' + uuidSuffix + '$');
 const reservationIdPattern = new RegExp('^reservation-' + uuidSuffix + '$');
 
@@ -1320,6 +1440,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

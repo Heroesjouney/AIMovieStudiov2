@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| [T1](./01-journal-parts.md) | Store the flow part, plan scenes, and new answers in the journal | infra | neskor | M | — | todo | — |
+| [T1](./01-journal-parts.md) | Store the flow part, plan scenes, and new answers in the journal | infra | neskor | M | — | done | COMMIT |
 | [T2](./02-setup-record-parts.md) | Store the studio check, confirmed models, and left files in the setup record | infra | neskor | S | — | todo | — |
 | [T3](./03-flow-positions.md) | Work out finished, current, and missing steps from given facts | domain | neskor | M | — | todo | — |
 | [T4](./04-step-of-operations.md) | Assign every studio operation to a step and decide whether it may start | domain | neskor | M | T3 | todo | — |

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/journal.cjs", "tests/skills/h
 owner: "neskor"
 estimate: "M"
 context_budget: "L"   # justified: one validator has to know every new part of the journal at once
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Store the flow part, plan scenes, and new answers in the journal
@@ -199,11 +199,11 @@ JSON files only, no SQL migration.
 
 ## Checklist
 
-- [ ] `journal.cjs`: validate `flow` and each of its parts when present; an absent part stays absent
-- [ ] `journal.cjs`: validate `models`, `scenes`, and `references` of `plan` and `draftPlan`, and the new fields of scene and shot rows
-- [ ] `journal.cjs`: one helper that compares scene references, by either ID
-- [ ] `journal.cjs`: `save` refuses the four new protected row fields; `flow` stays refused as an unknown top-level part
-- [ ] `helpers/journals.cjs`: builders for the journals named in the data model's test fixtures, old and new, with invented names
+- [x] `journal.cjs`: validate `flow` and each of its parts when present; an absent part stays absent
+- [x] `journal.cjs`: validate `models`, `scenes`, and `references` of `plan` and `draftPlan`, and the new fields of scene and shot rows
+- [x] `journal.cjs`: one helper that compares scene references, by either ID
+- [x] `journal.cjs`: `save` refuses the four new protected row fields; `flow` stays refused as an unknown top-level part
+- [x] `helpers/journals.cjs`: builders for the journals named in the data model's test fixtures, old and new, with invented names
 
 ## Edge cases
 
@@ -217,9 +217,9 @@ JSON files only, no SQL migration.
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/journal-flow.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] every sample of the previous version is byte-identical after a read
-- [ ] one valid and one damaged case for each new part
-- [ ] `save` refuses each protected field with `journal.field_protected`
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/journal-flow.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] every sample of the previous version is byte-identical after a read
+- [x] one valid and one damaged case for each new part
+- [x] `save` refuses each protected field with `journal.field_protected`
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

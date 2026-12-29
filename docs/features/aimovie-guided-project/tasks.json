@@ -16,7 +16,7 @@
         "tests/skills/journal-flow.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/01-journal-parts.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

@@ -15,6 +15,55 @@ function legacyJournal(overrides = {}) {
   };
 }
 
+const at = '2026-12-29T10:00:00.000Z';
+const id = (kind, number) => 'plan-' + kind + '-00000000-0000-4000-8000-' + String(number).padStart(12, '0');
+const planSceneId = (number) => id('scene', number);
+const planReferenceId = (number) => id('reference', number);
+
+// A plan as this version approves it, with main models, scenes, and references.
+function filmPlan(overrides = {}) {
+  return {
+    approval: { at, words: 'Go ahead' },
+    models: { image: 'z_image', video: 'ltx_video_2_3' },
+    references: [{ id: planReferenceId(1), name: 'Fox', type: 'character', assetId: 'fox' }],
+    scenes: [
+      { id: planSceneId(1), name: 'Forest', references: [planReferenceId(1)], sceneId: 's1' },
+      { id: planSceneId(2), name: 'River', references: [] },
+    ],
+    steps: [{ ...planStep('step-00000000-0000-4000-8000-000000000001'), status: 'todo' }],
+    ...overrides,
+  };
+}
+
+// A film that is in the flow, with an approved idea and plan.
+function flowJournal(overrides = {}) {
+  const { flow, ...rest } = overrides;
+  return legacyJournal({
+    key: projectKey('forest'), projectId: 'forest', createdAt: '2026-12-28T12:00:00Z',
+    plan: filmPlan(),
+    flow: { openedAt: at, idea: { description: 'A quiet night fable', at, words: 'Yes, that is it' }, ...flow },
+    ...rest,
+  });
+}
+
+// Journals as the previous version saved them.
+function previousJournals() {
+  const film = (name, overrides) => legacyJournal({
+    name, key: projectKey(name), projectId: name, createdAt: '2026-12-01T12:00:00Z', ...overrides,
+  });
+  const { approval, steps } = filmPlan();
+  return {
+    draft: legacyJournal(),
+    withPlan: film('with-plan', { plan: { approval, steps } }),
+    withDraftPlan: film('with-draft-plan', { draftPlan: { proposedAt: at, note: 'First plan', steps } }),
+    withoutPlan: film('without-plan', {
+      scenes: [{ id: 's1', stage: '2', status: 'done' }],
+      shots: [{ id: 'one', stage: '4', status: 'active', approvedTakes: [{ takeId: 'take', at, words: 'Good' }] }],
+    }),
+    withoutDate: film('without-date', { createdAt: undefined }),
+  };
+}
+
 function projectKey(id) {
   return 'project-' + createHash('sha256').update(id).digest('hex');
 }
@@ -69,4 +118,7 @@ function planStep(id, dependsOn = [], overrides = {}) {
   };
 }
 
-module.exports = { fixtureSequence, journalWorkspace, legacyJournal, projectKey, planStep };
+module.exports = {
+  at, filmPlan, fixtureSequence, flowJournal, journalWorkspace, legacyJournal, planReferenceId, planSceneId, planStep,
+  previousJournals, projectKey,
+};
