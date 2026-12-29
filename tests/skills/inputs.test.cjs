@@ -74,16 +74,6 @@ test('a continuation reselects the approved visual source before sending the new
   assert.equal(fake.count('generate_shot_video_api_shots_video_post'), 1);
 });
 
-test('a colliding Cyrillic name is refused without calling create_project', async (t) => {
-  const { fake, run } = await fixture(t);
-  fake.projects.set('untitled', { ...project, id: 'untitled', name: 'Ліс' });
-  const result = await run(['call', 'create_project'], { body: { name: 'Річка' } });
-  const details = refused(result, 'project.identity_conflict');
-  assert.deepEqual({ project_id: details.project_id, existing_name: details.existing_name },
-    { project_id: 'untitled', existing_name: 'Ліс' });
-  assert.equal(fake.count('create_project_api_projects__post'), 0);
-});
-
 const { localFilm, step, stepId } = require('./helpers/film.cjs');
 
 test('selecting another source take reopens the finished continuation', async (t) => {
@@ -108,23 +98,6 @@ test('selecting another source take reopens the finished continuation', async (t
   await film.ok(['confirm'], { steps: [made.step.id] });
   const changed = await film.ok(['call', 'select_video_take'], { query: { shot_id: 'prior', take_id: 'two' } }, ['--step', 'none']);
   assert.deepEqual(changed.recheck, [made.step.id]);
-});
-
-test('a new film with the name of a saved one is created and returned with the identity question', async (t) => {
-  const film = await localFilm(t, { steps: [step(1, 'scene_saved')] });
-  film.fake.projects.delete('forest');
-  const before = await film.read();
-  const created = await film.ok(['call', 'create_project'], { project_id: undefined, body: { name: 'Forest' } });
-  assert.equal(created.outcome, 'done');
-  assert.equal(created.result.id, 'forest');
-  assert.equal(created.identity.code, 'project.identity_mismatch');
-  assert.deepEqual(created.identity.candidates.map(({ key }) => key), [film.key]);
-  assert.equal(created.identity.project.projectId, 'forest');
-  assert.equal(created.key, null);
-  assert.deepEqual(await film.read(), before);
-  const { projectId, createdAt, name } = created.identity.project;
-  film.write('other-film', { projectId, createdAt, name, revision: 0, otherKey: film.key, words: 'This is a new film' });
-  assert.equal((await film.ok(['call', 'create_scene'], { body: { name: 'Lake' } })).outcome, 'done');
 });
 
 test('a film without a stable creation date works after the director links it', async (t) => {

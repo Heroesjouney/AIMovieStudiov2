@@ -9,7 +9,7 @@ Contents: [Projects and screenplays](#projects-and-screenplays) · [Library](#li
 | Command | Input | Notes |
 | --- | --- | --- |
 | `call list_projects`, `call get_project --project P` | — | |
-| `call create_project` | `{"body":{"name":"Short film","description":"..."}}` | The ID is built from ASCII characters, so a Cyrillic name may give `untitled`. Use the ID from the response. If the result has `identity`, the film was created but a saved journal may match it: ask the director and record the answer with `link-project` or `other-film`. With `project.identity_conflict`, suggest a distinct Latin-letter name. |
+| `project` | `{"name":"Short film","description":"..."}` | Creates the studio project and the journal of the film. The ID is built from ASCII characters, so a Cyrillic name may give `untitled`. Use the ID from the response. If the result has `identity`, the film was created but a saved journal may match it: ask the director and record the answer with `link-project` or `other-film`. With `project.identity_conflict`, suggest a distinct Latin-letter name. |
 | `call delete_project` | --project P | Deletes the project directory with all its data. Requires recorded consent. |
 | `overview --project P` | — | Project, scenes, shots, assets, images, videos, audio, timeline, previs, and renders. |
 | `call preview_screenplay`, `call import_screenplay` | `{"body":{"text":"INT. ROOM - NIGHT\n\nA light flickers.","filename":"draft.fountain"}}` | Import adds scenes and saves script_breakdown. |

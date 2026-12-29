@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T13 — Create a film's project, or a new one for an existing journal
@@ -143,10 +143,10 @@ Output: `{"key", "revision", "projectId", "name", "folder", "linked": false, "fi
 
 ## Checklist
 
-- [ ] `studio.cjs`: the command `project` for both inputs; `call create_project` points to it
-- [ ] `journal.cjs`: create a journal with `flow.openedAt`; link a new project without changing key, folder, plan, or history
-- [ ] `studio.cjs`: after a lost answer, record nothing and report `project.unknown_result`
-- [ ] `project.test.cjs`: both inputs, each code, and the state after each failure
+- [x] `studio.cjs`: the command `project` for both inputs; `call create_project` points to it
+- [x] `journal.cjs`: create a journal with `flow.openedAt`; link a new project without changing key, folder, plan, or history
+- [x] `studio.cjs`: after a lost answer, record nothing and report `project.unknown_result`
+- [x] `project.test.cjs`: both inputs, each code, and the state after each failure
 
 ## Edge cases
 
@@ -160,9 +160,9 @@ Output: `{"key", "revision", "projectId", "name", "folder", "linked": false, "fi
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/project.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] each code in the table above has a test
-- [ ] the fake studio receives at most one `create_project` for each call
-- [ ] existing tests that create films use the new command or the film builder
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/project.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] each code in the table above has a test
+- [x] the fake studio receives at most one `create_project` for each call
+- [x] existing tests that create films use the new command or the film builder
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

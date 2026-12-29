@@ -18,7 +18,7 @@ const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
 
 const {storyboard} = require('./storyboard.cjs');
 const usage = [
-  'studio.cjs films | review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
+  'studio.cjs films | project | review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
   'studio.cjs export check | export film | export draft | export edl | export xml',
   'studio.cjs routes [filter] | schema OP | call OP | job OP | resume | finish',
   'studio.cjs timeline | previs | sample | capture | presets | download | health',
@@ -27,6 +27,7 @@ const usage = [
   'job: add save:{name,asset_type} to save images. --submit-only returns a resume record.',
   'timeline/previs: {project_id, actions:[[method,...arguments], ...]}. --preview skips PUT.',
   'films: every film with its state, without input',
+  'project: {name, description} for a new film, or {key, revision, words} when the project of a film is gone',
   'review: {project_id} or {key}; one reservation: {project_id, reservation_id, session_ended:true}',
   'confirm: {project_id, steps:["step-ID"], words}. resume/finish: {project_id, reservation_id}. --once checks once.',
   'export: {project_id, preset}. --out FILE is required for edl and xml.',
@@ -44,7 +45,7 @@ const inputFields = {
   regenerate: ['shot_id', 'body'], duplicate: ['shot_id', 'name'], breakdown: ['scene_id', 'indices'],
   link: ['scene_id', 'shot_id', 'asset_id', 'retention', 'remove'], overview: [],
   timeline: ['actions'], previs: ['actions'], sample: ['actions', 'frame'], capture: ['actions'],
-  films: [],
+  films: [], project: ['name', 'description', 'key', 'revision', 'words'],
   presets: ['section', 'angle', 'next_angle', 'used'], download: ['url'], routes: [], schema: [], health: [],
 };
 const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step']
@@ -638,7 +639,6 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   if (!projectId && (generation || base === 'loss' || base === 'dependent')) {
     check(false, 'Provide the film project ID');
   }
-  if (name === 'create_project') await projectNameAvailable(args.body?.name);
   if (!projectId) return null;
   const { project, data } = await activeFilm(projectId);
   if (base === 'jobCheck') {
@@ -969,6 +969,10 @@ async function call(name, args = {}, internal = {}) {
     refuse('operation.unclassified', 'Angles belong to a shot, which only the job command knows. Use job with body.shot_id',
       { operation: name, useInstead: 'job' });
   }
+  if (name === 'create_project' && !internal.skipGuard) {
+    refuse('operation.unclassified', 'Use the project command, which also starts the journal of the film',
+      { operation: name, useInstead: 'project' });
+  }
   const op = route(name);
   validateFields(args,['path','query','body','form','project_id']);
   const params = {...args.path};
@@ -1053,7 +1057,7 @@ async function call(name, args = {}, internal = {}) {
     return {...config, has_auth_token:!!auth_token};
   }
   const normalized = { ...args, path: params, query, body, form };
-  let decision = internal.skipGuard ? null : internal.permit ?? await guard(name, op, normalized, modelId, internal);
+  const decision = internal.skipGuard ? null : internal.permit ?? await guard(name, op, normalized, modelId, internal);
   internal.onDecision?.(decision);
   if (internal.preflight) return decision;
   if (decision?.jobCheck && decision.reservation.modelId && queryParams.some(({ name }) => name === 'model_id')) {
@@ -1083,18 +1087,6 @@ async function call(name, args = {}, internal = {}) {
       uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The submission response was incomplete');
     }
     throw error;
-  }
-  if (name === 'create_project' && result?.id) {
-    try {
-      const film = await activeFilm(result.id);
-      decision = { ...film, objects: [{ type: 'project', id: result.id }] };
-    } catch (error) {
-      if (!error.code?.startsWith('project.identity_')) throw error;
-      // The film exists now, so the question about its journal must not look like a refusal.
-      lastMutation = { outcome: 'done', result, identity: { code: error.code, ...error.details },
-        key: null, revision: null, step: null, recheck: [], outsidePlan: false };
-      return result;
-    }
   }
   let running = false;
   if (decision?.reservation && !decision.jobCheck) {
@@ -1686,6 +1678,69 @@ async function listFilms() {
   ] };
 }
 
+// The project of a saved film may be replaced only when the studio no longer has it.
+async function requireProjectGone(data) {
+  if (!data.projectId) return;
+  try {
+    const { createdAt } = await readProject(data.projectId);
+    if (data.createdAt && createdAt && data.createdAt !== createdAt) return;
+  } catch (error) {
+    if (error.details?.status !== 404) throw error;
+    return;
+  }
+  refuse('project.identity_conflict', 'The studio still has the project of this film', { key: data.key, projectId: data.projectId });
+}
+
+async function sendProject(name, description) {
+  let made;
+  try {
+    made = await call('create_project', { body: { name, description } }, { skipGuard: true });
+  } catch (error) {
+    // Only a clear refusal shows that nothing was made.
+    if (error.details?.status >= 400 && error.details.status < 500) throw error;
+  }
+  if (typeof made?.id !== 'string' || !made.id) {
+    refuse('project.unknown_result', 'The answer of the studio was lost. Look at films before trying again', { name }, 3);
+  }
+  return { projectId: made.id, name: made.name ?? name, createdAt: made.created_at ?? null };
+}
+
+async function createProject(args) {
+  const { key, revision, words, description = '' } = args;
+  const known = key === undefined ? null : journal.read(key);
+  check(!args.project_id, 'The studio gives the project its ID');
+  check(known ? journal.text(words) : words === undefined && revision === undefined && journal.text(args.name),
+    'Expected the name of a new film, or the key, revision, and words for a film whose project is gone');
+  if (known && known.revision !== revision) {
+    refuse('journal.stale_revision', 'Stale revision. Read again and reconcile changes', { revision: known.revision }, 1);
+  }
+  const facts = { ...journal.journalFacts(known ?? {}), journal: known };
+  journal.refuseMissing(facts, flow.missingSteps(flow.filmState(facts), 3), 3);
+  await discover();
+  if (known) await requireProjectGone(known);
+  const name = args.name ?? known.name;
+  await projectNameAvailable(name);
+  const project = await sendProject(name, description);
+  const made = { projectId: project.projectId, name, linked: Boolean(known) };
+  try {
+    if (!known) journal.findFilm(project);
+    const saved = known ? journal.linkProject({ key, revision, projectId: project.projectId, createdAt: project.createdAt, words })
+      : journal.openFilm(project);
+    const data = journal.read(saved.key);
+    return { key: data.key, revision: data.revision, ...made, folder: path.join(journal.folder, data.key),
+      finished: [{ flowStep: 3, scene: null }],
+      position: inFlow(data) ? flow.filmState(journal.journalFacts(data)).position : null };
+  } catch (error) {
+    if (!known && error.code?.startsWith('project.identity_')) {
+      // The film exists now, so the question about its journal must not look like a refusal.
+      return { key: null, revision: null, ...made, folder: null, finished: [], position: null,
+        identity: { code: error.code, ...error.details } };
+    }
+    return refuse('journal.not_recorded', 'The project was made, but its journal could not be saved. Do not make it again',
+      { project, reason: error.code ?? error.message }, 1);
+  }
+}
+
 // The scenes and media are gone with the project, but the journal and the working files are still here.
 function reviewGone(data) {
   const facts = journal.journalFacts(data);
@@ -2253,6 +2308,7 @@ async function main() {
   if (command === 'health') return print(await (await request('/health')).json());
   if (flags.offline) check(['routes','schema'].includes(command),'Offline mode only supports routes and schema');
   if (command === 'films') return print(await listFilms());
+  if (command === 'project') return print(await createProject(args));
   if (command === 'review') return print(await reviewFilm(args));
   await discover();
   if (command === 'routes') return print([...routes].filter(([key,op])=>!operation || (key+' '+op.url).includes(operation))

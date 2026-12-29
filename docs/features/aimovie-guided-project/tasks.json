@@ -279,7 +279,7 @@
         "tests/skills/identity.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/13-project-command.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",

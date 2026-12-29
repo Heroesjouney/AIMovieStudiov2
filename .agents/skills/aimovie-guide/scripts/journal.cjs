@@ -1384,6 +1384,16 @@ function findFilm(project, all = projects()) {
     { project: filmIdentity(project), candidates: candidates.map(filmIdentity) }, 2);
 }
 
+// Starts the journal of a project that was just made. Such a film is in the flow from its first moment.
+function openFilm({ projectId, createdAt, name }) {
+  return changeJournal({ projectId, createdAt, name }, 'create-project', (data, history, now) => {
+    data.flow = { openedAt: now };
+    data.verifiedAt = now;
+    Object.assign(history, { source: 'studio', note: 'Created the studio project', flowStep: 3, after: filmIdentity(data) });
+    return { data, next: undefined };
+  }, { allowCreate: true, requireRevision: false });
+}
+
 function linkProject(input) {
   return changeJournal(input, 'link-project', (data, history, now) => {
     const { projectId, createdAt, words } = input;
@@ -1406,6 +1416,7 @@ function linkProject(input) {
     data.verifiedAt = null;
     history.after = filmIdentity(data);
     history.words = words;
+    history.flowStep = 3;
     const recheck = [];
     for (const step of workingSteps(data)) {
       if (step.status !== 'done') continue;
@@ -1681,6 +1692,6 @@ function save(input) {
   return withLock(() => update(input));
 }
 
-module.exports = { check, text, namedScene, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+module.exports = { openFilm, check, text, namedScene, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };
