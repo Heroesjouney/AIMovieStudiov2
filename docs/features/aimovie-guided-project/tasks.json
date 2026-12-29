@@ -347,7 +347,7 @@
         "tests/skills/intake.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/16-earlier-films.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T17",

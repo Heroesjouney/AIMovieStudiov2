@@ -19,7 +19,7 @@ const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
 const {storyboard} = require('./storyboard.cjs');
 const usage = [
   'studio.cjs films | project | review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
-  'studio.cjs match | storyboard-answer | no-references',
+  'studio.cjs intake | match | storyboard-answer | no-references',
   'studio.cjs export check | export film | export draft | export edl | export xml',
   'studio.cjs routes [filter] | schema OP | call OP | job OP | resume | finish',
   'studio.cjs timeline | previs | sample | capture | presets | download | health',
@@ -36,6 +36,7 @@ const usage = [
   'Work: --session NAME (or AIMOVIE_SESSION) --step ID, or --step none for work outside the plan',
   'match: {project_id, scenes:[{plan_scene_id, scene_id}], references:[{plan_reference_id, asset_id}]}',
   'storyboard-answer: {project_id, scene_id, version, approved, words}. no-references: {project_id, scene_id, words}',
+  'intake: {project_id, answers:[{flow_step, scene:{scene_id}, answer:"skip|now|finished", extent, ...}], words}',
   'Plan: --plan-scene ID or --plan-reference ID when saving a scene or library item, or none for work outside the plan',
   'Purpose: --for reference|frame|video|sound and --scene ID, when the operation does not say what the result is for',
   'Options: --base http://127.0.0.1:8001 --timeout 3600 --interval 3 --out FILE --offline (routes/schema)'
@@ -50,7 +51,7 @@ const inputFields = {
   regenerate: ['shot_id', 'body'], duplicate: ['shot_id', 'name'], breakdown: ['scene_id', 'indices'],
   link: ['scene_id', 'shot_id', 'asset_id', 'retention', 'remove'], overview: [],
   timeline: ['actions'], previs: ['actions'], sample: ['actions', 'frame'], capture: ['actions'],
-  match: ['scenes', 'references'], 'no-references': ['scene_id', 'words'],
+  intake: ['answers', 'words'], match: ['scenes', 'references'], 'no-references': ['scene_id', 'words'],
   'storyboard-answer': ['scene_id', 'version', 'approved', 'words'],
   films: [], project: ['name', 'description', 'key', 'revision', 'words'],
   presets: ['section', 'angle', 'next_angle', 'used'], download: ['url'], routes: [], schema: [], health: [],
@@ -666,7 +667,8 @@ async function checkOrder(name, args, { project, data }, { before, sceneId, shot
   if (!inFlow(data)) {
     work ??= { project };
     if (edits.test(name)) return {};
-    refuse('flow.intake_needed', 'This film was started earlier. Run review and sort out its steps first');
+    const { intake } = await readIntake(await readFacts(project, data));
+    refuse('flow.intake_needed', 'This film was started earlier. Sort out its steps first', { intake });
   }
   if (rule.choices || rule.needsScene) {
     refuse('flow.purpose_unclear', 'Say what the result is for', rule);
@@ -2011,17 +2013,90 @@ async function answerScene(args, flowStep, answerFrom) {
   return { key, revision };
 }
 
+// A film started earlier may have no journal yet. Its project exists, and the first answer creates the journal.
+function intakeJournal({ journal: data, studio: { project } }) {
+  return data ?? { projectId: project.id, createdAt: project.createdAt, scenes: [], shots: [] };
+}
+
+async function readIntake(facts) {
+  const timeline = await call('get_timeline', { project_id: facts.studio.project.id });
+  const edited = new Set(editClips(timeline).map((clip) => clipShot(clip, facts.studio.shots)?.scene_id));
+  const stepsWith = (data) => flow.intakeSteps({ ...facts, journal: data }, edited);
+  const data = intakeJournal(facts);
+  const { looksFinished, missing } = stepsWith(data);
+  const asked = data.flow?.intake?.toDo ?? [];
+  return { stepsWith, intake: { looksFinished, toDo: journal.namedToDo(data, data.flow?.intake),
+    missing: missing.filter((step) => !asked.some((entry) => journal.waitsFor(data, entry, step))) } };
+}
+
+// What the director confirms by words. Everything else is read from the studio.
+function confirmedAnswer(facts, { flow_step: flowStep, description, version, takes, file, scene_ids: sceneIds }, scene) {
+  const { shots, scenes, files } = facts.studio;
+  switch (flowStep) {
+    case 4:
+      check(journal.text(description), 'Expected the description of the idea');
+      return { description };
+    case 8:
+      check(scene?.sceneId && journal.text(version), 'Expected the scene and the shown version');
+      return { storyboard: { approved: true, version: shownStoryboard(facts, scene.sceneId, version) } };
+    case 9: {
+      const saved = ({ shot_id: id, take_id: takeId }) => shots.some((shot) => shot.id === id
+        && (!scene || shot.scene_id === scene.sceneId) && shot.video_takes?.some((take) => take.id === takeId && files[take.path]));
+      check(Array.isArray(takes) && takes.length && takes.every((take) => object(take) && saved(take)),
+        'Expected takes that the studio has');
+      return { takes: takes.map(({ shot_id: shotId, take_id: takeId }) => ({ shotId, takeId })) };
+    }
+    case 10:
+      check(journal.text(file) && Array.isArray(sceneIds) && sceneIds.length
+        && sceneIds.every((id) => scenes.some((entry) => entry.id === id)), 'Expected the exported file and its scenes');
+      return { finishedExport: { file, sceneIds } };
+    default:
+      return check(false, 'Only the studio shows whether this step is finished');
+  }
+}
+
+function intakeAnswer(facts, state, answer) {
+  check(object(answer) && Number.isInteger(answer.flow_step) && answer.flow_step >= 1 && answer.flow_step <= 10
+    && ['skip', 'now', 'finished'].includes(answer.answer), 'Expected a flow step and the answer skip, now, or finished');
+  validateFields(answer, ['flow_step', 'answer', 'scene', 'extent', 'description', 'version', 'takes', 'file', 'scene_ids']);
+  let scene;
+  if (answer.scene !== undefined) {
+    const { scene_id: sceneId, plan_scene_id: planSceneId } = answer.scene ?? {};
+    const found = state.scenes.find((entry) => sceneId ? entry.sceneId === sceneId : planSceneId && entry.planSceneId === planSceneId);
+    check(found && answer.flow_step >= 6 && answer.flow_step <= 9, 'This film or step has no such scene');
+    scene = found.sceneId ? { sceneId: found.sceneId } : { planSceneId: found.planSceneId };
+  }
+  return { flowStep: answer.flow_step, answer: answer.answer, scene, extent: answer.extent,
+    ...(answer.answer === 'finished' ? { finished: confirmedAnswer(facts, answer, scene) } : {}) };
+}
+
+// Saves the director's answers about a film started earlier and puts it into the flow with the last of them.
+async function takeInFilm(args) {
+  check(Array.isArray(args.answers) && journal.text(args.words), 'Expected answers and the director’s words');
+  const { project, data } = await activeFilm(args.project_id);
+  if (inFlow(data)) refuse('flow.already_open', 'This film is already in the flow');
+  const facts = await readFacts(project, data);
+  const { stepsWith } = await readIntake(facts);
+  const state = flow.filmState(facts);
+  const answers = args.answers.map((answer) => intakeAnswer(facts, state, answer));
+  const { key, revision, complete, remaining, toDo } = journal.takeIn({ ...project, key: data?.key, answers, words: args.words,
+    missing: (saved) => stepsWith(saved).missing });
+  const position = complete ? flow.filmState({ ...facts, journal: journal.read(key) }).position : null;
+  return { key, revision, complete, remaining, toDo, ...shownMove(position) };
+}
+
+function shownStoryboard(facts, sceneId, shown) {
+  const shots = flow.sceneShots(facts, sceneId);
+  if (!shots.length) refuse('storyboard.no_shots', 'This scene has no shots to approve', { sceneId });
+  const version = flow.storyboardVersion(shots, facts.studio.files);
+  if (version !== shown) refuse('storyboard.changed', 'The storyboard is no longer the one that was shown', { version });
+  return version;
+}
+
 function answerStoryboard(args) {
   check(typeof args.approved === 'boolean' && journal.text(args.version), 'Expected the shown version and approved');
-  return answerScene(args, 8, ({ sceneId }, facts) => {
-    const shots = flow.sceneShots(facts, sceneId);
-    if (!shots.length) refuse('storyboard.no_shots', 'This scene has no shots to approve', { sceneId });
-    const version = flow.storyboardVersion(shots, facts.studio.files);
-    if (version !== args.version) {
-      refuse('storyboard.changed', 'The storyboard is no longer the one that was shown', { version });
-    }
-    return { storyboard: { approved: args.approved, version } };
-  });
+  return answerScene(args, 8, ({ sceneId }, facts) =>
+    ({ storyboard: { approved: args.approved, version: shownStoryboard(facts, sceneId, args.version) } }));
 }
 
 function answerNoReferences(args) {
@@ -2199,7 +2274,8 @@ async function reviewFilm(args) {
       (shot.video_takes ?? []).filter(({ id }) => !answers.get(shot.id)?.has(id))
         .map(({ id, path }) => ({ shotId: shot.id, takeId: id, path })));
     const state = flow.filmState(facts);
-    const summary = flowSummary(facts, state, { film: inFlow(data) ? 'in_flow' : 'started_earlier', models });
+    const summary = { ...flowSummary(facts, state, { film: inFlow(data) ? 'in_flow' : 'started_earlier', models }),
+      ...(inFlow(data) ? {} : { intake: (await readIntake(facts)).intake }) };
     if (!data) return { ...reviewSummary(null, 'available', [], takes), name: project.name, ...summary };
     const { read, hash } = factsReader(projectId, facts);
     const differences = [];
@@ -2616,6 +2692,7 @@ async function main() {
     const result = await exportCommand(args, operation);
     return process.stdout.write(JSON.stringify(result, redact, 2) + '\n');
   }
+  if (command === 'intake') return print(await takeInFilm(args));
   if (command === 'match') return printWork(await matchPlan(args));
   if (command === 'storyboard-answer') return printWork(await answerStoryboard(args));
   if (command === 'no-references') return printWork(await answerNoReferences(args));

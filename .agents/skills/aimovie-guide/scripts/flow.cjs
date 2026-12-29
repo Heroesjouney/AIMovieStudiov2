@@ -272,6 +272,30 @@ function missingFor(facts, { flowStep, scene, storing = false }) {
   return storing ? missing.filter((entry) => entry.flowStep === 3) : missing;
 }
 
+// What a film started earlier shows: steps that look finished, and open steps before work that already exists.
+// The studio check is left out, because it belongs to the computer. `edited` holds the scenes with clips in the edit.
+function intakeSteps(facts, edited = new Set()) {
+  const { film, scenes } = filmState(facts);
+  const { journal, studio } = facts;
+  const kept = scenes.filter(({ inPlan, leftOut }) => inPlan && !leftOut);
+  const reached = (scene) => {
+    const shots = sceneShots(facts, scene.sceneId);
+    if (edited.has(scene.sceneId) || journal.flow?.finishedExport?.sceneIds.includes(scene.sceneId)) return 10;
+    if (shots.some((shot) => (shot.video_takes ?? []).some((take) => studio.files[take.path]))) return 9;
+    return shots.length ? 8 : 6;
+  };
+  const made = studio.scenes.length || studio.shots.length || studio.assets.length;
+  const finished = (steps, numbers, scene = null) => numbers.filter((number) => steps[number].state === 'finished')
+    .map((flowStep) => ({ flowStep, scene }));
+  const open = (number) => film[number].state === 'open' ? [missingStep(number, film[number].needs)] : [];
+  return {
+    looksFinished: [...finished(film, [3, 4, 5]),
+      ...kept.flatMap((scene) => finished(scene.steps, sceneSteps, sceneName(scene))), ...finished(film, [10])],
+    missing: [...(made || film[5].state === 'finished' ? open(4) : []), ...(made ? open(5) : []),
+      ...kept.flatMap((scene) => scene.steps[6].state === 'finished' ? openBefore(scene, reached(scene)) : [])],
+  };
+}
+
 function finishedSteps(before, after) {
   const newly = (previous, current) => current.state === 'finished' && previous?.state !== 'finished';
   const film = (numbers) => numbers.filter((number) => newly(before.film[number], after.film[number]))
@@ -333,6 +357,6 @@ function lostResults(facts, state = filmState(facts)) {
 }
 
 module.exports = {
-  filmState, finishedSteps, foundWork, freeEntries, lostResults, matchByName, missingFor, missingSteps, nextMove, planLinks, sameScene,
+  filmState, finishedSteps, foundWork, freeEntries, intakeSteps, lostResults, matchByName, missingFor, missingSteps, nextMove, planLinks, sameScene,
   sceneName, sceneReferences, sceneShots, storyboardVersion,
 };

@@ -579,6 +579,14 @@ function requestedSkip(data, { flowStep, extent, scene }) {
   return { flowStep, extent: 'scene', scene: storedScene(data, scene) };
 }
 
+// Returns whether the skip is new.
+function addSkip(data, skip, at, words) {
+  const equal = data.flow.skips?.some((entry) => entry.flowStep === skip.flowStep && entry.extent === skip.extent
+    && (skip.extent === 'film' || sameScene(entry.scene, skip.scene, data.plan?.scenes)));
+  if (!equal) (data.flow.skips ??= []).push({ ...skip, at, words });
+  return !equal;
+}
+
 function skipSteps(input) {
   return changeJournal(input, 'skip', (data, history, now) => {
     const { steps, words } = input;
@@ -590,10 +598,7 @@ function skipSteps(input) {
     for (const skip of asked) {
       // An earlier step may be settled by this same answer.
       checkOrder(data, skip.flowStep);
-      const equal = data.flow.skips?.some((entry) => entry.flowStep === skip.flowStep && entry.extent === skip.extent
-        && (skip.extent === 'film' || sameScene(entry.scene, skip.scene, data.plan?.scenes)));
-      (equal ? alreadyRecorded : recorded).push(skip);
-      if (!equal) (data.flow.skips ??= []).push({ ...skip, at: now, words });
+      (addSkip(data, skip, now, words) ? recorded : alreadyRecorded).push(skip);
     }
     const entries = recorded.map((skip) => ({ ...history, flowStep: skip.flowStep, words, skip }));
     Object.assign(history, entries.pop());
@@ -898,26 +903,30 @@ function chooseReadyMaterial(input) {
   });
 }
 
+// Returns the approved take IDs by shot.
+function addApprovedTakes(data, takes, at, words) {
+  const approved = new Map();
+  for (const take of takes) {
+    check(object(take) && text(take.shotId) && text(take.takeId), 'Expected shot and take IDs');
+    if (!approved.has(take.shotId)) approved.set(take.shotId, new Set());
+    approved.get(take.shotId).add(take.takeId);
+  }
+  for (const [shotId, ids] of approved) {
+    const shot = shotRow(data, shotId);
+    shot.approvedTakes ??= [];
+    dropDeclined(shot, ids);
+    for (const takeId of ids) {
+      if (!shot.approvedTakes.some((item) => item.takeId === takeId)) shot.approvedTakes.push({ takeId, at, words });
+    }
+  }
+  return approved;
+}
+
 function approveTakes(input) {
   return changeJournal(input, 'approve-takes', (data, history, now) => {
     check(text(input.words) && Array.isArray(input.takes) && input.takes.length > 0,
       'Expected takes and the director’s words');
-    const approved = new Map();
-    for (const take of input.takes) {
-      check(object(take) && text(take.shotId) && text(take.takeId), 'Expected shot and take IDs');
-      if (!approved.has(take.shotId)) approved.set(take.shotId, new Set());
-      approved.get(take.shotId).add(take.takeId);
-    }
-    for (const [shotId, takes] of approved) {
-      const shot = shotRow(data, shotId);
-      shot.approvedTakes ??= [];
-      dropDeclined(shot, takes);
-      for (const takeId of takes) {
-        if (!shot.approvedTakes.some((item) => item.takeId === takeId)) {
-          shot.approvedTakes.push({ takeId, at: now, words: input.words });
-        }
-      }
-    }
+    const approved = addApprovedTakes(data, input.takes, now, input.words);
     Object.assign(history, { flowStep: 9, takes: input.takes, words: input.words });
     const confirm = workingSteps(data).filter((step) =>
       !settled.has(step.status) && step.criterion.check === 'take_approved' &&
@@ -1591,6 +1600,59 @@ function answerScene(input) {
   }, { allowCreate: true, requireRevision: false, reuseExisting: true });
 }
 
+// Saves one answer about a film started earlier in its permanent place, and returns what the history shows of it.
+function applyIntakeAnswer(data, { flowStep, answer, scene, extent, finished }, at, words) {
+  if (answer === 'skip') {
+    const skip = requestedSkip(data, { flowStep, extent, scene });
+    addSkip(data, skip, at, words);
+    return { skip };
+  }
+  if (answer === 'now') {
+    check(flowStep < 6 || flowStep > 9 || scene, 'Name the scene', 'flow.scene_needed', { flowStep }, 2);
+    const asked = { flowStep, ...(scene ? { scene: storedScene(data, scene) } : {}) };
+    const list = data.flow.intake.toDo ??= [];
+    if (!list.some((entry) => waitsFor(data, entry, asked))) list.push({ ...asked, at, words });
+    return { toDo: asked };
+  }
+  const { description, storyboard, takes, finishedExport } = finished;
+  if (description) data.flow.idea = { description, at, words };
+  if (storyboard) sceneRow(data, scene.sceneId).storyboard = { ...storyboard, at, words };
+  if (takes) addApprovedTakes(data, takes, at, words);
+  if (finishedExport) data.flow.finishedExport = { ...finishedExport, provenBy: 'director', at, words };
+  return { finished };
+}
+
+function waitsFor(data, entry, step) {
+  return entry.flowStep === step.flowStep
+    && (!entry.scene || Boolean(step.scene && sameScene(entry.scene, step.scene, data.plan?.scenes)));
+}
+
+// Answers about a film started earlier. `missing` works out the open steps from the journal as it is with the answers.
+// The write that leaves none of them unanswered puts the film into the flow.
+function takeIn(input) {
+  return changeJournal(input, 'intake', (data, history, now) => {
+    const { answers, words, missing } = input;
+    data.flow ??= {};
+    const intake = data.flow.intake ??= { startedAt: now };
+    const entries = answers.map((answer) => ({ ...history, flowStep: answer.flowStep, words,
+      ...applyIntakeAnswer(data, answer, now, words) }));
+    const remaining = missing(data).filter((step) => !intake.toDo?.some((entry) => waitsFor(data, entry, step)));
+    check(answers.length || !remaining.length, 'Expected an answer about the missing steps');
+    Object.assign(history, { words }, entries.pop());
+    data.history.push(...entries);
+    if (!remaining.length) {
+      data.flow.openedAt = now;
+      history.intake = intake;
+      delete data.flow.intake;
+    }
+    return { complete: !remaining.length, remaining, toDo: namedToDo(data, intake), next: undefined };
+  }, { allowCreate: true, requireRevision: false, reuseExisting: true });
+}
+
+function namedToDo(data, { toDo = [] } = {}) {
+  return toDo.map(({ flowStep, scene }) => ({ flowStep, scene: scene ? namedScene(data, scene) : null }));
+}
+
 function recordReview(input) {
   return changeJournal(input, 'review', (data, history, now) => {
     const steps = workingSteps(data);
@@ -1750,6 +1812,6 @@ function save(input) {
 }
 
 module.exports = {
-  answerScene, linkEntries, linkPlan, recordPlanMatch, openFilm, check, text, namedScene, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
+  namedToDo, takeIn, waitsFor, answerScene, linkEntries, linkPlan, recordPlanMatch, openFilm, check, text, namedScene, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

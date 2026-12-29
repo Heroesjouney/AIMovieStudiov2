@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T16 — Bring a film started earlier into the flow
@@ -139,10 +139,10 @@ Codes: `flow.already_open` when the film is in the flow; `flow.cannot_skip`, `fl
 
 ## Checklist
 
-- [ ] `studio.cjs`: the `intake` part of `review`: what looks finished, what is missing before existing work, and what is still to do
-- [ ] `studio.cjs`: the command `intake`; send each answer to its permanent place
-- [ ] `journal.cjs`: one write that sets `openedAt`, removes `intake`, and copies it to the history
-- [ ] `intake.test.cjs`: films with and without a journal, and answers given in two parts
+- [x] `studio.cjs`: the `intake` part of `review`: what looks finished, what is missing before existing work, and what is still to do
+- [x] `studio.cjs`: the command `intake`; send each answer to its permanent place
+- [x] `journal.cjs`: one write that sets `openedAt`, removes `intake`, and copies it to the history
+- [x] `intake.test.cjs`: films with and without a journal, and answers given in two parts
 
 ## Edge cases
 
@@ -157,9 +157,9 @@ Codes: `flow.already_open` when the film is in the flow; `flow.cannot_skip`, `fl
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/intake.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] the older content of the journal is compared before and after
-- [ ] a film exported before this feature can be confirmed as finished
-- [ ] until `complete`, the fake studio receives no change
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/intake.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] the older content of the journal is compared before and after
+- [x] a film exported before this feature can be confirmed as finished
+- [x] until `complete`, the fake studio receives no change
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
