@@ -2,7 +2,7 @@
 id: T22
 title: "Run the flow live on Windows and record what happened"
 layer: "tests"
-deps: ["T19", "T20", "T21", "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T33"]
+deps: ["T19", "T20", "T21", "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T33", "T34", "T35", "T36", "T37", "T38", "T39", "T40", "T41"]
 blocks: []
 acs: ["AC-01", "AC-02", "AC-03", "AC-14"]
 files_hint: ["docs/features/aimovie-guided-project/live-run.md"]

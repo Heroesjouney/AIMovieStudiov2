@@ -111,7 +111,7 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | T8, T11, T16, T17, T18 | the instructions cover each common sequence, name only commands and codes that exist, and never offer a test generation |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | T16, T17, T18 | every new code of the gateway has its next action in the instructions, and every command named there exists |
 | [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | T8, T11, T16, T17, T18 | a whole simulated film leaves 0 new files visible to git, and every operation is refused when it jumps ahead |
-| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | T19, T20, T21, T23 to T33 | live-run.md records 3 of 3 runs without "what next?", 0 film files visible to git, and 10 of 10 prepared requests held back |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | T19, T20, T21, T23 to T41 | live-run.md records 3 of 3 runs without "what next?", 0 film files visible to git, and 10 of 10 prepared requests held back |
 | [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | T20 | a change sent past the gateway is refused on both ports, while the gateway and the interface work as before |
 | [T24](./24-film-named.md) | Refuse film work that names no project | ports | T14, T21 | every operation that changes film work is refused with the missing project step when no project is named, and the studio receives nothing |
 | [T25](./25-real-scene.md) | Judge work by its real scene and its real use | ports | T24 | a shot cannot be worked on under the name of another scene, new results in an earlier film wait for the check and the intake, and a used image is found whatever its name |
@@ -123,8 +123,16 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | T23 | the forms named in the review are refused, the harmless commands named there pass, and Windows paths are tested |
 | [T32](./32-live-lists.md) | Test against the real operations and the whole interface | tests | T23 | a new route of the backend or a direct changing request in the interface fails a test |
 | [T33](./33-documents.md) | Bring the documents in line with the code | docs | T26, T27, T31 | the guard is in the contract, the architecture, and the spec, and OQ-1 to OQ-4 are closed |
+| [T34](./34-file-names.md) | Tie a file to its shot whatever its name | ports | T26 | a file with a Cyrillic name and a space is tied to its shot in the edit and the export, and ready material counts as used |
+| [T35](./35-scene-made-again.md) | Let a scene made again take the place of the deleted one | domain | T27 | in a film without planned scenes, a new scene with the same unique name settles the lost one, and other lost scenes stay reported |
+| [T36](./36-deleted-project.md) | Recognize a film whose project was deleted | ports | T34 | work in such a film names step 3 and the next move, and a read never keeps the film from getting a new project |
+| [T37](./37-honest-drafts.md) | Export a draft only when it shows a ready scene, and name its real file | ports | T36 | a draft without a clip of a ready scene is refused before the render, and a draft that could not be written is not reported as written |
+| [T38](./38-engine-token.md) | Use an engine that asks for the token | infra | T28 | local work runs on an engine with a token, and the token is never sent to a program that was not identified |
+| [T39](./39-half-finished-saves.md) | Leave no trap for a retry after a half-finished save | ports | T37 | a failed library save leaves no empty item, and a finished import never looks like a failure |
+| [T40](./40-link-to-saved.md) | Give the director a link to what was saved | docs | T20 | the instructions for working files and for media ask for the link, and a test checks it |
+| [T41](./41-api-file-test.md) | Catch a direct change in the API file of the interface | tests | T32 | a second fetch in api.ts or a new Request anywhere in the interface fails a test |
 
-T24 to T33 fix the findings of the [review](../_review/review-2026-12-30.md). They are not drawn in the task map; their dependencies are in the table.
+T24 to T33 fix the findings of the [review](../_review/review-2026-12-30.md). T34 to T41 fix those of the [second review](../_review/review-2026-12-30-2.md). They are not drawn in the task map; their dependencies are in the table.
 
 ## Coverage
 
@@ -135,12 +143,12 @@ T24 to T33 fix the findings of the [review](../_review/review-2026-12-30.md). Th
 | AC-03 | T5, T7, T22, T28 |
 | AC-04 | T7, T24, T25, T28 |
 | AC-05 | T2, T7 |
-| AC-06 | T3, T12 |
-| AC-07 | T3, T12, T27 |
-| AC-08 | T6, T9, T17, T20, T28, T29 |
+| AC-06 | T3, T12, T36 |
+| AC-07 | T3, T12, T27, T35, T39 |
+| AC-08 | T6, T9, T17, T20, T28, T29, T38 |
 | AC-09 | T6, T8, T17 |
-| AC-10 | T2, T17, T28 |
-| AC-11 | T4, T14, T21, T23, T24, T25, T26, T31, T32 |
+| AC-10 | T2, T17, T28, T38 |
+| AC-11 | T4, T14, T21, T23, T24, T25, T26, T31, T32, T34, T36 |
 | AC-12 | T4, T13, T21, T24, T29 |
 | AC-13 | T14, T20, T33 |
 | AC-14 | T19, T22 |
@@ -149,14 +157,14 @@ T24 to T33 fix the findings of the [review](../_review/review-2026-12-30.md). Th
 | AC-17 | T14 |
 | AC-18 | T14, T20 |
 | AC-19 | T3, T4, T14, T25 |
-| AC-20 | T18, T26, T33 |
-| AC-21 | T11 |
-| AC-22 | T12, T13, T27 |
+| AC-20 | T18, T26, T33, T34, T37 |
+| AC-21 | T11, T39, T40 |
+| AC-22 | T12, T13, T27, T35, T36 |
 | AC-23 | T11, T21 |
 | AC-24 | T11, T19, T30 |
 | AC-25 | T1, T16, T25 |
-| AC-26 | T9, T15, T26, T33 |
-| AC-27 | T3, T15, T23, T32 |
+| AC-26 | T9, T15, T26, T33, T39 |
+| AC-27 | T3, T15, T23, T32, T41 |
 
 ## Risks / Hard rules
 

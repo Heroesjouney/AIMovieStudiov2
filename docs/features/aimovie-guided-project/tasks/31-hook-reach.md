@@ -5,12 +5,12 @@ layer: "infra"
 deps: ["T23"]
 blocks: ["T33","T22"]
 acs: ["AC-11"]
-files_hint: [".agents/hooks/studio-gateway.cjs","tests/skills/gateway-guard.test.cjs"]
+files_hint: ["docs/features/aimovie-guided-project/adr/0005-refuse-studio-changes-past-the-gateway.md",".agents/hooks/studio-gateway.cjs","tests/skills/gateway-guard.test.cjs"]
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "blocked"
-step: "GREEN — the change to the hook was not permitted; needs the owner's decision"
+status: "todo"
+step: "—"
 ---
 
 # T31 — Recognize ordinary direct changes, and let harmless commands through
@@ -41,6 +41,6 @@ A fix from the [review of 2026-12-30](../_review/review-2026-12-30.md).
 - [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
 - [ ] `node --check` passes for every changed script
 
-## Blocked
+## Decision
 
-On 2026-12-30 the change to `.agents/hooks/studio-gateway.cjs` was not permitted in the session that worked on this task, so R16 to R19 are open and the hook is unchanged. The backend guard still refuses direct changes through the API. Direct edits of stored files and direct ComfyUI calls in the forms listed above are not stopped. The owner decides whether an agent may change this hook. [ADR-0005](../adr/0005-refuse-studio-changes-past-the-gateway.md) describes the hook as it is now and needs an update after the fix.
+The hook was first left unchanged, because the change was not permitted. On 2026-12-30 the owner allowed an agent to change `.agents/hooks/studio-gateway.cjs` to fix R16 to R19. [ADR-0005](../adr/0005-refuse-studio-changes-past-the-gateway.md) is updated with the fix.

@@ -500,7 +500,15 @@
         "T30",
         "T31",
         "T32",
-        "T33"
+        "T33",
+        "T34",
+        "T35",
+        "T36",
+        "T37",
+        "T38",
+        "T39",
+        "T40",
+        "T41"
       ],
       "acs": [
         "AC-01",
@@ -712,10 +720,11 @@
       "dod": "the forms named in the review are refused, the harmless commands named there pass, and Windows paths are tested",
       "files_hint": [
         ".agents/hooks/studio-gateway.cjs",
-        "tests/skills/gateway-guard.test.cjs"
+        "tests/skills/gateway-guard.test.cjs",
+        "docs/features/aimovie-guided-project/adr/0005-refuse-studio-changes-past-the-gateway.md"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/31-hook-reach.md",
-      "status": "blocked"
+      "status": "todo"
     },
     {
       "id": "T32",
@@ -761,6 +770,165 @@
       ],
       "file": "docs/features/aimovie-guided-project/tasks/33-documents.md",
       "status": "done"
+    },
+    {
+      "id": "T34",
+      "title": "Tie a file to its shot whatever its name",
+      "layer": "ports",
+      "deps": [
+        "T26"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-20"
+      ],
+      "dod": "a file with a Cyrillic name and a space is tied to its shot in the edit and the export, and ready material counts as used",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/export-scenes.test.cjs",
+        "tests/skills/order-check.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/34-file-names.md",
+      "status": "todo"
+    },
+    {
+      "id": "T35",
+      "title": "Let a scene made again take the place of the deleted one",
+      "layer": "domain",
+      "deps": [
+        "T27"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-22"
+      ],
+      "dod": "in a film without planned scenes, a new scene with the same unique name settles the lost one, and other lost scenes stay reported",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/flow.cjs",
+        "tests/skills/films.test.cjs",
+        "docs/features/aimovie-guided-project/data-model.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/35-scene-made-again.md",
+      "status": "todo"
+    },
+    {
+      "id": "T36",
+      "title": "Recognize a film whose project was deleted",
+      "layer": "ports",
+      "deps": [
+        "T34"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-11",
+        "AC-22"
+      ],
+      "dod": "work in such a film names step 3 and the next move, and a read never keeps the film from getting a new project",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/helpers/fake-studio.cjs",
+        "tests/skills/project.test.cjs",
+        "docs/features/aimovie-guided-project/adr/0005-refuse-studio-changes-past-the-gateway.md",
+        "docs/features/aimovie-guided-project/contracts/cli.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/36-deleted-project.md",
+      "status": "todo"
+    },
+    {
+      "id": "T37",
+      "title": "Export a draft only when it shows a ready scene, and name its real file",
+      "layer": "ports",
+      "deps": [
+        "T36"
+      ],
+      "acs": [
+        "AC-20"
+      ],
+      "dod": "a draft without a clip of a ready scene is refused before the render, and a draft that could not be written is not reported as written",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/export-scenes.test.cjs",
+        "docs/features/aimovie-guided-project/contracts/cli.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/37-honest-drafts.md",
+      "status": "todo"
+    },
+    {
+      "id": "T38",
+      "title": "Use an engine that asks for the token",
+      "layer": "infra",
+      "deps": [
+        "T28"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-10"
+      ],
+      "dod": "local work runs on an engine with a token, and the token is never sent to a program that was not identified",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/engine.cjs",
+        "tests/skills/setup-engine.test.cjs",
+        "tests/skills/models-in-work.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/38-engine-token.md",
+      "status": "todo"
+    },
+    {
+      "id": "T39",
+      "title": "Leave no trap for a retry after a half-finished save",
+      "layer": "ports",
+      "deps": [
+        "T37"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-21",
+        "AC-26"
+      ],
+      "dod": "a failed library save leaves no empty item, and a finished import never looks like a failure",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/order-check.test.cjs",
+        "tests/skills/match.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/39-half-finished-saves.md",
+      "status": "todo"
+    },
+    {
+      "id": "T40",
+      "title": "Give the director a link to what was saved",
+      "layer": "docs",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-21"
+      ],
+      "dod": "the instructions for working files and for media ask for the link, and a test checks it",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/SKILL.md",
+        ".agents/skills/aimovie-guide/references/progress.md",
+        "tests/skills/instructions.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/40-link-to-saved.md",
+      "status": "todo"
+    },
+    {
+      "id": "T41",
+      "title": "Catch a direct change in the API file of the interface",
+      "layer": "tests",
+      "deps": [
+        "T32"
+      ],
+      "acs": [
+        "AC-27"
+      ],
+      "dod": "a second fetch in api.ts or a new Request anywhere in the interface fails a test",
+      "files_hint": [
+        "tests/skills/gateway-guard.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/41-api-file-test.md",
+      "status": "todo"
     }
   ]
 }

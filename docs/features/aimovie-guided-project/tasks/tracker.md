@@ -29,7 +29,7 @@
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | neskor | S | T16, T17, T18 | done | COMMIT |
 | [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
-| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 to T33 | blocked | SELECT |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 to T41 | blocked | SELECT |
 | [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | neskor | M | T20 | done | COMMIT |
 | [T24](./24-film-named.md) | Refuse film work that names no project | ports | neskor | S | T14, T21 | done | COMMIT |
 | [T25](./25-real-scene.md) | Judge work by its real scene and its real use | ports | neskor | S | T24 | done | COMMIT |
@@ -38,8 +38,16 @@
 | [T28](./28-reach-engine.md) | Reach the engine from Docker and on a slow computer | infra | neskor | S | T17 | done | COMMIT |
 | [T29](./29-command-outcomes.md) | Give each command its true outcome | ports | neskor | S | T26, T28 | done | COMMIT |
 | [T30](./30-move-each-file.md) | Move each misplaced file on its own | app | neskor | S | T11 | done | COMMIT |
-| [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | neskor | S | T23 | blocked | GREEN — the change to the hook was not permitted; needs the owner's decision |
+| [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | neskor | S | T23 | todo | — |
 | [T32](./32-live-lists.md) | Test against the real operations and the whole interface | tests | neskor | S | T23 | done | COMMIT |
 | [T33](./33-documents.md) | Bring the documents in line with the code | docs | neskor | S | T26, T27, T31 | done | COMMIT |
+| [T34](./34-file-names.md) | Tie a file to its shot whatever its name | ports | neskor | S | T26 | todo | — |
+| [T35](./35-scene-made-again.md) | Let a scene made again take the place of the deleted one | domain | neskor | S | T27 | todo | — |
+| [T36](./36-deleted-project.md) | Recognize a film whose project was deleted | ports | neskor | S | T34 | todo | — |
+| [T37](./37-honest-drafts.md) | Export a draft only when it shows a ready scene, and name its real file | ports | neskor | S | T36 | todo | — |
+| [T38](./38-engine-token.md) | Use an engine that asks for the token | infra | neskor | S | T28 | todo | — |
+| [T39](./39-half-finished-saves.md) | Leave no trap for a retry after a half-finished save | ports | neskor | S | T37 | todo | — |
+| [T40](./40-link-to-saved.md) | Give the director a link to what was saved | docs | neskor | S | T20 | todo | — |
+| [T41](./41-api-file-test.md) | Catch a direct change in the API file of the interface | tests | neskor | S | T32 | todo | — |
 
-**Total:** 33 tasks, at most 27 person-days of the usual sizing (S = half a day, M = up to one day).
+**Total:** 41 tasks, at most 31 person-days of the usual sizing (S = half a day, M = up to one day).
