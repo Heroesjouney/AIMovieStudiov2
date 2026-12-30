@@ -69,6 +69,32 @@ test('a main model that cannot do the work is refused with those that can', asyn
   assert.deepEqual(changes(film), []);
 });
 
+test('a model named with --model carries the work to its end', async (t) => {
+  const film = await flowFilm(t);
+  const flags = ['--model', 'minimax_h3'];
+  for (const [command, input] of [
+    [['job', 'generate_shot_video'], video],
+    [['clip'], { shot_id: 's1-1', body: { prompt: 'Fog' } }],
+    [['clip'], { scene_id: 's1', body: { prompt: 'Fog' } }],
+  ]) {
+    film.fake.scriptJob([{ status: 'processing' }, { status: 'completed' }]);
+    assert.equal((await film.ok(command, input, flags)).outcome, 'done', command.join(' '));
+    assert.equal((await film.read()).generations.at(-1).modelId, 'minimax_h3');
+  }
+  assert.deepEqual((await film.read()).reservations ?? [], []);
+  const sent = changes(film).length;
+  await film.fails('input.invalid', ['call', 'update_scene'], { path: { scene_id: 's1' }, body: { name: 'Woods' } }, flags);
+  await film.fails('input.invalid', ['link'], { scene_id: 's1', asset_id: 'fox' }, flags);
+  assert.equal(changes(film).length, sent);
+});
+
+test('a damaged setup record is named as such', async (t) => {
+  const film = await flowFilm(t);
+  await writeFile(path.join(film.fake.progressDir, 'setup.json'), '{');
+  const { file } = await film.fails('record.damaged', ['job', 'generate_shot_video'], video);
+  assert.equal(path.basename(file), 'setup.json');
+});
+
 test('two operations always use one model, which still has to be chosen', async (t) => {
   const film = await flowFilm(t);
   const body = { body: { project_id: 'forest', asset_id: 'fox' } };

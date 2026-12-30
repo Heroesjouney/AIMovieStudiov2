@@ -197,8 +197,15 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
     if (operationId.startsWith('root_')) return { status: 'ok' };
     if (operationId.startsWith('list_projects_')) return [...projects.values()].map(projectView);
     if (operationId.startsWith('create_project_')) {
-      const id = body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      if (projects.has(id)) throw Object.assign(new Error('Project already exists'), { status: 409 });
+      // Like the studio: only the same name is refused, and other names that shorten to a taken ID get a number.
+      const base = body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'untitled';
+      let id = base;
+      for (let number = 2; projects.has(id); number += 1) {
+        if (projects.get(id).name.trim().toLowerCase() === body.name.trim().toLowerCase()) {
+          throw Object.assign(new Error('Project already exists'), { status: 409 });
+        }
+        id = `${base}_${number}`;
+      }
       const project = { ...body, id, created_at: now().toISOString() };
       projects.set(id, project);
       return projectView(project);

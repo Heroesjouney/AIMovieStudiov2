@@ -109,6 +109,7 @@ test('an imported screenplay is matched scene by scene', async (t) => {
   assert.deepEqual(made.unmatched, [{ type: 'scene', id: 'b', name: 'River',
     candidates: [2, 3].map((number) => ({ id: planSceneId(number), name: 'River' })) }]);
   assert.deepEqual(await links(film), ['a', null, null]);
+  assert.equal(made.revision, (await film.read()).revision, 'the next command can use this revision');
   assert.deepEqual((await film.review()).outsidePlan.map(({ sceneId }) => sceneId), ['b', 'c']);
 });
 

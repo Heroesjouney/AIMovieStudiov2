@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile);
 const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
 const flow = require('../../aimovie-guide/scripts/flow.cjs');
-const { confirmedHere, confirmModel, readRecord, updateRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
+const { SetupError, confirmedHere, confirmModel, readRecord, updateRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
 const { bringsResult, captionModel, captionedOperations, classify, fixedModels, isFree, kindOfWork, mainKind, operationClasses, runsHere, stepOf } =
   require('./policy.cjs');
 const path = require('node:path');
@@ -559,17 +559,6 @@ async function mediaHash(file) {
   }
 }
 
-async function projectNameAvailable(name) {
-  check(typeof name === 'string' && name.trim(), 'Provide a film name');
-  const project_id = name.trim().replace(/[^a-zA-Z0-9_-]+/gu, '_').replace(/^_+|_+$/g, '').toLowerCase() || 'untitled';
-  const projects = await call('list_projects');
-  const existing = (Array.isArray(projects) ? projects : projects.projects ?? []).find(({ id }) => id === project_id);
-  if (existing) {
-    refuse('project.identity_conflict', 'This name resolves to a project that already exists. Choose a distinct name in Latin letters.',
-      { project_id, existing_name: existing.name });
-  }
-}
-
 // Every image that the studio adds to a frame: the scene's establishing frame, linked assets, and those in the call.
 async function frameReferences(projectId, args, { startingShot, sceneId }) {
   const shotId = args.body?.shot_id;
@@ -824,7 +813,7 @@ async function flowResult() {
     const state = flow.filmState(facts);
     if (imports) {
       extra.unmatched = facts.matched.unmatched.filter(({ type }) => type === 'scene');
-      saveMatches(data, facts.matched);
+      extra.revision = saveMatches(data, facts.matched).revision;
     }
     return { position: state.position, nextMove: flow.nextMove(state.position),
       finished: before ? flow.finishedSteps(before, state) : [], ...extra };
@@ -1247,8 +1236,6 @@ async function call(name, args = {}, internal = {}) {
   validateFields(query, queryParams.map(p=>p.name), queryParams.filter(p=>p.required).map(p=>p.name));
   const place = isGeneration(name) ? modelField(name, op, query, body) : null;
   const named = isGeneration(name) ? namedModel(place) : undefined;
-  check(isGeneration(name) || !flags.model || internal.skipGuard || internal.permit || operationClasses[name] === 'read',
-    'This operation uses no model');
   let url = op.url.replace(/\{(\w+)\}/g, (_, key) => {
     const value = params[key];
     if (key === 'filename' && /^(get_waveform|get_video_thumbnails|delete_image|delete_video)$/.test(name))
@@ -2041,11 +2028,21 @@ async function requireProjectGone(data) {
   refuse('project.identity_conflict', 'The studio still has the project of this film', { key: data.key, projectId: data.projectId });
 }
 
+// The studio gives each film its own ID and refuses only a name that another film has.
+async function refuseTakenName(name) {
+  const plain = (value) => String(value ?? '').trim().toLowerCase();
+  const projects = await call('list_projects');
+  const existing = (Array.isArray(projects) ? projects : projects.projects ?? []).find((project) => plain(project.name) === plain(name));
+  refuse('project.identity_conflict', 'Another film already has this name. Choose a different one',
+    { project_id: existing?.id ?? null, existing_name: existing?.name ?? name });
+}
+
 async function sendProject(name, description) {
   let made;
   try {
     made = await call('create_project', { body: { name, description } }, { skipGuard: true });
   } catch (error) {
+    if (error.details?.status === 409) await refuseTakenName(name);
     // Only a clear refusal shows that nothing was made.
     if (error.details?.status >= 400 && error.details.status < 500) throw error;
   }
@@ -2069,7 +2066,6 @@ async function createProject(args) {
   await discover();
   if (known) await requireProjectGone(known);
   const name = args.name ?? known.name;
-  await projectNameAvailable(name);
   const project = await sendProject(name, description);
   const made = { projectId: project.projectId, name, linked: Boolean(known) };
   try {
@@ -2853,6 +2849,11 @@ async function main() {
   if (command === 'project') return print(await createProject(args));
   if (command === 'review') return print(await reviewFilm(args));
   await discover();
+  // Only the typed command is judged. The commands it runs on the way, such as status checks, use no model.
+  if (flags.model) {
+    check(['call', 'job'].includes(command) ? isGeneration(operation) || operationClasses[operation] === 'read'
+      : ['shot', 'clip', 'regenerate'].includes(command), 'This operation uses no model');
+  }
   if (command === 'routes') return print([...routes].filter(([key,op])=>!operation || (key+' '+op.url).includes(operation))
     .map(([name,op])=>[name,op.method,op.url]));
   if (command === 'schema') return print(describe(operation));
@@ -2913,7 +2914,8 @@ async function main() {
   throw Error('Unknown command. Use help.');
 }
 main().catch(error => {
-  const code = error instanceof journal.JournalError ? error.code : 'input.invalid';
+  const known = error instanceof journal.JournalError || error instanceof SetupError;
+  const code = known ? error.code : 'input.invalid';
   const message = clean(error.message);
   console.error(JSON.stringify({ code, message, details: error.details ?? {} }, redact));
   process.exitCode = error.exitCode ?? 1;

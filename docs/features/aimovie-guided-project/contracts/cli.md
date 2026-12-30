@@ -452,7 +452,7 @@ Output: `{"key", "revision", "projectId", "name", "folder", "linked": false, "fi
 | Code | Exit | When |
 |---|---|---|
 | `flow.step_missing` | 2 | The studio check has neither passed nor been skipped |
-| `project.identity_conflict` | 2 | The studio would reuse an existing ID, or the old project of this journal still exists |
+| `project.identity_conflict` | 2 | Another film already has this name (`project_id`, `existing_name`), or the old project of this journal still exists |
 | `studio.unavailable` | 1 | Nothing was sent or recorded |
 | `project.unknown_result` | 3 | The answer was lost and nothing was recorded. Look at `films` before trying again |
 | `journal.not_recorded` | 1 | The project exists, but its journal could not be saved. It opens as a film started earlier, so no second project is needed |
@@ -562,7 +562,7 @@ Choosing models starts no generation.
 | `--scene ID` | The scene the result is for, when the operation does not name it |
 | `--kind KIND` | Kind of sound for `start_audio_job`: `voice`, `music`, or `sound_effects`. Required there |
 | `--plan-scene ID`, `--plan-reference ID` | See [matching](#matching-saved-work-to-the-plan) |
-| `--model ID` | The model for this result, when the operation has no field for it |
+| `--model ID` | The model for this result, when the operation has no field for it. A typed command that uses no model refuses it with `input.invalid` |
 | `--first-use-told` | The director has heard that this is the model's first use here |
 
 ### Step of every operation
@@ -667,6 +667,7 @@ Added to the result in the studio contract §3:
 | `coveredBySkips` | When a scene was added: step numbers that a skip for the whole film already covers. The agent says so |
 | `planScene`, `planReference` | ID of the matched plan entry, or `null` when it is outside the plan |
 | `usedAtStep` | Only for stored material |
+| `revision` | After an imported screenplay: the revision of the journal once its scenes were matched |
 | `confirmedModel` | Model ID, when this result confirmed a local model on this computer |
 
 ## 6. Models in real work

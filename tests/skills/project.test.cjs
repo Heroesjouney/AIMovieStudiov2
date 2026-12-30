@@ -58,12 +58,18 @@ test('nothing is made before the studio check is settled', async (t) => {
   }
 });
 
-test('a name whose ID is taken is refused before anything is sent', async (t) => {
-  const { fake, fails, created } = await studio(t);
+test('a film may have any name that no other film has', async (t) => {
+  const { fake, ok, fails, films } = await studio(t);
   fake.projects.set('untitled', { ...project, id: 'untitled', name: 'Ліс' });
-  const { project_id: id, existing_name: name } = await fails('project.identity_conflict', ['project'], { ...input, name: 'Річка' });
-  assert.deepEqual([id, name], ['untitled', 'Ліс']);
-  assert.equal(created(), 0);
+  const made = await ok(['project'], { ...input, name: 'Річка' });
+  assert.deepEqual([made.name, made.projectId], ['Річка', 'untitled_2']);
+  const before = await films();
+  for (const name of ['Річка', ' ліс ']) {
+    const { exitCode, project_id: id, existing_name: taken } = await fails('project.identity_conflict', ['project'], { ...input, name });
+    assert.deepEqual([exitCode, id, taken], name === 'Річка' ? [2, 'untitled_2', 'Річка'] : [2, 'untitled', 'Ліс']);
+  }
+  assert.deepEqual(await films(), before);
+  assert.equal(fake.projects.size, 2);
 });
 
 test('a silent studio records nothing', async (t) => {
