@@ -155,6 +155,14 @@ for (const withPlan of [false, true]) {
       return asset;
     });
     const uploaded = await film.ok(['call', 'upload_asset'], { form: { file, asset_type: 'prop', name: 'Lamp' } });
+    if (withPlan) {
+      assert.equal(uploaded.step, null, 'stored material must not close a proposed plan unit');
+      const refused = await film.fails('plan.approval_needed', ['call', 'update_shot'],
+        { path: { shot_id: 'opening' }, body: { frame_image_path: picture } }, ['--step', stepId(2)]);
+      assert.equal(refused.stepId, stepId(2));
+      assert.equal((await film.read()).draftPlan.steps[1].status, 'todo');
+      return;
+    }
     assert.deepEqual([uploaded.step?.id, uploaded.step?.status], [step(1, 'x').id, 'done']);
     assert.equal(uploaded.outsidePlan, withPlan);
     const framed = await film.ok(['call', 'update_shot'], { path: { shot_id: 'opening' }, body: { frame_image_path: picture } });

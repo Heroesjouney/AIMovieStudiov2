@@ -5,6 +5,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { passedRecord } = require('./setup-records.cjs');
+const { studioDrivers } = require('./models.cjs');
 
 const script = join(__dirname, '../../../.agents/skills/aimovie-guide/scripts/progress.cjs');
 
@@ -79,9 +80,11 @@ function fixtureSequence() {
   }));
 }
 
-async function journalWorkspace(t) {
+async function journalWorkspace(t, { catalogue = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'aimovie-journals-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
+  const studio = catalogue ? await require('./fake-studio.cjs').startFakeStudio({ drivers: studioDrivers }) : null;
+  if (studio) t.after(studio.stop);
   const fixture = async (journal, nested = true) => {
     const folder = nested ? join(directory, journal.key) : directory;
     await mkdir(folder, { recursive: true });
@@ -93,7 +96,7 @@ async function journalWorkspace(t) {
   function run(args, input, preload) {
     const options = preload ? ['--require', preload] : [];
     const child = spawn(process.execPath, [...options, script, ...args], {
-      env: { ...process.env, AIMOVIE_PROGRESS_DIR: directory },
+      env: { ...process.env, AIMOVIE_PROGRESS_DIR: directory, ...(studio ? { AIMOVIE_URL: studio.url } : {}) },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const result = new Promise((resolve, reject) => {
@@ -115,7 +118,7 @@ async function journalWorkspace(t) {
 
 // One film on a computer whose studio check has passed, unless the test says otherwise.
 async function journalFilm(t, journal = flowJournal(), record = passedRecord()) {
-  const env = await journalWorkspace(t);
+  const env = await journalWorkspace(t, { catalogue: true });
   await env.setup(record);
   await env.fixture(journal);
   const { key } = journal;
@@ -133,6 +136,7 @@ async function journalFilm(t, journal = flowJournal(), record = passedRecord()) 
     async fails(command, input, code) {
       const before = await read();
       const reply = await send(command, input);
+      assert.notEqual(reply.code, 0, reply.stdout);
       const error = JSON.parse(reply.stderr.trim().split('\n').at(-1));
       assert.equal(error.code, code, reply.stderr);
       assert.equal(reply.code, code === 'input.invalid' ? 1 : 2);

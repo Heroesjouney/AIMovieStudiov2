@@ -1008,7 +1008,7 @@
         "tests/skills/recording.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/44-approved-work.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T45",

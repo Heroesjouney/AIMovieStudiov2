@@ -52,6 +52,7 @@ A film goes through [ten steps](../aimovie-guide/SKILL.md#the-ten-steps). Every 
 - **Work that exists already.** If a refusal or `review` names `found` work, show it and ask once, instead of making it again.
 - **Answers about a scene.** After showing a storyboard, record the answer with `storyboard-answer` and `{"project_id":"P","scene_id":"S","version":"...","approved":true,"words":"..."}`. The `version` comes from `review`. If the director confirms that a scene needs no references, use `no-references`.
 - **Links to the plan.** A saved scene or library item is tied to the plan entry with the same name. Use `--plan-scene ID` or `--plan-reference ID` to name the entry, or `none` for work outside the plan. `match` sets a link afterwards.
+- **Pending plan changes.** If the gateway returns `plan.approval_needed`, show the proposed work for the named step and ask the director to approve the change. Unaffected work in the approved plan can continue.
 
 | Option | When |
 | --- | --- |

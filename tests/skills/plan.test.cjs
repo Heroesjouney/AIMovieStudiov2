@@ -6,7 +6,7 @@ const { passedRecord } = require('./helpers/setup-records.cjs');
 const call = async (env, command, input) => env.run([command], input).result;
 
 test('drafts persist separately and approval assigns IDs, follows dependencies, and computes stages', async (t) => {
-  const env = await journalWorkspace(t);
+  const env = await journalWorkspace(t, { catalogue: true });
   await env.setup(passedRecord());
   const { key } = flowJournal();
   await env.fixture(flowJournal({ plan: undefined }));
@@ -50,7 +50,7 @@ test('faulty drafts name criteria, missing dependencies, self-dependencies, cycl
 });
 
 test('plan changes retain live progress and refuse to drop a reserved step', async (t) => {
-  const env = await journalWorkspace(t);
+  const env = await journalWorkspace(t, { catalogue: true });
   const ids = Array.from({ length: 7 }, (_, index) => 'step-00000000-0000-4000-8000-' + String(index).padStart(12, '0'));
   const [blocked, active, done, skipped, recheck, unknown, todo] = ids;
   await env.setup(passedRecord());

@@ -111,6 +111,15 @@ test('a draft may be unfinished, and only its approval asks for both models and 
   assert.deepEqual([entry.operation, entry.flowStep, entry.words], ['approve', 5, words]);
 });
 
+test('a plan cannot approve a model absent from the studio or for a different purpose', async (t) => {
+  const { ok, fails } = await film(t, withoutPlan());
+  for (const [image, reason] of [['unlisted-fixture', 'unknown_to_studio'], [models.video, 'other_kind_of_work']]) {
+    await ok('draft', fullDraft({ models: { ...models, image } }));
+    const refusal = await fails('approve', { words }, 'model.cannot_do');
+    assert.deepEqual([refusal.kind, refusal.modelId, refusal.reason], ['image', image, reason]);
+  }
+});
+
 test('the approved plan stays in force while a change waits, and approval keeps links made meanwhile', async (t) => {
   const { ok, read } = await film(t);
   const before = (await read()).plan;

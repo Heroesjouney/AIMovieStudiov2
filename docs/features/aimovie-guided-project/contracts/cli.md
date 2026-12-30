@@ -254,6 +254,8 @@ Additional `plan.invalid` faults have the form `{scene, reason, refs}` or `{refe
 
 ### `approve`
 
+Approval checks each proposed model against the studio catalogue for its kind of work. A supported model may still need installation.
+
 Input is unchanged. The output adds `models` and `finished: [{"flowStep": 5, "scene": null}]`. Links to saved scenes and library items are kept from the plan approved before. The entries `image` and `video` in the film's own models are removed, because the plan now names them.
 
 | Code | When |
@@ -798,6 +800,7 @@ New codes, and codes with a new meaning. All others stay as in the two existing 
 | `file.not_found` | 1 | The file cannot be read |
 | `file.folder_tracked` | 2 | Git would track the film folder, so nothing is saved there |
 | `file.place_tracked` | 2 | The requested output needs a known film folder or a place Git will not track |
+| `plan.approval_needed` | 2 | The work belongs to a draft-only step. The refusal names its `stepId` |
 | `file.folder_changed` | 2 | The film folder changed since it was shown |
 
 ### Changes past the gateway

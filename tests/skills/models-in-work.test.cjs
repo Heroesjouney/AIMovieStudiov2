@@ -168,6 +168,24 @@ test('an engine that asks for the token does local work, and an unidentified pro
   assert.ok(film.fake.engine.tokens.length && film.fake.engine.tokens.every((sent) => sent === null));
 });
 
+test('the catalogue asks an identified token-protected engine about installed models', async (t) => {
+  const film = await flowFilm(t, { record: passedRecord(),
+    studio: { ...localStudio, comfyConfig: { is_remote: false, auth_token: 'secret-fixture' } } });
+  film.fake.engine.token = 'secret-fixture';
+  film.fake.engine.nodes = { UNETLoader: loader({ unet_name: [] }) };
+  const preload = path.join(film.fake.progressDir, 'probe-fixture.cjs');
+  const enginePath = require.resolve('../../.agents/skills/aimovie-start/scripts/engine.cjs');
+  await writeFile(preload, [
+    'const engine = require(' + JSON.stringify(enginePath) + ');',
+    'const read = engine.readEngine;',
+    'engine.readEngine = (settings, options) => read(settings, {',
+    '  probe: async () => ({ folder: __dirname, startedAt: Date.now() - 1000 }), ...options,',
+    '});',
+  ].join('\n'));
+  const { models } = await film.ok(['models'], { kind: 'image' }, [], { env: { NODE_OPTIONS: '--require "' + preload + '"' } });
+  assert.equal(models.find(({ modelId }) => modelId === 'z_image').installed, 'no');
+});
+
 test('a result recorded only in a journal still confirms the model', async (t) => {
   const film = await flowFilm(t, { record: passedRecord(),
     journal: { generations: [{ id: 'old', status: 'completed', type: 'generate_shot_video', modelId: 'ltx_video_2_3' }] } });

@@ -205,7 +205,7 @@ test('a plan change keeps the approved plan in force and adds the scene that was
     scenes: [...plan.scenes.map(bare), { id: 'lake', name: 'Lake', references: [] }] });
   assert.equal((await film.ok(['call', 'update_scene'], { path: { scene_id: 's1' }, body: { description: 'Fog' } })).outcome, 'done');
   await film.fails('plan.scene_outside', ['shot'], { scene_id: lake, body: { prompt: 'Fog' } });
-  film.write('approve', { key: film.key, revision: (await film.read()).revision, words: 'Yes, add it' });
+  await film.writeOnline('approve', { key: film.key, revision: (await film.read()).revision, words: 'Yes, add it' });
   await film.fails('flow.step_missing', ['shot'], { scene_id: lake, body: { prompt: 'Fog' } });
   await film.review();
   assert.deepEqual(await links(film), ['s1', 's2', lake]);

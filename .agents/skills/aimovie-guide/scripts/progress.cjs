@@ -1,9 +1,11 @@
 'use strict';
 
 const fs = require('node:fs');
+const path = require('node:path');
+const exec = require('node:util').promisify(require('node:child_process').execFile);
 const { JournalError, setupTestProject, projects, read, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes,
   chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject,
-  otherFilm } = require('./journal.cjs');
+  otherFilm, modelsForApproval } = require('./journal.cjs');
 const { SetupError } = require('../../aimovie-start/scripts/setup-rules.cjs');
 const { findFiles, leaveFiles, moveFiles, removeFolder, saveFile, showFolder } = require('./files.cjs');
 
@@ -58,9 +60,35 @@ function checkInput(action, input) {
   }
 }
 
+async function approvePlan(input) {
+  const selection = modelsForApproval(input);
+  const studio = path.join(__dirname, '../../aimovie-cli/scripts/studio.cjs');
+  let catalogue;
+  try {
+    const { stdout } = await exec(process.execPath, [studio, 'models'], {
+      timeout: 20_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
+    });
+    ({ models: catalogue } = JSON.parse(stdout));
+    if (!Array.isArray(catalogue)) throw new Error('Unexpected catalogue');
+  } catch {
+    throw new JournalError('studio.unavailable', 'The studio model catalogue could not be read. Try again when the studio answers.');
+  }
+  for (const [kind, modelId] of Object.entries(selection)) {
+    const model = catalogue.find((entry) => entry.modelId === modelId);
+    if (!model?.kinds.includes(kind)) {
+      throw new JournalError('model.cannot_do', 'The studio does not offer the chosen model for this work', {
+        kind, modelId, reason: model ? 'other_kind_of_work' : 'unknown_to_studio',
+        models: catalogue.filter(({ kinds }) => kinds.includes(kind)),
+      }, 2);
+    }
+  }
+  return changePlan(input, 'approve');
+}
+
 const writes = new Map([
   ['save', save],
-  ...['draft', 'approve', 'reject'].map((action) => [action, (input) => changePlan(input, action)]),
+  ...['draft', 'reject'].map((action) => [action, (input) => changePlan(input, action)]),
+  ['approve', approvePlan],
   ['approve-idea', approveIdea],
   ['model', chooseModel],
   ['skip', skipSteps],

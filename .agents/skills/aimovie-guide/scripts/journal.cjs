@@ -702,6 +702,17 @@ function dropMainModels(flow) {
   else delete flow.models;
 }
 
+// Read the draft before consulting the studio. The write still checks the revision under its lock.
+function modelsForApproval(input) {
+  const data = read(input.key);
+  check(input.revision === data.revision, 'Stale revision. Read again and reconcile changes',
+    'journal.stale_revision', { revision: data.revision });
+  check(text(input.words), 'Expected the director’s words');
+  checkOrder(data, 5);
+  check(data.draftPlan, 'No draft awaits approval', 'plan.no_draft', {}, 2);
+  return approvedParts(data.draftPlan, data.plan).models;
+}
+
 function changePlan(input, operation) {
   return changeJournal(input, operation, (data, history, now) => {
     const previous = data.draftPlan;
@@ -1808,6 +1819,7 @@ function save(input) {
 }
 
 module.exports = {
+  modelsForApproval,
   namedToDo, takeIn, waitsFor, answerScene, linkEntries, linkPlan, recordPlanMatch, openFilm, check, text, namedScene, journalFacts, journalFile: journal, publicReservation, refuseMissing, sameScene, cancelReservation, recordShot, reopenChanged, outsidePlan, workingSteps, JournalError, folder, setupTestProject, read, projects, save, approveIdea, chooseModel, skipSteps, leaveOut, declineTakes, chooseReadyMaterial, changePlan, changeStep, approveTakes, acceptLosses, recordConsent, releaseReservation, linkProject, otherFilm, findFilm,
   buildFingerprint, compareFingerprints, stepChanges, studioTime, invalidateSteps, hashValue, recordStudioChange, confirmJournalSteps, markConfirmed, recordReview,
   reserve, attachJob, finishReservation, requireConsent, findConsent, findReservationConflict, cleanJobRecord, changeJournal, derivePlan, nextStep, validate, withLock, write };

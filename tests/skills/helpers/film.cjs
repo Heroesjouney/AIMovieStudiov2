@@ -9,6 +9,7 @@ const { storyboardVersion } = require('../../../.agents/skills/aimovie-guide/scr
 const { at, filmPlan, flowJournal, legacyJournal, planReferenceId, planSceneId, planStep, projectKey } = require('./journals.cjs');
 const { studioDrivers } = require('./models.cjs');
 const { passedRecord } = require('./setup-records.cjs');
+const { runProcess } = require('./processes.cjs');
 
 const studio = path.join(__dirname, '../../../.agents/skills/aimovie-cli/scripts/studio.cjs');
 const progress = path.join(__dirname, '../../../.agents/skills/aimovie-guide/scripts/progress.cjs');
@@ -90,6 +91,12 @@ async function localFilm(t, { studio: config = localStudio, journal, steps } = {
     });
     return JSON.parse(output);
   };
+  const writeOnline = async (command, input) => {
+    const reply = await runProcess([progress, command], { ...process.env, AIMOVIE_URL: fake.url,
+      AIMOVIE_PROGRESS_DIR: fake.progressDir }, input);
+    assert.equal(reply.code, 0, reply.stderr);
+    return reply.value;
+  };
   // Records the director's agreement to exactly what a refusal named.
   const consent = async (details) => {
     const known = existsSync(path.join(fake.progressDir, key));
@@ -97,7 +104,7 @@ async function localFilm(t, { studio: config = localStudio, journal, steps } = {
       : { revision: 0, name: project.name, projectId: project.id, createdAt: date };
     return write('consent', { ...film, ...details.consent, words: 'Yes, do it' });
   };
-  return { fake, project, key, run, ok, fails, read, write, consent };
+  return { fake, project, key, run, ok, fails, read, write, writeOnline, consent };
 }
 
 // A film in the flow with the scenes Forest (s1) and River (s2), whose steps are finished up to `upTo`.

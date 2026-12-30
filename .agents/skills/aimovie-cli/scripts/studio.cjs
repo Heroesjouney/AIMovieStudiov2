@@ -264,12 +264,17 @@ function addsResult(data, name, criterion, body, before, assets) {
 }
 
 function workStep(data, name, references, body, before) {
-  if (flags.step === 'none') return null;
   const steps = journal.workingSteps(data);
-  if (flags.step) {
+  const pending = (step) => journal.outsidePlan(data, step);
+  const requireApproved = (step) => {
+    if (!pending(step)) return step;
+    if (work?.usedAtStep) return null;
+    refuse('plan.approval_needed', 'This work is part of a proposed plan change', { stepId: step.id });
+  };
+  if (flags.step && flags.step !== 'none') {
     const explicit = steps.find(({ id }) => id === flags.step);
     if (!explicit) refuse('step.not_found', 'The named step is missing', { stepId: flags.step });
-    return explicit;
+    return requireApproved(explicit);
   }
   const criterion = workCheck(name, body);
   if (!criterion) return null;
@@ -302,13 +307,18 @@ function workStep(data, name, references, body, before) {
   const open = !adds ? [] : matches.filter((step) => !settled(step) && Object.entries(step.links ?? {}).every(([field, id]) =>
     field === 'sourceShotId' || (field === 'assetId' && assets ? assets.has(id) : ids[field] === id)));
   const planned = open.filter(({ links }) => Object.keys(links ?? {}).length);
-  const approved = open.filter((step) => !journal.outsidePlan(data, step));
   const unfinished = own.filter((step) => !settled(step));
-  const available = [unfinished, own, planned, approved, open].find(({ length }) => length) ?? [];
+  const approved = [unfinished, own, planned, open].map((group) => group.filter((step) => !pending(step)));
+  const linkedProposal = work?.usedAtStep ? [] : [...new Set([...own, ...planned])];
+  if (flags.step === 'none') {
+    if (!approved.some(({ length }) => length) && linkedProposal.length) requireApproved(linkedProposal[0]);
+    return null;
+  }
+  const available = approved.find(({ length }) => length) ?? linkedProposal;
   if (available.length > 1) {
     refuse('step.ambiguous', 'Several steps fit this action', { steps: available.map(({ id, action }) => ({ id, action })) });
   }
-  return available[0] ?? null;
+  return available.length ? requireApproved(available[0]) : null;
 }
 
 async function readProject(projectId) {
@@ -1157,6 +1167,10 @@ async function confirmSteps(args) {
     const step = steps.find((entry) => entry.id === id);
     if (!step) {
       failures.push({ id, code: 'step.not_found' });
+      continue;
+    }
+    if (journal.outsidePlan(data, step)) {
+      failures.push({ id, code: 'plan.approval_needed' });
       continue;
     }
     if (data.reservations?.some(({ stepId }) => stepId === id)) {
@@ -2044,9 +2058,11 @@ async function modelCatalogue() {
   const { isDockerHost, readEngine } = require('../../aimovie-start/scripts/engine.cjs');
   const { readModels } = require('../../aimovie-start/scripts/models.cjs');
   const [drivers, comfyConfig] = await Promise.all([call('get_all_drivers'), rawConfig()]);
-  // Which program answers does not matter here, only which files it sees.
-  const engine = await readEngine(comfyConfig, { remote: true, docker: isDockerHost(comfyConfig.url), probe: async () => null, timeout: 3000 });
-  return readModels({ drivers, comfyConfig, engine, record: readRecord(journal.folder),
+  const record = readRecord(journal.folder);
+  // Identify a local program before allowing the engine reader to send the configured token.
+  const identification = comfyConfig.auth_token ? { folder: record?.engine?.folder, identifyWithin: 3500 } : { probe: async () => null };
+  const engine = await readEngine(comfyConfig, { remote: true, docker: isDockerHost(comfyConfig.url), ...identification, timeout: 3000 });
+  return readModels({ drivers, comfyConfig, engine, record,
     generations: journal.projects().flatMap(({ generations }) => generations ?? []) });
 }
 
