@@ -283,3 +283,55 @@ test('the review names the next move, and none without a position', async (t) =>
   const earlier = await localFilm(t, { studio: localStudio, journal: { flow: undefined } });
   assert.equal((await earlier.ok(['review'])).nextMove, null);
 });
+
+test('a shot cannot be worked on under the name of another scene', async (t) => {
+  const film = await flowFilm(t);
+  film.fake.scenes.get('forest').get('s2').reference_assets = [{ asset_id: 'gone', asset_name: 'Boat' }];
+  for (const [command, input] of [['clip', { continue_from: 's1-1' }], ['clip', {}], ['shot', {}]]) {
+    const details = { shot_id: 's2-1', body: prompt, ...input };
+    await film.fails('input.invalid', [command], { ...details, scene_id: 's1' });
+    assert.deepEqual(numbers(await film.fails('flow.step_missing', [command], { ...details, scene_id: 's2' })), [7]);
+  }
+  assert.deepEqual(changes(film), []);
+});
+
+const takeOf = (id) => ({ id, path: `/assets/forest/shots/${id}.mp4`, model_id: 'ltx_video_2_3' });
+
+test('in a film started earlier, a change that adds a result waits like new work', async (t) => {
+  const film = await localFilm(t, { journal: { flow: undefined } });
+  const shot = { id: 's1-1', project_id: 'forest', scene_id: 's1', name: 'Forest 1', video_takes: [takeOf('a'), takeOf('b')],
+    assets: [{ asset_id: 'fox', asset_name: 'Fox', retention: 'fully_preserved' }] };
+  film.fake.scenes.set('forest', new Map([['s1', { id: 's1', project_id: 'forest', name: 'Forest' }]]));
+  film.fake.shots.set('forest', new Map([['s1-1', shot]]));
+  const path = { shot_id: 's1-1' };
+  for (const [operation, input] of [
+    ['update_shot', { path, body: { assets: [...shot.assets, { asset_id: 'owl', asset_name: 'Owl' }] } }],
+    ['update_shot', { path, body: { frame_image_path: '/assets/forest/new.png' } }],
+    ['update_shot', { path, body: { video_takes: [...shot.video_takes, takeOf('c')] } }],
+    ['update_scene', { path: { scene_id: 's1' }, body: { establishing_frame_path: '/assets/forest/new.png' } }],
+    ['update_scene', { path: { scene_id: 's1' }, body: { reference_assets: [{ asset_id: 'fox', asset_name: 'Fox' }] } }],
+  ]) await film.fails('flow.intake_needed', ['call', operation], input);
+  assert.deepEqual(changes(film), []);
+  await film.ok(['call', 'update_shot'], { path, body: { description: 'Fog', assets: [{ ...shot.assets[0], retention: 'weak_reference' }] } });
+  await film.ok(['call', 'update_shot'], { path, body: { assets: [] } });
+});
+
+test('in a film started earlier, edits wait for the studio check', async (t) => {
+  const film = await localFilm(t, { journal: { flow: undefined } });
+  film.fake.scenes.set('forest', new Map([['s1', { id: 's1', project_id: 'forest', name: 'Forest' }]]));
+  await writeFile(path.join(film.fake.progressDir, 'setup.json'), JSON.stringify(setupRecord()));
+  const rename = [['call', 'update_scene'], { path: { scene_id: 's1' }, body: { name: 'Woods' } }];
+  assert.deepEqual(numbers(await film.fails('flow.step_missing', ...rename)), [2]);
+  assert.deepEqual(changes(film), []);
+});
+
+test('a used image is found whatever its name', async (t) => {
+  for (const [name, saved] of [['лампа.png', (file) => file], ['old lamp.png', (file) => file],
+    ['лампа.png', encodeURI], ['50%20.png', (file) => file]]) {
+    const film = await flowFilm(t, { upTo: 5 });
+    const file = saved('/assets/forest/images/' + name);
+    film.fake.scenes.set('forest', new Map([['s1', { id: 's1', project_id: 'forest', name: 'Forest', establishing_frame_path: file }]]));
+    const details = await film.fails('flow.step_missing', ['call', 'delete_image'], { path: { filename: name } });
+    assert.deepEqual(numbers(details), [7], file);
+  }
+});

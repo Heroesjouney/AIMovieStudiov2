@@ -31,6 +31,10 @@ async function storyboard(command,args,call,submit,preflight,refuse,{cancelUnsen
       hidden:command==='clip' && !scene
     };
     let target=shot_id;
+    if (target && scene_id) {
+      const own=(await getShot()).scene_id;
+      if (own && own!==scene_id) throw Error('This shot belongs to another scene');
+    }
     if (command==='shot') {
       create.shot_type=args.shot_type || (first ? 'establishing' : 'subsequent');
       body.width ??= 1344;

@@ -587,7 +587,7 @@
         "tests/skills/order-check.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/25-real-scene.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T26",

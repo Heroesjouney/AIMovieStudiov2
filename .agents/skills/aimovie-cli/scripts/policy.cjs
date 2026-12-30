@@ -75,6 +75,26 @@ const stepOfField = {
   },
 };
 
+const resultFields = {
+  update_scene: ['establishing_frame_path', 'reference_assets', 'defaults'],
+  update_shot: ['assets', 'frame_image_path', 'angle_images', ...videoFields],
+  update_asset: ['primary_image', 'thumbnail', 'image_path', 'video_path', 'file_path'],
+};
+
+function resultsIn(field, value) {
+  if (Array.isArray(value)) return value.map((item) => item?.asset_id ?? item?.id ?? item?.path ?? JSON.stringify(item));
+  if (field === 'defaults') return referenceDefaults.map((name) => value?.[name]).filter(Boolean);
+  return (value && typeof value === 'object' ? Object.values(value) : [value]).filter(Boolean);
+}
+
+// Whether an update brings in a link, an image, or a video that was not there, and so is more than an edit.
+function bringsResult(operation, before, after) {
+  return (resultFields[operation] ?? []).some((field) => {
+    const known = new Set(resultsIn(field, before?.[field]));
+    return resultsIn(field, after?.[field]).some((item) => !known.has(item));
+  });
+}
+
 const isTrue = (value) => [true, 'true', '1', 1, 'on', 'yes', 'y', 't'].includes(value);
 
 // Says where work belongs: {flowStep}, where null is never held back; {storing, usedAtStep} for handed-over
@@ -231,5 +251,5 @@ function classify(operation, before, after) {
   return { kind, losses };
 }
 
-module.exports = { captionModel, captionedOperations, classify, fixedModels, isFree, isTrue, kindOfWork, mainKind,
+module.exports = { bringsResult, captionModel, captionedOperations, classify, fixedModels, isFree, isTrue, kindOfWork, mainKind,
   operationClasses, runsHere, stepOf };

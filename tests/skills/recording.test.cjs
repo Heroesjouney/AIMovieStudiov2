@@ -3,7 +3,7 @@ const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
-const { saveFilm } = require('./helpers/film.cjs');
+const { saveFilm, workingRecord } = require('./helpers/film.cjs');
 const { planStep, projectKey } = require('./helpers/journals.cjs');
 const { buildFingerprint } = require('../../.agents/skills/aimovie-guide/scripts/journal.cjs');
 
@@ -22,6 +22,7 @@ async function fixture(t, journal) {
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
   fake.shots.set(project.id, new Map([[original.id, { ...original }]]));
+  await writeFile(path.join(fake.progressDir, 'setup.json'), JSON.stringify(workingRecord()));
   if (journal) await saveFilm(fake, { name: project.name, ...journal });
   return {
     fake,

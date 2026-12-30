@@ -9,7 +9,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
 const flow = require('../../aimovie-guide/scripts/flow.cjs');
 const { confirmedHere, confirmModel, readRecord, updateRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { captionModel, captionedOperations, classify, fixedModels, isFree, kindOfWork, mainKind, operationClasses, runsHere, stepOf } =
+const { bringsResult, captionModel, captionedOperations, classify, fixedModels, isFree, kindOfWork, mainKind, operationClasses, runsHere, stepOf } =
   require('./policy.cjs');
 const path = require('node:path');
 const { isDeepStrictEqual, parseArgs } = require('node:util');
@@ -682,12 +682,27 @@ function workScenes(name, args, { shots }, before, sceneId, shotId) {
   return [own ?? flags.scene].filter(Boolean);
 }
 
+// The studio saves some file names as they are and some encoded for an address.
+function readableName(value) {
+  try {
+    return decodeURIComponent(value).normalize('NFC');
+  } catch {
+    return value.normalize('NFC');
+  }
+}
+
 // Handed-over material that no scene, shot, or edit uses may be deleted again before its step.
 async function unusedMaterial(name, projectId, args, { scenes, shots }) {
   if (!/^delete_(?:asset|image|video|audio_file|audio_reference)$/.test(name)) return false;
   const targets = await deletionScope(name, projectId, args, actionObjects(name, projectId, args));
-  const used = JSON.stringify([scenes, shots, await call('get_timeline', { project_id: projectId })]);
-  return targets.every(({ type, id }) => !used.includes(type === 'media' ? id : JSON.stringify(id)));
+  const used = new Set();
+  JSON.stringify([scenes, shots, await call('get_timeline', { project_id: projectId })], (key, value) => {
+    if (typeof value === 'string') used.add(value).add(readableName(value));
+    return value;
+  });
+  const files = [...used].filter((value) => value.includes('/assets/'));
+  return targets.every(({ type, id }) => type === 'media'
+    ? !files.some((file) => file.includes(id) || file.includes(readableName(id))) : !used.has(id));
 }
 
 function refuseMissing({ facts, state }, flowStep, scene, missing) {
@@ -705,7 +720,11 @@ async function checkOrder(name, args, { project, data }, { before, sceneId, shot
   if (!rule || rule.flowStep === null) return {};
   if (!inFlow(data)) {
     work ??= { project };
-    if (edits.test(name)) return {};
+    if (edits.test(name) && !bringsResult(name, before, args.body)) {
+      const facts = { ...journal.journalFacts(data ?? {}), journal: data };
+      journal.refuseMissing(facts, flow.missingSteps(flow.filmState(facts), 3), rule.flowStep);
+      return {};
+    }
     const { intake } = await readIntake(await readFacts(project, data));
     refuse('flow.intake_needed', 'This film was started earlier. Sort out its steps first', { intake });
   }
