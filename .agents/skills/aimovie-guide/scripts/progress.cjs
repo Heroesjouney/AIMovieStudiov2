@@ -107,6 +107,7 @@ const writes = new Map([
   ['files leave', leaveFiles],
   ['files remove-folder', removeFolder],
 ]);
+const refreshAfter = new Set(['approve-idea', 'approve', 'approve-takes', 'ready-material']);
 
 async function run([first, ...rest]) {
   const [action, key, ...extra] = first === 'files' ? ['files ' + rest[0], ...rest.slice(1)] : [first, ...rest];
@@ -130,7 +131,8 @@ async function run([first, ...rest]) {
   if (writes.has(action) && key === undefined) {
     const input = JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
     checkInput(action, input);
-    return writes.get(action)(input);
+    const result = await writes.get(action)(input);
+    return refreshAfter.has(action) ? { ...result, reviewNeeded: true } : result;
   }
   throw new JournalError('input.invalid', 'Use list, read KEY, test-project, files folder KEY, files find, '
     + 'or a write command with JSON on stdin: ' + [...writes.keys()].join(', '));

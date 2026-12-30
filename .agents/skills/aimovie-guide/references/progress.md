@@ -23,6 +23,8 @@ Run `node ./.agents/skills/aimovie-guide/scripts/progress.cjs list` from the rep
 
 Use the director's own words for approval, refusal, consent, release, and accepted losses. A plan derives the stage and next action from step statuses. Use the plan commands for those steps and the studio command to confirm their criteria.
 
+Idea approval, plan approval, take approval, and ready material return `reviewNeeded`. Refresh the film with `studio.cjs review` and run `files find` after these decisions. The live review supplies the next move and calls out lost work and changed storyboards.
+
 A first plan looks like this:
 
 ```json

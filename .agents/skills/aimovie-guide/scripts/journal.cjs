@@ -145,6 +145,9 @@ function validateFlow(flow) {
   checkPart(flow, 'lastScene', (last) => object(last) && text(last.sceneId) && text(last.at));
   checkPart(flow, 'finishedExport', validFinishedExport);
   checkPart(flow, 'lastPosition', validLastPosition);
+  checkPart(flow, 'sceneHistory', (history) => object(history) && Array.isArray(history.replacedSceneIds)
+    && history.replacedSceneIds.every(text) && everyRow((row) => text(row.sceneId) && text(row.at)
+      && (row.name == null || text(row.name)))(history.scenes));
 }
 
 // A draft may be unfinished, and only the approved plan holds links to the studio.
@@ -165,7 +168,8 @@ function validatePlanParts(plan, draft = false) {
 function validateSceneAnswers(row) {
   checkPart(row, 'noReferences', answered);
   checkPart(row, 'storyboard', (value) => answered(value) && typeof value.approved === 'boolean'
-    && /^[a-f0-9]{64}$/.test(value.version));
+    && /^[a-f0-9]{64}$/.test(value.version)
+    && (!('shotIds' in value) || (Array.isArray(value.shotIds) && value.shotIds.every(text) && unique(value.shotIds))));
 }
 
 function validateShotAnswers(row) {
@@ -1599,7 +1603,7 @@ function answerScene(input) {
     const [[field, value]] = Object.entries(answer);
     const row = sceneRow(data, sceneId);
     const previous = row[field];
-    const same = previous && Object.keys(value).every((name) => previous[name] === value[name]);
+    const same = previous && Object.keys(value).every((name) => isDeepStrictEqual(previous[name], value[name]));
     if (!same) row[field] = { ...value, at: now, words };
     Object.assign(history, { flowStep, words, scene: storedScene(data, { sceneId }), ...answer });
     rememberScene(data, sceneId, now);
@@ -1669,7 +1673,20 @@ function recordReview(input) {
     history.note = 'Reviewed the film against current studio evidence';
     history.differences = input.differences;
     data.verifiedAt = now;
-    // Shown while the studio is silent. It also names scenes that are gone later, when the plan names none.
+    // Keep live scene evidence separate from the position shown while the studio is silent.
+    if (input.sceneHistory && data.flow) {
+      const { scenes, replacedSceneIds } = input.sceneHistory;
+      const last = data.flow.lastPosition;
+      const previous = data.flow.sceneHistory?.scenes ?? (last?.scenes ?? [])
+        .filter(({ sceneId }) => sceneId).map((row) => ({ sceneId: row.sceneId, name: row.name, at: last.at }));
+      const observed = new Map(previous.map((row) => [row.sceneId, row]));
+      for (const { id, name } of scenes) observed.set(id, { sceneId: id, name, at: now });
+      data.flow.sceneHistory = { scenes: [...observed.values()], replacedSceneIds };
+    }
+    for (const { sceneId, version, shotIds } of input.storyboards ?? []) {
+      const answer = data.scenes.find(({ id }) => id === sceneId)?.storyboard;
+      if (answer?.approved && answer.version === version && !answer.shotIds) answer.shotIds = shotIds;
+    }
     if (input.position && data.flow) data.flow.lastPosition = { at: now, ...input.position };
     return { data, recheck, next: undefined };
   });

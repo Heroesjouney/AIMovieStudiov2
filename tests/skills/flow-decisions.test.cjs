@@ -16,6 +16,7 @@ test('an approved idea finishes step 4, and a new approval keeps the old one in 
   const { ok, read, fails } = await film(t, withoutPlan({ idea: undefined }));
   const first = await ok('approve-idea', { description: 'A quiet night fable', words });
   assert.deepEqual(first.finished, [{ flowStep: 4, scene: null }]);
+  assert.equal(first.reviewNeeded, true);
   await ok('approve-idea', { description: 'A loud day comedy', words: 'I changed my mind' });
   const { flow, goal, history } = await read();
   assert.equal(flow.idea.description, 'A loud day comedy');
@@ -106,6 +107,7 @@ test('a draft may be unfinished, and only its approval asks for both models and 
   await ok('draft', fullDraft());
   const approved = await ok('approve', { words });
   assert.deepEqual(approved.models, models);
+  assert.equal(approved.reviewNeeded, true);
   assert.deepEqual(approved.finished, [{ flowStep: 5, scene: null }]);
   const entry = (await read()).history.at(-1);
   assert.deepEqual([entry.operation, entry.flowStep, entry.words], ['approve', 5, words]);

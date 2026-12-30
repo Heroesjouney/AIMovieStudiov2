@@ -884,8 +884,10 @@ async function flowResult() {
       extra.revision = linked.revision;
     }
     const state = flow.filmState(facts);
+    const { recheck: sceneRecheck } = flow.storyboardEvidence(facts, state);
     return { position: state.position, nextMove: flow.nextMove(state.position),
-      finished: before ? flow.finishedSteps(before, state) : [], ...extra };
+      finished: before ? flow.finishedSteps(before, state) : [],
+      ...(sceneRecheck.length ? { sceneRecheck } : {}), ...extra };
   } catch (error) {
     // The change itself is saved, so an unreadable position must not look like a failure.
     if (!error.code?.startsWith('studio.')) throw error;
@@ -2070,10 +2072,11 @@ const inFlow = (data) => Boolean(data?.flow?.openedAt);
 
 const shownMove = (position) => ({ position, nextMove: flow.nextMove(position) });
 
-function flowSummary(facts, state, { film, models = [] }) {
+function flowSummary(facts, state, { film, models = [], sceneRecheck = [] }) {
   const { journal: data } = facts;
   return {
     state: film, ...shownMove(inFlow(data) ? state.position : null), lastPosition: null,
+    ...(sceneRecheck.length ? { sceneRecheck } : {}),
     scenes: state.scenes.map(({ planSceneId = null, sceneId = null, name, flowStep, needs, inPlan, leftOut, skipped }) =>
       ({ planSceneId, sceneId, name, flowStep, needs, inPlan, leftOut, skipped })),
     lost: flow.lostResults(facts, state), found: flow.foundWork(facts, state), outsidePlan: state.outsidePlan,
@@ -2083,10 +2086,9 @@ function flowSummary(facts, state, { film, models = [] }) {
   };
 }
 
-function shownPosition({ position, scenes, replaced }) {
+function shownPosition({ position, scenes }) {
   return { flowStep: position.flowStep, ...(position.scene?.sceneId ? { sceneId: position.scene.sceneId } : {}),
-    scenes: scenes.map(({ sceneId, name, flowStep }) => ({ ...(sceneId ? { sceneId } : {}), name, flowStep })),
-    ...(replaced.length ? { replacedSceneIds: replaced } : {}) };
+    scenes: scenes.map(({ sceneId, name, flowStep }) => ({ ...(sceneId ? { sceneId } : {}), name, flowStep })) };
 }
 
 function savedPosition(data) {
@@ -2274,7 +2276,7 @@ function confirmedAnswer(facts, { flow_step: flowStep, description, version, tak
       return { description };
     case 8:
       check(scene?.sceneId && journal.text(version), 'Expected the scene and the shown version');
-      return { storyboard: { approved: true, version: shownStoryboard(facts, scene.sceneId, version) } };
+      return { storyboard: { approved: true, ...shownStoryboard(facts, scene.sceneId, version) } };
     case 9: {
       const saved = ({ shot_id: id, take_id: takeId }) => shots.some((shot) => shot.id === id
         && (!scene || shot.scene_id === scene.sceneId) && shot.video_takes?.some((take) => take.id === takeId && files[take.path]));
@@ -2326,13 +2328,13 @@ function shownStoryboard(facts, sceneId, shown) {
   if (!shots.length) refuse('storyboard.no_shots', 'This scene has no shots to approve', { sceneId });
   const version = flow.storyboardVersion(shots, facts.studio.files);
   if (version !== shown) refuse('storyboard.changed', 'The storyboard is no longer the one that was shown', { version });
-  return version;
+  return { version, shotIds: shots.map(({ id }) => id) };
 }
 
 function answerStoryboard(args) {
   check(typeof args.approved === 'boolean' && journal.text(args.version), 'Expected the shown version and approved');
   return answerScene(args, 8, ({ sceneId }, facts) =>
-    ({ storyboard: { approved: args.approved, version: shownStoryboard(facts, sceneId, args.version) } }));
+    ({ storyboard: { approved: args.approved, ...shownStoryboard(facts, sceneId, args.version) } }));
 }
 
 function answerNoReferences(args) {
@@ -2512,7 +2514,8 @@ async function reviewFilm(args) {
       (shot.video_takes ?? []).filter(({ id }) => !answers.get(shot.id)?.has(id))
         .map(({ id, path }) => ({ shotId: shot.id, takeId: id, path })));
     const state = flow.filmState(facts);
-    const summary = { ...flowSummary(facts, state, { film: inFlow(data) ? 'in_flow' : 'started_earlier', models }),
+    const { backfill: storyboards, recheck: sceneRecheck } = flow.storyboardEvidence(facts, state);
+    const summary = { ...flowSummary(facts, state, { film: inFlow(data) ? 'in_flow' : 'started_earlier', models, sceneRecheck }),
       ...(inFlow(data) ? {} : { intake: (await readIntake(facts)).intake }) };
     if (!data) return { ...reviewSummary(null, 'available', [], takes), name: project.name, ...summary };
     const { read, hash } = factsReader(projectId, facts);
@@ -2527,7 +2530,8 @@ async function reviewFilm(args) {
       if (changed.length) differences.push({ stepId: step.id, changed });
     }
     const updated = journal.recordReview({ key: data.key, revision: data.revision, differences, descriptions,
-      position: inFlow(data) ? shownPosition(state) : undefined });
+      position: inFlow(data) ? shownPosition(state) : undefined, storyboards,
+      sceneHistory: !data.plan?.scenes ? { scenes: facts.studio.scenes, replacedSceneIds: state.replaced } : undefined });
     return { ...reviewSummary(updated.data, 'available', differences, takes), ...summary };
   } catch (error) {
     if (error.code !== 'studio.unavailable' || args.reservation_id) throw error;

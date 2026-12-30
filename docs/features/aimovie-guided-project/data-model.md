@@ -261,6 +261,8 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 
 `{at, flowStep, sceneId, scenes: [{sceneId, name, flowStep}]}`. `sceneId` and `scenes` are present once scenes are under way. It is written by a film review and shown only while the studio is silent. **No check may read it.**
 
+Reviews keep the last online observation of each unplanned film's scenes in `flow.sceneHistory`, with `scenes: [{sceneId, name, at}]` and `replacedSceneIds`. This is evidence for detecting lost and replaced scenes. Older journals seed it from their last position on the first review.
+
 ### `plan` and `draftPlan` (extended)
 
 | Field | Type | Constraints | Notes |
@@ -268,7 +270,6 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 | `models` | object `{image, video}` | required to approve a plan | Main models, as studio model IDs. A draft that does not name them takes them from the approved plan |
 | `scenes` | array of plan scene | at least 1 to approve a plan | Order is film order |
 | `references` | array of plan reference | default `[]` | Characters, places, and objects, each listed once for the film |
-| `replacedSceneIds` | array of string | optional | Deleted scenes of a film without planned scenes that were made again. They are not reported as lost any more |
 
 | Plan scene | Type | Constraints | Notes |
 |---|---|---|---|
@@ -288,7 +289,7 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 - As with plan steps, a draft holds only the definition. On approval, `sceneId` and `assetId` come from the approved plan, so progress made meanwhile is not lost.
 - A draft cannot drop a scene that has a `sceneId`. Such a scene is left out instead.
 - A studio scene whose ID is in no plan scene is **outside the plan**. If the plan was skipped, or was approved in the previous version and has no `scenes`, every studio scene counts as planned.
-- In such a film, a scene that the journal knows (its rows, shots, history, last position, or finished export) and the studio no longer has also counts as planned. It is reported as lost with step 6 open, until the director leaves it out or it is made again: the only studio scene with its name, created after the journal last knew the deleted one, takes its place. A scene deleted through the tool, with the director's consent, is not reported.
+- In such a film, a scene that the journal knows from its rows, shots, history, online observations, or finished export still counts as planned after it disappears from the studio. Step 6 reopens until the director leaves it out or a unique later studio scene with the same name takes its place. A scene deleted through the tool with the director's consent is omitted from lost results.
 
 ### `scenes[]` row (extended)
 
@@ -296,9 +297,9 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 |---|---|---|---|
 | `id`, `stage`, `status` | — | existing, unchanged | A row that the gateway has to create gets `status: 'unknown'`, as shot rows do today |
 | `noReferences` | object `{at, words}` | optional | The director confirmed that the scene needs none. It has no effect once the plan or the recipe names a reference |
-| `storyboard` | object `{approved, version, at, words}` | optional | `version` is the SHA-256 of the ordered shot IDs with the checksums of their frames |
+| `storyboard` | object `{approved, version, at, words, shotIds}` | optional | `version` represents the ordered shots and frame checksums. `shotIds` is optional on older approvals. A review adds it when the stored version matches the current board |
 
-- An approval stays valid when the storyboard changes later; the new version is only marked for another look (AC-18). It is not turned into a refusal.
+- An approval stays valid when the storyboard changes later and its results are still present. The new version appears in `sceneRecheck` (AC-18). A shot missing from the approved set reopens the affected steps unless the director approved its deletion through the gateway.
 - A refusal (`approved: false`) covers only its `version`. A changed storyboard is shown again.
 
 ### `shots[]` row (extended)

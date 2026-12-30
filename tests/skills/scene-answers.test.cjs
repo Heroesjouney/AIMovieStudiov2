@@ -10,6 +10,17 @@ const noAnswers = { scenes: [{ id: 's2', stage: '2', status: 'done', noReference
 const shown = async (film, id = 's2') => (await film.review()).found.find(({ flowStep, scene }) => flowStep === 8 && scene.sceneId === id);
 const answer = (version, approved = true, id = 's2') => [['storyboard-answer'], { scene_id: id, version, approved, words }];
 
+test('journal decisions that finish video ask the guide to refresh the film', async (t) => {
+  const film = await flowFilm(t);
+  const take = film.shot('s2-1').video_takes[0];
+  const decision = { key: film.key, revision: (await film.read()).revision, words };
+  const chosen = film.write('ready-material', { ...decision, items: [{ shotId: 's2-1', path: take.path }] });
+  assert.equal(chosen.reviewNeeded, true);
+  const approved = film.write('approve-takes', { ...decision, revision: chosen.revision,
+    takes: [{ shotId: 's2-1', takeId: take.id }] });
+  assert.equal(approved.reviewNeeded, true);
+});
+
 test('a storyboard found in the studio is approved once and nothing is made again', async (t) => {
   const film = await flowFilm(t, { upTo: 8, journal: noAnswers });
   const { version, shots } = await shown(film);
@@ -21,7 +32,7 @@ test('a storyboard found in the studio is approved once and nothing is made agai
   assert.ok(film.fake.requests.slice(changes).every(({ method }) => ['GET', 'HEAD'].includes(method)));
   const data = await film.read();
   assert.equal(data.revision, result.revision);
-  assert.deepEqual({ ...data.scenes[0].storyboard, at }, { approved: true, version, at, words });
+  assert.deepEqual({ ...data.scenes[0].storyboard, at }, { approved: true, version, shotIds: ['s2-1'], at, words });
   assert.deepEqual([data.history.at(-1).flowStep, data.history.at(-1).words, data.flow.lastScene.sceneId], [8, words, 's2']);
   assert.equal(await shown(film), undefined);
   const again = await film.ok(...answer(version));
@@ -31,7 +42,9 @@ test('a storyboard found in the studio is approved once and nothing is made agai
 test('an approval stays valid when a frame changes later', async (t) => {
   const film = await flowFilm(t, { upTo: 8 });
   film.fake.media.set(film.shot('s2-1').frame_image_path, Buffer.from('another picture'));
-  assert.deepEqual([(await film.review()).scenes[1].flowStep, await shown(film)], [9, undefined]);
+  const review = await film.review();
+  assert.deepEqual([review.scenes[1].flowStep, await shown(film)], [9, undefined]);
+  assert.deepEqual(review.sceneRecheck.map(({ scene, flowStep }) => [scene.sceneId, flowStep]), [['s2', 8]]);
 });
 
 test('a refused storyboard is shown again only when it has changed', async (t) => {

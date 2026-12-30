@@ -256,6 +256,8 @@ Additional `plan.invalid` faults have the form `{scene, reason, refs}` or `{refe
 
 Approval checks each proposed model against the studio catalogue for its kind of work. A supported model may still need installation.
 
+`approve-idea`, `approve`, `approve-takes`, and `ready-material` return `reviewNeeded: true`. The guide refreshes the film's position with `review` and runs `files find` after those decisions.
+
 Input is unchanged. The output adds `models` and `finished: [{"flowStep": 5, "scene": null}]`. Links to saved scenes and library items are kept from the plan approved before. The entries `image` and `video` in the film's own models are removed, because the plan now names them.
 
 | Code | When |

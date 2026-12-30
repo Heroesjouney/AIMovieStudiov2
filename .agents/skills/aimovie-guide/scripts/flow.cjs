@@ -45,6 +45,41 @@ function storyboardVersion(shots, files) {
   return createHash('sha256').update(JSON.stringify(frames)).digest('hex');
 }
 
+function storyboardAnswer(journal, sceneId) {
+  return journal?.scenes.find(({ id }) => id === sceneId)?.storyboard;
+}
+
+function missingShots(journal, sceneId, shots) {
+  const answer = storyboardAnswer(journal, sceneId);
+  if (!answer?.approved) return [];
+  const confirmed = answer.shotIds ?? (journal.shots ?? []).filter((shot) => shot.sceneId === sceneId
+    && (shot.approvedTakes?.length || shot.readyMaterial)).map(({ id }) => id);
+  const current = new Set(shots.map(({ id }) => id));
+  const removedWithConsent = new Set((journal.history ?? []).filter(({ operation, object, at }) =>
+    operation === 'delete_shot' && object?.type === 'shot' && at >= answer.at).map(({ object }) => object.id));
+  return confirmed.filter((id) => !current.has(id) && !removedWithConsent.has(id))
+    .map((shotId) => ({ reason: 'shot_missing', shotId }));
+}
+
+// Backfill earlier approvals only when the stored version matches the shots still present in the studio.
+function storyboardEvidence(facts, state) {
+  const backfill = [];
+  const recheck = [];
+  for (const scene of state.scenes) {
+    const answer = storyboardAnswer(facts.journal, scene.sceneId);
+    if (!scene.saved || scene.leftOut || !answer?.approved) continue;
+    const shots = sceneShots(facts, scene.sceneId);
+    const version = storyboardVersion(shots, facts.studio.files);
+    if (!answer.shotIds && answer.version === version) {
+      backfill.push({ sceneId: scene.sceneId, version, shotIds: shots.map(({ id }) => id) });
+    }
+    if (scene.steps[8].state === 'finished' && answer.version !== version) {
+      recheck.push({ flowStep: 8, scene: sceneName(scene), version });
+    }
+  }
+  return { backfill, recheck };
+}
+
 function step(needs, skipped) {
   return { state: !needs.length ? 'finished' : skipped ? 'skipped' : 'open', needs };
 }
@@ -189,9 +224,12 @@ function goneScenes({ journal, studio }) {
     else if (operation === 'delete_scene') deleted.set(object?.id, at);
     else if (object?.type === 'scene') mention(object.id, at, after?.name);
   }
-  const last = journal?.flow?.lastPosition;
-  for (const { sceneId, name } of last?.scenes ?? []) mention(sceneId, last.at, name);
-  const replaced = new Set(last?.replacedSceneIds);
+  const observed = journal?.flow?.sceneHistory;
+  const previous = journal?.flow?.lastPosition;
+  for (const { sceneId, name, at } of observed?.scenes ?? previous?.scenes ?? []) {
+    mention(sceneId, at ?? previous?.at, name);
+  }
+  const replaced = new Set(observed?.replacedSceneIds ?? previous?.replacedSceneIds);
   const gone = [...known].filter(([id, { at }]) => !replaced.has(id) && !deleted.has(id) && !(allDeleted && allDeleted >= at)
     && !studio.scenes.some((scene) => scene.id === id)).map(([id, { at, name }]) => ({ id, name, at }));
   const madeAgain = ({ name, at }) => {
@@ -222,11 +260,12 @@ function sceneState(facts, scene) {
     && (entry.extent === 'film' || matches(entry.scene))));
   const saved = studio.scenes.some(({ id }) => id === scene.sceneId);
   const shots = saved ? sceneShots(facts, scene.sceneId) : [];
+  const lostShots = saved ? missingShots(journal, scene.sceneId, shots) : [];
   const needs = {
     6: saved ? [] : [{ reason: 'scene_not_saved' }],
     7: referenceNeeds(facts, scene),
-    8: storyboardNeeds(facts, scene.sceneId, shots),
-    9: videoNeeds(facts, shots),
+    8: [...lostShots, ...storyboardNeeds(facts, scene.sceneId, shots)],
+    9: [...lostShots, ...videoNeeds(facts, shots)],
   };
   const steps = Object.fromEntries(sceneSteps.map((number) => [number, step(needs[number], skipped(number))]));
   const flowStep = sceneSteps.find((number) => steps[number].state === 'open') ?? null;
@@ -398,7 +437,8 @@ function foundWork(facts, state = filmState(facts)) {
     const answer = journal?.scenes.find(({ id }) => id === scene.sceneId)?.storyboard;
     const frames = shots.filter((shot) => studio.files[shot.frame_image_path])
       .map((shot) => ({ shotId: shot.id, frame: shot.frame_image_path }));
-    if (scene.steps[8].state === 'open' && frames.length && !answer?.approved && answer?.version !== version) {
+    const needsNewBoard = scene.steps[8].needs.some(({ reason }) => reason === 'shot_missing');
+    if (scene.steps[8].state === 'open' && frames.length && (needsNewBoard || !answer?.approved) && answer?.version !== version) {
       found.push({ flowStep: 8, scene: sceneName(scene), version, shots: frames });
     }
     const takes = scene.steps[9].state !== 'open' ? [] : shots.flatMap((shot) => {
@@ -424,10 +464,15 @@ function lostResults(facts, state = filmState(facts)) {
       return image ? [lost(7, { type: 'media', id: image })] : [];
     });
     const frames = open(8).flatMap(({ reason, shotId }) => {
+      if (reason === 'shot_missing') return [lost(8, { type: 'shot', id: shotId })];
       const frame = reason === 'frame_missing' && shots.get(shotId).frame_image_path;
       return frame ? [lost(8, { type: 'media', id: frame })] : [];
     });
-    const takes = open(9).flatMap(({ shotId }) => {
+    const takes = open(9).flatMap(({ reason, shotId }) => {
+      if (reason === 'shot_missing') {
+        return open(8).some((need) => need.reason === reason && need.shotId === shotId)
+          ? [] : [lost(9, { type: 'shot', id: shotId })];
+      }
       const row = journal?.shots.find(({ id }) => id === shotId);
       return [...(row?.approvedTakes ?? []).map((take) => lost(9, { type: 'take', id: take?.takeId ?? take, shotId })),
         ...(row?.readyMaterial ? [lost(9, { type: 'media', id: row.readyMaterial.path })] : [])];
@@ -438,5 +483,5 @@ function lostResults(facts, state = filmState(facts)) {
 
 module.exports = {
   exportScenes, filmState, finishedSteps, foundWork, freeEntries, intakeSteps, lostResults, matchByName, missingFor, missingSteps, nextMove,
-  planLinks, sameScene, sceneName, sceneReferences, sceneShots, storyboardVersion, studioTime,
+  planLinks, sameScene, sceneName, sceneReferences, sceneShots, storyboardEvidence, storyboardVersion, studioTime,
 };

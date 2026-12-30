@@ -117,6 +117,17 @@ test('a lost result reopens its step for its scene only', async (t) => {
   }
 });
 
+test('review remembers the approved shots even when one of several is deleted', async (t) => {
+  const film = await flowFilm(t, { shotsPerScene: 2 });
+  assert.deepEqual(steps(await film.review()), [null, null]);
+  const first = (await film.read()).scenes.find(({ id }) => id === 's1').storyboard;
+  assert.deepEqual(first.shotIds, ['s1-1', 's1-2']);
+  film.fake.shots.get('forest').delete('s1-2');
+  const reviewed = await film.review();
+  assert.deepEqual(steps(reviewed), [8, null]);
+  assert.deepEqual(reviewed.lost, [{ flowStep: 8, scene: forest, object: { type: 'shot', id: 's1-2' } }]);
+});
+
 // A film whose plan was skipped, and one whose plan was approved in the previous version. Neither names its scenes.
 const withoutPlannedScenes = [
   ['a skipped plan', { plan: undefined, flow: { skips: [{ flowStep: 5, extent: 'film', at, words: 'Skip it' }] } }],
