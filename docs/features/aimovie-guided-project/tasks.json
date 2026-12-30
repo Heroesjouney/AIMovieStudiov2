@@ -928,7 +928,7 @@
         "tests/skills/gateway-guard.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/41-api-file-test.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

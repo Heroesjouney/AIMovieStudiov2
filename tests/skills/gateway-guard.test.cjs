@@ -28,7 +28,7 @@ test('the interface names itself in its one way to the API', () => {
   const apiFetch = source.slice(source.indexOf('async function apiFetch('), source.indexOf('// Types'));
   assert.match(apiFetch, /new Headers\(init\?\.headers\)/);
   assert.match(apiFetch, /headers\.set\("X-AIMovie-Client", "studio-ui"\)/);
-  assert.equal(source.match(/\bfetch\(input/g).length, 1);
+  assert.deepEqual(callsOf('fetch', source).filter((call) => call !== ''), ['input, { ...init, headers }']);
 });
 
 // The arguments of every call of a function, up to its closing bracket.
@@ -49,9 +49,11 @@ test('no other part of the interface sends a change on its own', () => {
   const folder = path.join(repo, 'frontend/src');
   const files = readdirSync(folder, { recursive: true }).filter((file) => /\.[jt]sx?$/.test(file));
   assert.ok(files.length > 20);
-  for (const file of files.filter((name) => name !== path.join('lib', 'api.ts'))) {
+  for (const file of files) {
     const source = readFileSync(path.join(folder, file), 'utf8');
-    assert.doesNotMatch(source, /XMLHttpRequest|sendBeacon|\baxios\b/, file);
+    // A prepared request can hold a change that the call of fetch does not show.
+    assert.doesNotMatch(source, /XMLHttpRequest|sendBeacon|\baxios\b|\bnew Request\(/, file);
+    if (file === path.join('lib', 'api.ts')) continue;
     // With options, a request can be a change. It belongs in api.ts, which names the interface.
     for (const call of callsOf('fetch', source)) assert.match(call.trim(), /^(?:`[^`]*`|'[^']*'|"[^"]*"|[\w.]+)$/, file + ': ' + call);
   }

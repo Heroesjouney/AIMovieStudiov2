@@ -48,6 +48,6 @@
 | [T38](./38-engine-token.md) | Use an engine that asks for the token | infra | neskor | S | T28 | done | COMMIT |
 | [T39](./39-half-finished-saves.md) | Leave no trap for a retry after a half-finished save | ports | neskor | S | T37 | done | COMMIT |
 | [T40](./40-link-to-saved.md) | Give the director a link to what was saved | docs | neskor | S | T20 | done | COMMIT |
-| [T41](./41-api-file-test.md) | Catch a direct change in the API file of the interface | tests | neskor | S | T32 | todo | — |
+| [T41](./41-api-file-test.md) | Catch a direct change in the API file of the interface | tests | neskor | S | T32 | done | COMMIT |
 
 **Total:** 41 tasks, at most 31 person-days of the usual sizing (S = half a day, M = up to one day).
