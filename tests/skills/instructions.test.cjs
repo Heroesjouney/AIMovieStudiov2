@@ -201,6 +201,13 @@ test('each refusal of the gateway has its next action in the CLI skill', () => {
   }
 });
 
+test('the director gets a link to whatever was saved', () => {
+  const inStudio = /http:\/\/localhost:3000\/project\/PROJECT_ID/;
+  assert.ok(line(read(cliFiles[0]), /hands over/, /link/, inStudio), 'material in the studio');
+  const files = read('aimovie-guide/references/progress.md').split('## The film\'s files')[1];
+  assert.ok(line(files, /link/, /`file`/, /`files save`/, /`filesFolder`/, inStudio), 'working files');
+});
+
 test('the work skills use no default model, keep edits quick, and name the current step', () => {
   const files = [...cliFiles, 'aimovie-director/SKILL.md', 'aimovie-director/references/studio.md', 'aimovie-tutor/SKILL.md'];
   for (const file of files) {

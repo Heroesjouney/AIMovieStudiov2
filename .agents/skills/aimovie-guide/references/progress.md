@@ -50,4 +50,6 @@ Each film has a folder beside its journal. Git does not see it. Images, clips, a
 | `files leave` | `files` and `words`. These files are not named again. |
 | `files remove-folder` | `key`, `version`, and `words`. Deletes the journal and the working files. Use it only when the director asks, after naming the film and everything `files folder` shows, and say that there is no backup. |
 
+After saving, give the director a link to what was saved: to the full path in `file` after `files save`, to the file itself if you wrote it into `filesFolder`, and to the film in the studio, `http://localhost:3000/project/PROJECT_ID`, for images, clips, and sounds.
+
 Ask before moving anything that `files find` names, because it may belong to someone's work on the studio. If `film` is null, ask which film it belongs to. Without an answer, move nothing and ask again next time.

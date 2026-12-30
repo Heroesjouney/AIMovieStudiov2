@@ -625,6 +625,7 @@ Material the director hands over is stored as soon as the project exists, before
 - The result has `usedAtStep`: 7 for `upload_asset`, 8 for images, 9 for videos, 10 for sounds.
 - Nothing is linked to a scene or generated from it. Linking it belongs to its step.
 - Deleting a stored file or library item that no scene, shot, or edit uses is allowed on the same terms. It still needs consent.
+- If storing a new library image fails halfway, the gateway removes the new item again. If that fails too, `details.emptyItem` names it, so that a retry fills it instead of making a second one.
 - The studio describes a new library image by itself with one fixed model. The gateway stores the image **without** that description until the film's model for `image_description` is this model. This also applies to `save_generated_image` and changes the rule in the studio contract §3.
 
 ### Order of checks

@@ -911,7 +911,7 @@
         "tests/skills/instructions.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/40-link-to-saved.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T41",
