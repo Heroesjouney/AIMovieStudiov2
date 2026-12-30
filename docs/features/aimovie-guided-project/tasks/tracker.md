@@ -25,10 +25,11 @@
 | [T15](./15-match-and-answers.md) | Tie saved work to the plan and record answers about scenes | ports | neskor | M | T14 | done | COMMIT |
 | [T16](./16-earlier-films.md) | Bring a film started earlier into the flow | ports | neskor | M | T15 | done | COMMIT |
 | [T17](./17-models-in-work.md) | Use only models the director chose, and confirm them by real results | ports | neskor | M | T9, T14 | done | COMMIT |
-| [T18](./18-export-scenes.md) | Export the finished film or a draft by the state of its scenes | ports | neskor | M | T10, T14 | todo | — |
+| [T18](./18-export-scenes.md) | Export the finished film or a draft by the state of its scenes | ports | neskor | M | T10, T14 | done | COMMIT |
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | neskor | M | T8, T11, T16, T17, T18 | todo | — |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | neskor | S | T16, T17, T18 | todo | — |
 | [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | neskor | M | T8, T11, T16, T17, T18 | todo | — |
-| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21 | todo | — |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 | todo | — |
+| [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | neskor | M | T20 | todo | — |
 
-**Total:** 22 tasks, at most 21 person-days of the usual sizing (S = half a day, M = up to one day).
+**Total:** 23 tasks, at most 22 person-days of the usual sizing (S = half a day, M = up to one day).

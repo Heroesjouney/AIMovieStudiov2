@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", "tests/skills/expo
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T18 — Export the finished film or a draft by the state of its scenes
@@ -118,11 +118,11 @@ Works as soon as one scene is ready and has something to show. The result adds `
 
 ## Checklist
 
-- [ ] `studio.cjs`: tie each clip of the edit to the scene of its shot
-- [ ] `studio.cjs`: `scenes` in `export check`; the new refusals of `film` and `draft`
-- [ ] `studio.cjs`: save `finishedExport` only after the file is verified; mark a draft in the history
-- [ ] `export edl` and `export xml`: the order of a draft
-- [ ] Note: `sad.md` §6 says that only ready scenes are exported. The studio renders the whole saved edit, so follow the contract: refuse and name the clips
+- [x] `studio.cjs`: tie each clip of the edit to the scene of its shot
+- [x] `studio.cjs`: `scenes` in `export check`; the new refusals of `film` and `draft`
+- [x] `studio.cjs`: save `finishedExport` only after the file is verified; mark a draft in the history
+- [x] `export edl` and `export xml`: the order of a draft
+- [x] Note: `sad.md` §6 says that only ready scenes are exported. The studio renders the whole saved edit, so follow the contract: refuse and name the clips
 
 ## Edge cases
 
@@ -137,9 +137,9 @@ Works as soon as one scene is ready and has something to show. The result adds `
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/export-scenes.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] each list of `export.scenes_not_ready` has a test
-- [ ] the tool never changes the edit
-- [ ] existing checks of losses and unapproved takes still pass
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/export-scenes.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] each list of `export.scenes_not_ready` has a test
+- [x] the tool never changes the edit
+- [x] existing checks of losses and unapproved takes still pass
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

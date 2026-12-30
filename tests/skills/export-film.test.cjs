@@ -5,8 +5,8 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
-const { legacyJournal, planStep, projectKey } = require('./helpers/journals.cjs');
-const { mkdir, writeFile } = require('node:fs/promises');
+const { readyScene, saveFilm } = require('./helpers/film.cjs');
+const { planStep, projectKey } = require('./helpers/journals.cjs');
 
 const haveMediaTools = ['ffmpeg', 'ffprobe'].every((binary) => spawnSync(binary, ['-version']).status === 0);
 const toolsRequired = haveMediaTools ? false : 'FFmpeg and ffprobe are required for file checks';
@@ -24,17 +24,15 @@ async function fixture(t, { missing = false, duration = null, gap = false, accep
   const fake = await startFakeStudio();
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
-  const folder = path.join(fake.progressDir, key);
-  await mkdir(folder);
-  await writeFile(path.join(folder, 'film.json'), JSON.stringify(legacyJournal({
-    key, projectId: project.id, createdAt: date,
+  readyScene(fake);
+  await saveFilm(fake, {
     plan: { approval: { at: date, words: 'Approved' }, steps: [planStep(stepId, [], {
       status: finished ? 'done' : 'todo', criterion: { check: 'export_matches', text: 'Check the export' },
       ...(accepted ? { acceptedLosses: [{ kind: 'gap', detail: 'Picture gap from 0s to 1s', at: date, words: 'Accept the gap' }] } : {}),
     })] },
-  })));
+  });
   fake.timelines.set(project.id, { fps: 24, format: { aspectRatio: '16:9', width: 160, height: 90 }, audioTracks: [], videoTracks: [
-    { id: 'v', clips: [{ id: 'c', sourceUrl: inputPath, sourceType: 'upload', startTime: gap ? 1 : 0,
+    { id: 'v', clips: [{ id: 'c', sourceId: 'opening', sourceUrl: inputPath, sourceType: 'upload', startTime: gap ? 1 : 0,
       trimInSeconds: 0, trimOutSeconds: 2, width: 160, height: 90 }] },
   ] });
   if (!missing) fake.media.set(inputPath, Buffer.from('source'));

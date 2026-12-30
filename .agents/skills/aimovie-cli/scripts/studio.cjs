@@ -655,9 +655,11 @@ function takeRecipe(record, take, earlier) {
 // Changes to what is already there. A film started earlier accepts them before its steps are sorted out.
 const edits = /^(?:update|delete|remove|reorder|select|cleanup)_/;
 
-function clipShot(clip, shots) {
+// `rows` are the shots of the journal, where ready material is recorded.
+function clipShot(clip, shots, rows = []) {
   const file = vaultPath(clip.sourceUrl);
-  return shots.find((shot) => shot.id === clip.sourceId || (file
+  const ready = file && rows.find(({ readyMaterial }) => readyMaterial?.path === file)?.id;
+  return shots.find((shot) => shot.id === clip.sourceId || shot.id === ready || (file
     && [shot.frame_image_path, ...(shot.video_takes ?? []).map((take) => take.path)].includes(file)));
 }
 
@@ -2574,7 +2576,7 @@ function filmExportReady(report) {
   }
 }
 
-function recordExport(intent, holder, { file, actual, draft, differences, fingerprint, accepted, finding }) {
+function recordExport(intent, holder, { file, exported = file, actual, draft, differences, fingerprint, accepted, finding }) {
   return journal.changeJournal({ key: holder.key }, 'render_timeline', (data, history, at) => {
     const live = data.reservations?.find(({ id }) => id === holder.entry.id);
     if (!live || live.session !== session) refuse('reservation.not_found', 'The render is no longer reserved');
@@ -2594,7 +2596,11 @@ function recordExport(intent, holder, { file, actual, draft, differences, finger
     if (step) history.stepId = step.id;
     history.reservation = reservationView(live);
     history.before = intent.edit;
-    history.after = { file, actual, draft, differences, finding };
+    history.after = { file, actual, draft, differences, finding,
+      ...(draft ? { leftOutSceneIds: (intent.leftOutScenes ?? []).map(({ sceneId }) => sceneId).filter(Boolean) } : {}) };
+    if (fingerprint && inFlow(data) && intent.sceneIds?.length) {
+      data.flow.finishedExport = { file: exported, sceneIds: intent.sceneIds, provenBy: 'tool', at };
+    }
     history.acceptedLosses = accepted;
     if (finding === 'result_saved') data.verifiedAt = at;
     return { step: step ? { id: step.id, status: step.status } : null, next: undefined,
@@ -2651,8 +2657,10 @@ async function renderFilm(args, mode, edit) {
 }
 
 // What the director asked for, kept with the reservation so that a later session checks the same thing.
-function exportIntent(mode, { report, timeline, approvedTakes, preset }) {
-  return jsonSafe({ mode, preset, edit: report.edit, timeline: journal.hashValue(timeline), approvedTakes,
+function exportIntent(mode, { report, timeline, approvedTakes, preset, scenes }) {
+  const kept = scenes && (mode === 'draft' ? { leftOutScenes: scenes.notInDraft }
+    : { sceneIds: scenes.ready.map(({ sceneId }) => sceneId) });
+  return jsonSafe({ mode, preset, ...kept, edit: report.edit, timeline: journal.hashValue(timeline), approvedTakes,
     losses: report.losses, accepted: report.accepted });
 }
 
@@ -2737,21 +2745,57 @@ async function finishRender(holder, job, intent, once = false) {
       [take.path, await mediaHash(take.path)]))]),
   } : null;
   const saved = recordExport(intent, holder, {
-    file, actual, draft, differences, fingerprint: verifiedSnapshot,
+    file, exported: flags.out ? path.resolve(flags.out) : file, actual, draft, differences, fingerprint: verifiedSnapshot,
     accepted: intent.accepted, finding: 'result_saved',
   });
   if (!draft && differences.length) {
     refuse('export.mismatch', 'The rendered file did not match the approved edit', { file: flags.out ?? file, differences }, 1);
   }
-  return { outcome: 'done', file: flags.out ?? file, ...(draft ? { draft: true } : {}), actual, ...saved };
+  return { outcome: 'done', file: flags.out ?? file, ...(draft ? { draft: true, leftOutScenes: intent.leftOutScenes ?? [] } : {}), actual, ...saved };
+}
+
+// Ties each clip of the edit to the scene of its shot and says which scenes can be exported.
+async function readExportScenes({ project, data, timeline }) {
+  const { facts, state } = await readState(project, data);
+  const clips = editClips(timeline).map((clip) => ({ clipId: clip.id, name: clip.name ?? clip.id,
+    sceneId: clipShot(clip, facts.studio.shots, data?.shots)?.scene_id }));
+  work = { project, facts, state };
+  return flow.exportScenes(facts, state, clips);
+}
+
+// The studio renders the whole saved edit, and the tool never changes it, so a scene that does not fit is refused.
+async function scenesReady(mode, scenes, data) {
+  const { facts, state } = work;
+  if (!inFlow(data)) {
+    const { intake } = await readIntake(facts);
+    refuse('flow.intake_needed', 'This film was started earlier. Sort out its steps first', { intake });
+  }
+  const { ready, unfinished, empty, notInEdit, leftOutInEdit, unready } = scenes;
+  if (mode === 'film') {
+    const missing = flow.missingSteps(state, 6);
+    if (missing.length) refuseMissing(work, 10, null, missing);
+    if ([unfinished, empty, notInEdit, leftOutInEdit].some((list) => list.length)) {
+      refuse('export.scenes_not_ready', 'Some scenes are not ready for the finished film', { unfinished, empty, notInEdit, leftOutInEdit });
+    }
+    return;
+  }
+  if (!ready.length) {
+    refuse('export.nothing_ready', 'No scene is ready to show', { missing: unfinished.flatMap(({ missing }) => missing), empty });
+  }
+  if (unready.length) refuse('export.draft_holds_unready', 'The edit holds clips of scenes that are not ready', { clips: unready });
 }
 
 async function exportCommand(args, mode) {
   check(['check', 'edl', 'xml', 'film', 'draft'].includes(mode), 'Use export check, film, draft, edl, or xml');
   const edit = await inspectEdit(args);
-  if (mode === 'check') return edit.report;
-  if (mode === 'film' || mode === 'draft') return renderFilm(args, mode, edit);
-  return handoffExport(args, mode, edit);
+  edit.scenes = await readExportScenes(edit);
+  if (mode === 'check') {
+    const { ready, unfinished, empty, notInEdit, leftOut } = edit.scenes;
+    return { ...edit.report, scenes: { ready, unfinished, empty, notInEdit, leftOut } };
+  }
+  await scenesReady(mode, edit.scenes, edit.data);
+  const result = await (['film', 'draft'].includes(mode) ? renderFilm(args, mode, edit) : handoffExport(args, mode, edit));
+  return { ...result, ...await flowResult() };
 }
 
 async function main() {

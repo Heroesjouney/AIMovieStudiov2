@@ -396,7 +396,7 @@
         "tests/skills/export-scenes.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/18-export-scenes.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T19",
@@ -489,7 +489,8 @@
       "deps": [
         "T19",
         "T20",
-        "T21"
+        "T21",
+        "T23"
       ],
       "acs": [
         "AC-01",
@@ -502,6 +503,33 @@
         "docs/features/aimovie-guided-project/live-run.md"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/22-live-run.md",
+      "status": "todo"
+    },
+    {
+      "id": "T23",
+      "title": "Refuse studio changes that go past the gateway",
+      "layer": "infra",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-27"
+      ],
+      "dod": "a change sent past the gateway is refused on both ports, while the gateway and the interface work as before (test_gateway_guard.py, gateway-guard.test.cjs)",
+      "files_hint": [
+        "backend/app.py",
+        "backend/core/gateway_guard.py",
+        "backend/.env.example",
+        "backend/tests/test_gateway_guard.py",
+        "frontend/src/lib/api.ts",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/SKILL.md",
+        ".claude/settings.json",
+        ".claude/hooks/studio-gateway.cjs",
+        "tests/skills/gateway-guard.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/23-gateway-guard.md",
       "status": "todo"
     }
   ]

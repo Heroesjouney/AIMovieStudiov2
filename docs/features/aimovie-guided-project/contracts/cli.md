@@ -713,7 +713,7 @@ Works as soon as one scene is ready and has something to show. The result adds `
 
 | Code | When |
 |---|---|
-| `export.nothing_ready` | No scene is ready, or none has something to show. `details.missing` |
+| `export.nothing_ready` | No scene is ready, or none has something to show. `details.missing`: the open steps of the scenes; `details.empty`: settled scenes with nothing to show |
 | `export.draft_holds_unready` | The edit holds clips of scenes that are not ready. `details.clips`: `{clipId, name, scene}`. The studio can only render the whole saved edit, and the tool never changes it by itself. Offer to finish the scene, or to take these clips out of the edit with the usual consent |
 
 `export edl` and `export xml` follow the order of a draft and do not finish step 10.

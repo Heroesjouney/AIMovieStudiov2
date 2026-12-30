@@ -3,6 +3,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
+const { readyScene, saveFilm } = require('./helpers/film.cjs');
 
 const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
 const project = { id: 'forest', name: 'Forest', created_at: '2026-12-28T12:00:00Z' };
@@ -11,6 +12,7 @@ async function fixture(t) {
   const fake = await startFakeStudio();
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
+  await saveFilm(fake, {});
   const run = (mode, args = []) => fake.run(studio, ['export', mode, '--project', project.id, ...args]);
   const check = async () => {
     const result = await run('check');
@@ -54,6 +56,7 @@ test('export check names all losses and unavailable or unapproved clips and send
 
 test('handoff returns a local editing file and a list of media to relink', async (t) => {
   const { fake, run } = await fixture(t);
+  readyScene(fake);
   fake.timelines.set(project.id, { videoTracks: [{ id: 'v', clips: [clip('one', 0, 'uploaded.mp4')] }], audioTracks: [] });
   fake.media.set(media('uploaded.mp4'), Buffer.from('movie'));
   const contents = 'TITLE: Forest\n';

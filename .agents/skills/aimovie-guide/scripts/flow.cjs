@@ -296,6 +296,33 @@ function intakeSteps(facts, edited = new Set()) {
   };
 }
 
+// How the scenes stand for an export. `clips` are those of the edit, each with the ID of its scene, if it has one.
+// A scene is ready when its video step is settled and there is something to show.
+function exportScenes(facts, state, clips) {
+  const { journal, studio } = facts;
+  const inEdit = new Set(clips.map(({ sceneId }) => sceneId).filter(Boolean));
+  const edited = ({ sceneId }) => inEdit.has(sceneId);
+  const settled = (scene) => scene.steps[9].state !== 'open';
+  const shows = (scene) => edited(scene) || sceneShots(facts, scene.sceneId).some((shot) =>
+    studio.files[shot.frame_image_path] || shotTakes({ journal, studio }, shot).settled);
+  const named = (scenes) => scenes.map((scene) => ({ ...sceneName(scene), name: scene.name ?? null }));
+  const ready = state.counted.filter((scene) => settled(scene) && shows(scene));
+  const left = state.scenes.filter((scene) => scene.leftOut);
+  const unready = clips.flatMap(({ clipId, name, sceneId }) => {
+    const scene = sceneId && state.scenes.find((entry) => entry.sceneId === sceneId);
+    return scene && !settled(scene) ? [{ clipId, name, scene: sceneName(scene) }] : [];
+  });
+  return {
+    ready: named(ready),
+    unfinished: state.counted.filter((scene) => !settled(scene))
+      .map((scene) => ({ ...named([scene])[0], missing: openBefore(scene, 10) })),
+    empty: named(state.counted.filter((scene) => settled(scene) && !shows(scene))),
+    notInEdit: named(ready.filter((scene) => !edited(scene))),
+    leftOut: named(left), leftOutInEdit: named(left.filter(edited)),
+    notInDraft: named(state.scenes.filter((scene) => scene.inPlan && !edited(scene))), unready,
+  };
+}
+
 function finishedSteps(before, after) {
   const newly = (previous, current) => current.state === 'finished' && previous?.state !== 'finished';
   const film = (numbers) => numbers.filter((number) => newly(before.film[number], after.film[number]))
@@ -357,6 +384,6 @@ function lostResults(facts, state = filmState(facts)) {
 }
 
 module.exports = {
-  filmState, finishedSteps, foundWork, freeEntries, intakeSteps, lostResults, matchByName, missingFor, missingSteps, nextMove, planLinks, sameScene,
-  sceneName, sceneReferences, sceneShots, storyboardVersion,
+  exportScenes, filmState, finishedSteps, foundWork, freeEntries, intakeSteps, lostResults, matchByName, missingFor, missingSteps, nextMove,
+  planLinks, sameScene, sceneName, sceneReferences, sceneShots, storyboardVersion,
 };

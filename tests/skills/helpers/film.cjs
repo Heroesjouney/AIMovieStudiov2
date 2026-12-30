@@ -39,6 +39,15 @@ const openFlow = () => ({
 });
 
 // Saves the journal of the test film on a computer whose studio check has passed.
+// One scene with a frame, which is enough for an export when its video step is skipped.
+function readyScene(fake) {
+  const frame = '/assets/forest/opening.png';
+  fake.media.set(frame, Buffer.from('frame'));
+  fake.scenes.set(project.id, new Map([['s1', { id: 's1', project_id: project.id, name: 'Forest' }]]));
+  fake.shots.set(project.id, new Map([['opening', { id: 'opening', scene_id: 's1', project_id: project.id, name: 'Opening',
+    frame_image_path: frame, video_takes: [] }]]));
+}
+
 async function saveFilm(fake, journal) {
   await writeFile(path.join(fake.progressDir, 'setup.json'), JSON.stringify(workingRecord()));
   if (journal === null) return;
@@ -140,4 +149,4 @@ async function flowFilm(t, { upTo = 9, shotsPerScene = 1, journal = {}, record =
     asset: (id) => rows(fake.assets).get(id), review: (input) => film.ok(['review'], input) };
 }
 
-module.exports = { date, workingRecord, flowFilm, key, localFilm, localStudio, project, remoteStudio, saveFilm, step, stepId };
+module.exports = { readyScene, date, workingRecord, flowFilm, key, localFilm, localStudio, project, remoteStudio, saveFilm, step, stepId };
