@@ -124,8 +124,12 @@ test('an engine that answers is running, however long it takes to identify its p
   // The token is sent only to a program that was identified.
   const proof = async () => ({ folder: fake.cwd, startedAt: Date.now() - 1000 });
   assert.equal((await readEngine({ url: fake.url, is_remote: false, auth_token: token }, { probe: proof })).state, 'running');
-  assert.equal((await readEngine({ url: fake.url, is_remote: false, auth_token: token },
-    { probe: never, identifyWithin: 50 })).state, 'not_responding');
+  // Its refusal without the token shows that it answers, but nothing more.
+  const closed = await readEngine({ url: fake.url, is_remote: false, auth_token: token }, { probe: never, identifyWithin: 50 });
+  assert.deepEqual([closed.state, closed.scope, closed.folder, closed.memory, closed.late], ['running', 'unconfirmed', null, null, true]);
+  const wrong = await readEngine({ url: fake.url, is_remote: false, auth_token: 'old-fixture' }, { probe: proof });
+  assert.equal(wrong.state, 'not_responding');
+  assert.equal((await readEngine({ url: fake.url, is_remote: false }, { probe: proof })).state, 'not_responding');
 });
 
 test('ComfyUI on Windows is found by its command line or by the place of its bundled Python', async () => {

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/engine.cjs","tests/skills/set
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T38 — Use an engine that asks for the token
@@ -43,7 +43,7 @@ A fix from the [second review of 2026-12-30](../_review/review-2026-12-30-2.md).
 
 ## Definition of Done
 
-- [ ] local work runs on an engine with a token, and the token is never sent to a program that was not identified
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] local work runs on an engine with a token, and the token is never sent to a program that was not identified
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

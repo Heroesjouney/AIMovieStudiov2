@@ -40,9 +40,11 @@ async function startEngine(engine) {
   const server = createServer((request, response) => {
     const [, endpoint, name] = decodeURIComponent(request.url).split('/');
     const found = endpoint === 'object_info' && engine.nodes[name];
-    response.statusCode = engine.running ? 200 : 503;
+    const allowed = !engine.token || request.headers.authorization === 'Bearer ' + engine.token;
+    engine.tokens.push(request.headers.authorization ?? null);
+    response.statusCode = !engine.running ? 503 : allowed ? 200 : 401;
     response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify(endpoint === 'system_stats' ? { system: { comfyui_version: 'test' }, devices: [] }
+    response.end(JSON.stringify(!allowed ? {} : endpoint === 'system_stats' ? { system: { comfyui_version: 'test' }, devices: [] }
       : found ? { [name]: found } : {}));
   });
   server.listen(0, '127.0.0.1');
@@ -53,7 +55,7 @@ async function startEngine(engine) {
 // With `engine: true` the studio also gets a generation engine on this computer. A host name instead of true is the
 // name by which the studio knows this computer.
 async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEngine = false, now = () => new Date() } = {}) {
-  const engine = { running: true, nodes: {} };
+  const engine = { running: true, nodes: {}, tokens: [] };
   const engineServer = withEngine ? await startEngine(engine) : null;
   if (engineServer) comfyConfig = { url: `http://${withEngine === true ? '127.0.0.1' : withEngine}:${engineServer.address().port}`, ...comfyConfig };
   const progressDir = await mkdtemp(join(tmpdir(), 'aimovie-fake-'));

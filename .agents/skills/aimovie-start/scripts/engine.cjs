@@ -383,7 +383,7 @@ async function readEngine(settings, { docker = false, system = thisComputer, pro
       request: (resource) => requestJson(origin, resource, { timeout }) });
   };
   // The first question goes without the token, which only an identified program may get.
-  const answer = requestJson(origin, '/system_stats', { timeout }).catch(() => null);
+  const answer = requestJson(origin, '/system_stats', { timeout }).catch(({ status }) => ({ status }));
   const { value: identification, late = false } = await inTime(identify(), identifyWithin);
   if (!identification?.folder || !Number.isFinite(identification.startedAt)) reasons.push('program');
   const request = (resource, options) => requestJson(origin, resource, {
@@ -391,6 +391,8 @@ async function readEngine(settings, { docker = false, system = thisComputer, pro
   });
   let stats = await answer;
   if (!isComfy(stats) && tokenSet && !reasons.length) stats = await request('/system_stats').catch(() => null);
+  // The token is not sent to a program that was not identified. An engine that asks for it has answered, but says nothing else.
+  if (tokenSet && reasons.length && [401, 403].includes(stats?.status)) return { ...report, state: 'running', ...(late ? { late } : {}) };
   // A live TCP socket alone tells us nothing about the engine's files or nodes.
   if (!isComfy(stats)) return report;
   return {

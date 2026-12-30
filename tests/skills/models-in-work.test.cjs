@@ -156,6 +156,18 @@ test('a studio in Docker works with the engine on this computer, and its result 
   assert.equal(done.confirmedModel, 'ltx_video_2_3');
 });
 
+test('an engine that asks for the token does local work, and an unidentified program never gets the token', async (t) => {
+  const film = await flowFilm(t, { record: passedRecord(),
+    studio: { ...localStudio, comfyConfig: { is_remote: false, auth_token: 'secret-fixture' } } });
+  film.fake.engine.token = 'secret-fixture';
+  const { engine, models } = await film.ok(['models'], { kind: 'video' });
+  const { installed, needsConsent } = models.find(({ modelId }) => modelId === 'ltx_video_2_3');
+  assert.deepEqual([engine, installed, needsConsent], ['running', 'unknown', false]);
+  film.fake.scriptJob([{ status: 'completed' }]);
+  assert.equal((await film.ok(['job', 'generate_shot_video'], video, ['--first-use-told'])).confirmedModel, 'ltx_video_2_3');
+  assert.ok(film.fake.engine.tokens.length && film.fake.engine.tokens.every((sent) => sent === null));
+});
+
 test('a result recorded only in a journal still confirms the model', async (t) => {
   const film = await flowFilm(t, { record: passedRecord(),
     journal: { generations: [{ id: 'old', status: 'completed', type: 'generate_shot_video', modelId: 'ltx_video_2_3' }] } });
