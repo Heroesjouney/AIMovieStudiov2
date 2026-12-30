@@ -9,8 +9,8 @@ files_hint: ["backend/tests/test_gateway_guard.py","tests/skills/gateway-guard.t
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T32 — Test against the real operations and the whole interface
@@ -42,7 +42,7 @@ A fix from the [review of 2026-12-30](../_review/review-2026-12-30.md).
 
 ## Definition of Done
 
-- [ ] a new route of the backend or a direct changing request in the interface fails a test
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] a new route of the backend or a direct changing request in the interface fails a test
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

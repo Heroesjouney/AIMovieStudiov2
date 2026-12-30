@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { readFileSync } = require('node:fs');
+const { readdirSync, readFileSync } = require('node:fs');
 const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
@@ -29,6 +29,32 @@ test('the interface names itself in its one way to the API', () => {
   assert.match(apiFetch, /new Headers\(init\?\.headers\)/);
   assert.match(apiFetch, /headers\.set\("X-AIMovie-Client", "studio-ui"\)/);
   assert.equal(source.match(/\bfetch\(input/g).length, 1);
+});
+
+// The arguments of every call of a function, up to its closing bracket.
+function callsOf(name, source) {
+  return [...source.matchAll(new RegExp('\\b' + name + '\\(', 'g'))].map(({ index }) => {
+    const from = source.indexOf('(', index);
+    let depth = 0;
+    let at = from;
+    do {
+      depth += { '(': 1, ')': -1 }[source[at]] ?? 0;
+      at += 1;
+    } while (depth && at < source.length);
+    return source.slice(from + 1, at - 1);
+  });
+}
+
+test('no other part of the interface sends a change on its own', () => {
+  const folder = path.join(repo, 'frontend/src');
+  const files = readdirSync(folder, { recursive: true }).filter((file) => /\.[jt]sx?$/.test(file));
+  assert.ok(files.length > 20);
+  for (const file of files.filter((name) => name !== path.join('lib', 'api.ts'))) {
+    const source = readFileSync(path.join(folder, file), 'utf8');
+    assert.doesNotMatch(source, /XMLHttpRequest|sendBeacon|\baxios\b/, file);
+    // With options, a request can be a change. It belongs in api.ts, which names the interface.
+    for (const call of callsOf('fetch', source)) assert.match(call.trim(), /^(?:`[^`]*`|'[^']*'|"[^"]*"|[\w.]+)$/, file + ': ' + call);
+  }
 });
 
 function decide(tool_name, tool_input) {

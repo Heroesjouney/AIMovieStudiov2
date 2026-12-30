@@ -9,10 +9,13 @@ import json
 import os
 import re
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from app import app
 
+# The gateway reads its operations from this copy, and its own tests check that each has a flow step.
+SAVED = Path(__file__).parents[2] / ".agents/skills/aimovie-cli/references/openapi.json"
 CHANGING = {"post", "put", "patch", "delete"}
 KNOWN = [
     {"x-aimovie-client": "studio-cli"},
@@ -63,6 +66,14 @@ class GatewayGuardTest(unittest.TestCase):
         asyncio.run(self.stack(scope, receive, send))
         body = b"".join(message.get("body", b"") for message in sent[1:])
         return sent[0]["status"], {name.decode(): value.decode() for name, value in sent[0]["headers"]}, body
+
+    def test_the_gateway_knows_every_operation(self):
+        def described(schema):
+            return {(method.upper(), path, operation["operationId"])
+                    for path, methods in schema["paths"].items() for method, operation in methods.items()}
+
+        self.assertEqual(described(json.loads(SAVED.read_text(encoding="utf-8"))), described(app.openapi()),
+                         "Update the saved schema, then give each new operation its class and flow step")
 
     def test_every_change_without_a_known_client_is_refused(self):
         changes = list(operations(changing=True))

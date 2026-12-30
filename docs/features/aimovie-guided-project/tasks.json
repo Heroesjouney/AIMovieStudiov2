@@ -715,7 +715,7 @@
         "tests/skills/gateway-guard.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/31-hook-reach.md",
-      "status": "todo"
+      "status": "blocked"
     },
     {
       "id": "T32",
@@ -734,7 +734,7 @@
         "tests/skills/gateway-guard.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/32-live-lists.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T33",
