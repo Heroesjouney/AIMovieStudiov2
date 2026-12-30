@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/flow.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "in_progress"
-step: "GATE"
+status: "done"
+step: "COMMIT"
 ---
 
 # T42 — Enforce export prerequisites and count picture coverage

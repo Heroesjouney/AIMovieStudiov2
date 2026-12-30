@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { flowFilm, localFilm } = require('./helpers/film.cjs');
 const { at, planSceneId } = require('./helpers/journals.cjs');
+const { setupRecord } = require('./helpers/setup-records.cjs');
 
 const noTools = ['ffmpeg', 'ffprobe'].some((binary) => spawnSync(binary, ['-version']).status !== 0)
   && 'FFmpeg and ffprobe are required for file checks';
@@ -157,6 +158,32 @@ test('a draft must show at least one ready scene', async (t) => {
     const { missing, empty, notInEdit } = await film.fails('export.nothing_ready', ['export', 'draft']);
     assert.deepEqual([missing, empty, names(notInEdit)], [[], [], ['Forest', 'River']]);
   }
+  nothingChanged(film);
+});
+
+test('an audio clip of a ready scene does not provide its picture', async (t) => {
+  const film = await flowFilm(t);
+  putInEdit(film, ['s1-1']);
+  const timeline = film.fake.timelines.get('forest');
+  timeline.audioTracks = [{ id: 'voice', clips: timeline.videoTracks[0].clips }];
+  const title = '/assets/forest/images/title.png';
+  film.fake.media.set(title, Buffer.from('title'));
+  timeline.videoTracks[0].clips = [{ id: 'title', sourceUrl: title, startTime: 0, trimOutSeconds: 2 }];
+  const { notInEdit } = await film.fails('export.nothing_ready', ['export', 'draft']);
+  assert.deepEqual(names(notInEdit), ['Forest', 'River']);
+  nothingChanged(film);
+});
+
+test('every export that writes a file waits for the film prerequisites', async (t) => {
+  const film = await flowFilm(t, { record: setupRecord() });
+  putInEdit(film, ['s1-1', 's2-1']);
+  const out = path.join(film.fake.progressDir, 'film.edl');
+  for (const mode of ['draft', 'edl', 'xml', 'film']) {
+    const refusal = await film.fails('flow.step_missing', ['export', mode], {}, ['--out', out]);
+    assert.deepEqual(refusal.missing.map(({ flowStep }) => flowStep), [2], mode);
+  }
+  assert.equal(existsSync(out), false);
+  assert.ok((await film.ok(['export', 'check'])).scenes);
   nothingChanged(film);
 });
 

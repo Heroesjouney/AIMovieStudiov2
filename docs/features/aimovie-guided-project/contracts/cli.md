@@ -713,6 +713,8 @@ The kind follows from the operation. Image work with at least one reference imag
 
 ## 7. Finished film and draft
 
+Every export that writes a result needs steps 2–5 to be settled. `export check` remains available to inspect the edit.
+
 `export check` also returns `scenes`: `{"ready", "unfinished", "empty", "notInEdit", "leftOut", "unready"}`, each a list of scene references. `unfinished` entries also have their `missing` steps. `unready` lists clips instead, as in `export.draft_holds_unready`.
 
 ### `export film`
@@ -729,7 +731,7 @@ A verified film is recorded with its scenes and finishes step 10. If the check o
 
 ### `export draft`
 
-Works as soon as one scene is ready and has something to show. The result adds `leftOutScenes`: scenes that are not in the draft. A draft never finishes step 10 and skips nothing.
+Works as soon as the edit has a picture clip of at least one ready scene. The result adds `leftOutScenes`: scenes that are not shown in the draft. A draft never finishes step 10 and skips nothing.
 
 | Code | When |
 |---|---|

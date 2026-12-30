@@ -18,6 +18,14 @@ const prompt = { prompt: 'Fog' };
 const edit = (clips) => ({ body: { videoTracks: [{ id: 'v1', clips }], audioTracks: [] } });
 const clip = (shot) => ({ id: 'clip-' + shot, sourceId: shot, sourceUrl: `/assets/forest/shots/${shot}/take.mp4`, startTime: 0 });
 
+test('scene-wide skips cannot substitute for a saved scene in shared editing', async (t) => {
+  const film = await localFilm(t);
+  const refused = await film.fails('flow.step_missing', ['call', 'save_timeline'], edit([]));
+  assert.deepEqual(numbers(refused), [6]);
+  assert.equal(refused.missing[0].canSkip, false);
+  assert.deepEqual(changes(film), []);
+});
+
 test('work of steps 6 to 10 that jumps ahead is refused every time, and the studio receives nothing', async (t) => {
   for (const [upTo, command, input, missing] of [
     [4, ['call', 'create_scene'], { body: { name: 'Lake' } }, [5]],

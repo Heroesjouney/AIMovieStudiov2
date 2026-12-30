@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
-const { localStudio, saveFilm } = require('./helpers/film.cjs');
+const { localStudio, readyScene, saveFilm } = require('./helpers/film.cjs');
 const { planStep, projectKey } = require('./helpers/journals.cjs');
 
 const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
@@ -18,6 +18,7 @@ async function fixture(t, { audio = false } = {}) {
   const fake = await startFakeStudio(localStudio);
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
+  if (audio) readyScene(fake);
   fake.shots.set(project.id, new Map([['opening', { id: 'opening', project_id: project.id, video_takes: [] }]]));
   const now = project.created_at;
   const operation = audio ? 'start_audio_job' : 'generate_shot_video';
@@ -128,6 +129,7 @@ test('a turnaround sheet is checked with the driver that makes it', async (t) =>
 for (const saved of [true, false]) {
   test('a sound that finishes at once ' + (saved ? 'is saved' : 'without a file is a known failure'), async (t) => {
     const film = await localFilm(t, { steps: [step(1, 'sound_saved')] });
+    readyScene(film.fake);
     const file = '/assets/forest/audio/one/voice.wav';
     film.fake.respond('start_audio_job_api_audio_job_post', () => {
       if (saved) film.fake.media.set(file, Buffer.from('voice'));
@@ -292,6 +294,7 @@ test('an image with special characters in its name is collected later with its d
 
 test('a sound with a special character in its name is found', async (t) => {
   const film = await localFilm(t, { steps: [step(1, 'sound_saved')] });
+  readyScene(film.fake);
   const audio_url = '/assets/forest/audio/j/Line #2, 50%?.wav';
   film.fake.media.set('/assets/forest/audio/j/' + encodeURIComponent('Line #2, 50%?.wav').replace('%2C', ','), Buffer.from('voice'));
   film.fake.respond('start_audio_job_api_audio_job_post', () => ({ job_id: 'j', status: 'processing' }));
@@ -326,6 +329,7 @@ test('a take that the studio left at the provider is reported and not offered ag
 
 test('the studio’s own reason for a failure is passed on', async (t) => {
   const film = await localFilm(t);
+  readyScene(film.fake);
   openShot(film, { frame_image_path: '/assets/f.png' });
   const video = [['job', 'generate_shot_video'], { body: { shot_id: 'opening', prompt: 'Fog' } }];
   film.fake.scriptJob([{ status: 'failed', error_message: 'Out of memory' }]);

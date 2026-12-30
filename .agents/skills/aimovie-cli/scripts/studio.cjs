@@ -2891,7 +2891,8 @@ async function finishRender(holder, job, intent, once = false) {
 // Ties each clip of the edit to the scene of its shot and says which scenes can be exported.
 async function readExportScenes({ project, data, timeline }) {
   const { facts, state } = await readState(project, data);
-  const clips = editClips(timeline).map((clip) => ({ clipId: clip.id, name: clip.name ?? clip.id,
+  const audioClips = new Set((timeline?.audioTracks ?? []).flatMap((track) => track.clips ?? []));
+  const clips = editClips(timeline).map((clip) => ({ clipId: clip.id, name: clip.name ?? clip.id, audio: audioClips.has(clip),
     sceneId: clipShot(clip, facts.studio.shots, data?.shots)?.scene_id }));
   work = { project, facts, state };
   return flow.exportScenes(facts, state, clips);
@@ -2904,10 +2905,10 @@ async function scenesReady(mode, scenes, data) {
     const { intake } = await readIntake(facts);
     refuse('flow.intake_needed', 'This film was started earlier. Sort out its steps first', { intake });
   }
+  const missing = flow.missingSteps(state, 6);
+  if (missing.length) refuseMissing(work, 10, null, missing);
   const { ready, unfinished, empty, notInEdit, leftOutInEdit, unready } = scenes;
   if (mode === 'film') {
-    const missing = flow.missingSteps(state, 6);
-    if (missing.length) refuseMissing(work, 10, null, missing);
     if ([unfinished, empty, notInEdit, leftOutInEdit, unready].some((list) => list.length)) {
       refuse('export.scenes_not_ready', 'Some scenes are not ready for the finished film',
         { unfinished, empty, notInEdit, leftOutInEdit, unready });

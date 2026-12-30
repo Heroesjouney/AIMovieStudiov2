@@ -128,7 +128,7 @@ test('scene references and uploaded sound can complete their matching steps', as
   assert.equal(recorded[1].links.path, audioPath);
 });
 
-const { localFilm, step, stepId } = require('./helpers/film.cjs');
+const { localFilm, readyScene, step, stepId } = require('./helpers/film.cjs');
 
 function filmShot(film, extra = {}) {
   const shot = { id: 'opening', project_id: 'forest', scene_id: 'scene', name: 'Opening', video_takes: [], ...extra };
@@ -295,6 +295,7 @@ const states = async (film) => (await film.read()).plan.steps.map(({ status }) =
 test('clips added one by one complete their own steps and reopen no other', async (t) => {
   const film = await localFilm(t, { steps: ['a', 'b', 'c'].map((shotId, index) =>
     step(index + 1, 'clips_in_edit', { links: { shotId } })) });
+  readyScene(film.fake);
   film.fake.shots.set('forest', new Map(['a', 'b', 'c', 'x'].map((id) => [id, { id, video_takes: [] }])));
   const clips = [];
   for (const [index, shotId] of ['a', 'b', 'c'].entries()) {
@@ -312,6 +313,7 @@ test('clips added one by one complete their own steps and reopen no other', asyn
 test('a changed clip reopens only its own step', async (t) => {
   const film = await localFilm(t, { steps: ['a', 'b'].map((shotId, index) =>
     step(index + 1, 'clips_in_edit', { links: { shotId } })) });
+  readyScene(film.fake);
   film.fake.shots.set('forest', new Map(['a', 'b'].map((id) => [id, { id, video_takes: [] }])));
   await film.ok(['call', 'save_timeline'], editOf(clip('1', 'a', 0)));
   await film.ok(['call', 'save_timeline'], editOf(clip('1', 'a', 0), clip('2', 'b', 2)));

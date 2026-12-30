@@ -231,7 +231,7 @@ function sceneState(facts, scene) {
   const steps = Object.fromEntries(sceneSteps.map((number) => [number, step(needs[number], skipped(number))]));
   const flowStep = sceneSteps.find((number) => steps[number].state === 'open') ?? null;
   return {
-    ...scene, leftOut: Boolean(journal?.flow?.leftOutScenes?.some((entry) => matches(entry.scene))),
+    ...scene, saved, leftOut: Boolean(journal?.flow?.leftOutScenes?.some((entry) => matches(entry.scene))),
     flowStep, needs: flowStep ? steps[flowStep].needs : [], steps,
     skipped: sceneSteps.filter((number) => steps[number].state === 'skipped'),
   };
@@ -297,7 +297,11 @@ function openBefore(scene, flowStep) {
 // Sound and editing need only a saved scene whose video step is settled, as an export does.
 function waitsBefore(scene, flowStep) {
   const open = openBefore(scene, flowStep);
-  return flowStep === 10 && scene.steps[9].state !== 'open' ? open.filter((entry) => entry.flowStep === 6) : open;
+  if (flowStep !== 10) return open;
+  const sceneWork = scene.steps[9].state !== 'open' ? [] : open.filter((entry) => entry.flowStep !== 6);
+  if (scene.saved) return sceneWork;
+  const missing = missingStep(6, [{ reason: 'scene_not_saved' }], scene.name ? sceneName(scene) : null);
+  return [{ ...missing, canSkip: false, extents: [] }, ...sceneWork];
 }
 
 // The unsettled steps that work of a step waits for. Work for a scene looks only at that scene. Work without
@@ -348,7 +352,8 @@ function intakeSteps(facts, edited = new Set()) {
 // A scene is ready when its video step is settled and there is something to show.
 function exportScenes(facts, state, clips) {
   const { journal, studio } = facts;
-  const inEdit = new Set(clips.map(({ sceneId }) => sceneId).filter(Boolean));
+  const inEdit = new Set(clips.filter(({ audio }) => !audio).map(({ sceneId }) => sceneId).filter(Boolean));
+  const used = new Set(clips.map(({ sceneId }) => sceneId).filter(Boolean));
   const edited = ({ sceneId }) => inEdit.has(sceneId);
   const settled = (scene) => scene.steps[9].state !== 'open';
   const shows = (scene) => edited(scene) || sceneShots(facts, scene.sceneId).some((shot) =>
@@ -366,7 +371,7 @@ function exportScenes(facts, state, clips) {
       .map((scene) => ({ ...named([scene])[0], missing: openBefore(scene, 10) })),
     empty: named(state.counted.filter((scene) => settled(scene) && !shows(scene))),
     notInEdit: named(ready.filter((scene) => !edited(scene))),
-    leftOut: named(left), leftOutInEdit: named(left.filter(edited)),
+    leftOut: named(left), leftOutInEdit: named(left.filter(({ sceneId }) => used.has(sceneId))),
     notInDraft: named(state.scenes.filter((scene) => scene.inPlan && !edited(scene))), unready,
   };
 }
