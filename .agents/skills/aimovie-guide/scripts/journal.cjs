@@ -1071,12 +1071,12 @@ function publicReservation({ id, session, startedAt, stepId, objects }) {
 
 function requireConsent(data, input) {
   if (!input.kind) return null;
-  const { kind, operation, modelId, object: target, loses = [], count = 1 } = input;
+  const { kind, operation, modelId, object: target, loses = [], count = 1, cost } = input;
   const match = findConsent(data, input);
   const consent = { kind, operation, items: [{ object: target, loses, agreed: count }] };
   if (kind === 'paid') consent.modelId = modelId;
   check(match.item, kind === 'paid' ? 'This generation costs money and needs consent' : 'Replacing work needs consent',
-    'consent.required', { consent, reasons: match.reasons, mayBeSentAgain: kind === 'paid' }, 2);
+    'consent.required', { consent, ...(cost ? { cost } : {}), reasons: match.reasons, mayBeSentAgain: kind === 'paid' }, 2);
   return match;
 }
 

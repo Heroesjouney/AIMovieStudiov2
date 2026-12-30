@@ -7,6 +7,7 @@ const path = require('node:path');
 const { startFakeStudio } = require('./fake-studio.cjs');
 const { storyboardVersion } = require('../../../.agents/skills/aimovie-guide/scripts/flow.cjs');
 const { at, filmPlan, flowJournal, legacyJournal, planReferenceId, planSceneId, planStep, projectKey } = require('./journals.cjs');
+const { studioDrivers } = require('./models.cjs');
 const { passedRecord } = require('./setup-records.cjs');
 
 const studio = path.join(__dirname, '../../../.agents/skills/aimovie-cli/scripts/studio.cjs');
@@ -16,19 +17,15 @@ const project = { id: 'forest', name: 'Forest', created_at: date };
 const key = projectKey(project.id);
 const stepId = (number) => 'step-00000000-0000-4000-8000-' + String(number).padStart(12, '0');
 
-const localStudio = {
-  drivers: {
-    image: [
-      { driver_id: 'qwen_image', category: 'local' },
-      { driver_id: 'qwen_image_edit', category: 'local', max_reference_images: 3 },
-      { driver_id: 'qwen_multiangle', category: 'local' },
-    ],
-    video: [{ driver_id: 'ltx_video_2_3', category: 'local' }],
-    audio: [{ driver_id: 'chatterbox_tts', category: 'local' }],
-  },
-  comfyConfig: { url: 'http://127.0.0.1:8188', is_remote: false },
-};
-const remoteStudio = { ...localStudio, comfyConfig: { url: 'http://render.example:8188', is_remote: true } };
+const localStudio = { drivers: studioDrivers, comfyConfig: { is_remote: false }, engine: true };
+const remoteStudio = { ...localStudio, comfyConfig: { is_remote: true } };
+
+// The models that the usual test film works with. All of them have produced something on this computer before.
+const filmModels = { image: 'qwen_image', image_with_references: 'qwen_image_edit', camera_angles: 'qwen_multiangle',
+  image_description: 'qwen_vl_caption', video: 'ltx_video_2_3', video_retake: 'ltx_video_2_3', long_take: 'ltx_video_2_3',
+  voice: 'chatterbox_tts' };
+const workingRecord = () => ({ ...passedRecord(), confirmedModels: [...new Set([...Object.values(filmModels), 'z_image', 'minimax_h3'])]
+  .map((modelId) => ({ modelId, at, operation: 'generate_image' })) });
 
 function step(number, check, overrides = {}) {
   return planStep(stepId(number), [], { status: 'todo', criterion: { text: 'Check ' + check, check }, ...overrides });
@@ -38,11 +35,12 @@ function step(number, check, overrides = {}) {
 const openFlow = () => ({
   openedAt: at, idea: { description: 'A quiet forest', at, words: 'Yes' },
   skips: [5, 6, 7, 8, 9].map((flowStep) => ({ flowStep, extent: 'film', at, words: 'Skip it' })),
+  models: Object.entries(filmModels).map(([kind, modelId]) => ({ kind, modelId, at, words: 'This one' })),
 });
 
 // Saves the journal of the test film on a computer whose studio check has passed.
 async function saveFilm(fake, journal) {
-  await writeFile(path.join(fake.progressDir, 'setup.json'), JSON.stringify(passedRecord()));
+  await writeFile(path.join(fake.progressDir, 'setup.json'), JSON.stringify(workingRecord()));
   if (journal === null) return;
   const folder = path.join(fake.progressDir, key);
   await mkdir(folder);
@@ -95,7 +93,7 @@ async function localFilm(t, { studio: config = localStudio, journal, steps } = {
 
 // A film in the flow with the scenes Forest (s1) and River (s2), whose steps are finished up to `upTo`.
 // Everything the steps need exists in the studio: the fox in the library, shots, frames, and takes.
-async function flowFilm(t, { upTo = 9, shotsPerScene = 1, journal = {}, record = passedRecord(), studio: config } = {}) {
+async function flowFilm(t, { upTo = 9, shotsPerScene = 1, journal = {}, record = workingRecord(), studio: config } = {}) {
   const words = 'Good';
   const names = { s1: 'Forest', s2: 'River' };
   const done = (step) => upTo >= step;
@@ -142,4 +140,4 @@ async function flowFilm(t, { upTo = 9, shotsPerScene = 1, journal = {}, record =
     asset: (id) => rows(fake.assets).get(id), review: (input) => film.ok(['review'], input) };
 }
 
-module.exports = { date, flowFilm, key, localFilm, localStudio, project, remoteStudio, saveFilm, step, stepId };
+module.exports = { date, workingRecord, flowFilm, key, localFilm, localStudio, project, remoteStudio, saveFilm, step, stepId };

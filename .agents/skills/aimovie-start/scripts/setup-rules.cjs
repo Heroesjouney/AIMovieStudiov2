@@ -597,7 +597,9 @@ function confirmedHere(record, generations = []) {
       confirmed.add(consent.items.find((item) => item.model === model).studioModelId);
     }
   }
-  for (const row of generations) if (row.status === 'completed' && text(row.modelId)) confirmed.add(row.modelId);
+  for (const row of generations) {
+    if (row.status === 'completed' && text(row.modelId) && !row.elsewhere) confirmed.add(row.modelId);
+  }
   return confirmed;
 }
 

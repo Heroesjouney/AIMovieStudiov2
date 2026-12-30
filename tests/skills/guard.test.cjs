@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
-const { key, saveFilm } = require('./helpers/film.cjs');
+const { key, localStudio, saveFilm } = require('./helpers/film.cjs');
 
 const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
 const progress = path.join(__dirname, '../../.agents/skills/aimovie-guide/scripts/progress.cjs');
@@ -10,7 +10,7 @@ const pending = ['generate_shot_video_api_shots_video_post', 'create_shot_api_sh
   'delete_shot_api_shots__project_id___shot_id__delete', 'update_shot_api_shots__project_id___shot_id__put'];
 
 async function setup(t) {
-  const fake = await startFakeStudio();
+  const fake = await startFakeStudio(localStudio);
   t.after(() => fake.stop());
   const project = { id: 'forest', name: 'Night Forest', created_at: '2026-12-28T12:00:00Z' };
   fake.projects.set(project.id, project);

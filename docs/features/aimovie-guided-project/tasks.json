@@ -375,7 +375,7 @@
         "tests/skills/consent.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/17-models-in-work.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T18",

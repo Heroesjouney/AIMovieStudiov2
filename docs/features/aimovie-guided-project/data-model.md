@@ -374,10 +374,10 @@ Computed at every check from the journal, the setup record, and the studio, and 
 | Step 10 finished | `finishedExport.sceneIds` contains every planned scene. A file that the director later moved does not reopen the step |
 | Skipped | Not finished, and an entry in `skips` for this scene or the whole film |
 | Planned scenes | `plan.scenes`, or every studio scene if there is no such list; minus `leftOutScenes` |
-| Confirmed model | In `confirmedModels`; or in an old `models.*.confirmation`; or in an old test that succeeded; or a completed row with this `modelId` in any journal's `generations` |
+| Confirmed model | In `confirmedModels`; or in an old `models.*.confirmation`; or in an old test that succeeded; or a completed row with this `modelId` in any journal's `generations`, unless the row has `elsewhere: true` |
 | Current step | First step that is neither finished nor skipped, for the film and after its plan for each scene |
 
-If the tool stops between saving a result in the journal and in `confirmedModels`, the journal row still confirms the model. Older films therefore need no conversion.
+If the tool stops between saving a result in the journal and in `confirmedModels`, the journal row still confirms the model. Older films therefore need no conversion. A row gets `elsewhere: true` when the engine was not on this computer, or its address could not be read, so that this rule does not confirm a model that worked somewhere else.
 
 ## Write protection
 

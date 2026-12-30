@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs", ".agents/skills/ai
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T17 — Use only models the director chose, and confirm them by real results
@@ -142,11 +142,11 @@ The kind follows from the operation. Image work with at least one reference imag
 
 ## Checklist
 
-- [ ] `policy.cjs`: remove `defaultModels`; keep the list of free models. `studio.cjs` line `defaultModels[operation]` in `main` needs another test for generation
-- [ ] `studio.cjs`: find the kind of work, choose the model in the given order, and run the model checks before the inputs and consent
-- [ ] `studio.cjs`: the command `models`, and the options `--model`, `--kind`, and `--first-use-told`
-- [ ] `studio.cjs`: after the journal has the result, confirm the local model in the setup record; never hold both locks
-- [ ] `studio.cjs`: store a library image without the automatic description until its model is chosen for the film
+- [x] `policy.cjs`: remove `defaultModels`; keep the list of free models. `studio.cjs` line `defaultModels[operation]` in `main` needs another test for generation
+- [x] `studio.cjs`: find the kind of work, choose the model in the given order, and run the model checks before the inputs and consent
+- [x] `studio.cjs`: the command `models`, and the options `--model`, `--kind`, and `--first-use-told`
+- [x] `studio.cjs`: after the journal has the result, confirm the local model in the setup record; never hold both locks
+- [x] `studio.cjs`: store a library image without the automatic description until its model is chosen for the film
 
 ## Edge cases
 
@@ -162,9 +162,9 @@ The kind follows from the operation. Image work with at least one reference imag
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/models-in-work.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] a search of the scripts finds no default model
-- [ ] each code in the table above has a test
-- [ ] a skip or a recorded model never replaces consent for paid work
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/models-in-work.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] a search of the scripts finds no default model
+- [x] each code in the table above has a test
+- [x] a skip or a recorded model never replaces consent for paid work
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

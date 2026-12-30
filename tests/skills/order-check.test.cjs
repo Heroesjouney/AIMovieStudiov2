@@ -95,7 +95,7 @@ test('the purpose of an image or a sound must be clear', async (t) => {
   assert.deepEqual((await film.fails('flow.purpose_unclear', ['job', 'start_audio_job'], sound)).choices, ['video', 'sound']);
   assert.equal((await film.fails('flow.purpose_unclear', ['job', 'start_audio_job'], sound, ['--for', 'video'])).needsScene, true);
   assert.deepEqual(changes(film), []);
-  const flags = ['--submit-only', '--for', 'video', '--scene', 's2'];
+  const flags = ['--submit-only', '--for', 'video', '--scene', 's2', '--kind', 'voice'];
   await film.ok(['job', 'start_audio_job'], sound, flags);
   assert.equal((await film.read()).flow.lastScene.sceneId, 's2');
   const drawn = await flowFilm(t);
@@ -127,12 +127,11 @@ test('handed-over material is stored before its step, without a link to any scen
   const file = path.join(film.fake.progressDir, 'lamp.png');
   await writeFile(file, 'lamp');
   film.fake.respond('upload_image_api_assets_images_upload_post', () => ({ image_url: '/assets/forest/images/lamp.png' }));
-  film.fake.respond('upload_asset_api_assets_upload_post', () => ({ id: 'lamp', primary_image: null }));
   const image = await film.ok(['call', 'upload_image'], { form: { file } });
   assert.deepEqual([image.outcome, image.usedAtStep, image.position.flowStep], ['done', 8, 4]);
   const asset = await film.ok(['call', 'upload_asset'], { form: { file, asset_type: 'prop', name: 'Lamp' } });
   assert.equal(asset.usedAtStep, 7);
-  assert.equal(changes(film).length, 2);
+  assert.deepEqual([film.fake.assets.get('forest').size, film.fake.scenes.get('forest')?.size ?? 0], [1, 0]);
   assert.equal((await film.read()).flow.lastScene, undefined);
 });
 

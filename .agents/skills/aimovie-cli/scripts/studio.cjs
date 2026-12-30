@@ -8,8 +8,9 @@ const execFileAsync = promisify(execFile);
 const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
 const flow = require('../../aimovie-guide/scripts/flow.cjs');
-const { readRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { captionModel, captionedOperations, classify, defaultModels, isFree, operationClasses, stepOf } = require('./policy.cjs');
+const { confirmedHere, confirmModel, readRecord, updateRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
+const { captionModel, captionedOperations, classify, fixedModels, isFree, kindOfWork, mainKind, operationClasses, runsHere, stepOf } =
+  require('./policy.cjs');
 const path = require('node:path');
 const { isDeepStrictEqual, parseArgs } = require('node:util');
 const { pipeline } = require('node:stream/promises');
@@ -18,7 +19,7 @@ const { loadStudio, edit, sample, catalog } = require('./editor.cjs');
 
 const {storyboard} = require('./storyboard.cjs');
 const usage = [
-  'studio.cjs films | project | review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
+  'studio.cjs models | films | project | review | confirm | overview | link | duplicate | breakdown | regenerate | shot | clip',
   'studio.cjs intake | match | storyboard-answer | no-references',
   'studio.cjs export check | export film | export draft | export edl | export xml',
   'studio.cjs routes [filter] | schema OP | call OP | job OP | resume | finish',
@@ -38,6 +39,8 @@ const usage = [
   'storyboard-answer: {project_id, scene_id, version, approved, words}. no-references: {project_id, scene_id, words}',
   'intake: {project_id, answers:[{flow_step, scene:{scene_id}, answer:"skip|now|finished", extent, ...}], words}',
   'Plan: --plan-scene ID or --plan-reference ID when saving a scene or library item, or none for work outside the plan',
+  'models: {project_id, kind}, both optional. Model of one result: the field of the operation, or --model ID',
+  'Sound: --kind voice|music|sound_effects. --first-use-told after the director heard of the first use of a model',
   'Purpose: --for reference|frame|video|sound and --scene ID, when the operation does not say what the result is for',
   'Options: --base http://127.0.0.1:8001 --timeout 3600 --interval 3 --out FILE --offline (routes/schema)'
 ].join('\n');
@@ -53,13 +56,13 @@ const inputFields = {
   timeline: ['actions'], previs: ['actions'], sample: ['actions', 'frame'], capture: ['actions'],
   intake: ['answers', 'words'], match: ['scenes', 'references'], 'no-references': ['scene_id', 'words'],
   'storyboard-answer': ['scene_id', 'version', 'approved', 'words'],
-  films: [], project: ['name', 'description', 'key', 'revision', 'words'],
+  models: ['kind'], films: [], project: ['name', 'description', 'key', 'revision', 'words'],
   presets: ['section', 'angle', 'next_angle', 'used'], download: ['url'], routes: [], schema: [], health: [],
 };
 const options = Object.fromEntries(['input','json','project','base','out','timeout','interval','session','step','for','scene',
-  'plan-scene','plan-reference']
+  'plan-scene','plan-reference','model','kind']
   .map(name => [name, {type:'string'}]));
-for (const name of ['preview','submit-only','help','offline','once']) options[name] = {type:'boolean'};
+for (const name of ['preview','submit-only','help','offline','once','first-use-told']) options[name] = {type:'boolean'};
 const {values: flags, positionals: [command, operation, ...extra]} =
   parseArgs({options, allowPositionals:true});
 const origin = new URL(flags.base || process.env.AIMOVIE_URL || 'http://127.0.0.1:8001');
@@ -69,6 +72,7 @@ const secrets = [];
 const routes = new Map();
 let schemas;
 let lastMutation;
+let lastModel;
 // The film that this command changes, with the state of its steps before the first change.
 let work;
 
@@ -319,21 +323,56 @@ async function activeFilm(projectId, known) {
   return { project, data };
 }
 
-function modelFor(name, op, query, body) {
-  if (!defaultModels[name]) return undefined;
-  if (name === 'start_audio_job') {
-    body.generator ??= defaultModels[name];
-    return body.generator;
+const isGeneration = (name) => ['generation', 'longTake'].includes(operationClasses[name]);
+
+// Where an operation takes its model, or null when the studio always uses the same one.
+function modelField(name, op, query, body) {
+  if (name === 'start_audio_job') return { owner: body, field: 'generator' };
+  if (op.body?.properties?.model_id && object(body)) return { owner: body, field: 'model_id' };
+  return op.parameters.some(({ name: field, in: place }) => field === 'model_id' && place === 'query')
+    ? { owner: query, field: 'model_id' } : null;
+}
+
+function namedModel(place) {
+  const own = place?.owner[place.field];
+  check(!own || !flags.model || own === flags.model, 'The call and --model name different models');
+  return own ?? flags.model;
+}
+
+// The film's model for exactly this kind of work, otherwise its main image or video model.
+function filmModel(data, kind) {
+  const find = (wanted) => data?.plan?.models?.[wanted] ?? data?.flow?.models?.find((entry) => entry.kind === wanted)?.modelId;
+  return find(kind) ?? find(mainKind[kind]);
+}
+
+const describesImages = (data) => data?.flow?.models?.some(({ kind, modelId }) =>
+  kind === 'image_description' && modelId === captionModel) ?? false;
+
+// Chooses the model of a generation. There is no default: without a choice the director is asked.
+async function workModel(name, kind, named, data) {
+  const { engine, models } = await modelCatalogue();
+  const fixed = fixedModels[name];
+  const able = models.filter(({ modelId, kinds }) => kinds.includes(kind) && (!fixed || modelId === fixed));
+  const modelId = named ?? filmModel(data, kind);
+  if (!modelId) refuse('model.not_chosen', 'No model is chosen for this kind of work', { kind, models: able });
+  const model = models.find((entry) => entry.modelId === modelId);
+  if (!able.includes(model)) {
+    const reason = !model ? 'unknown_to_studio' : fixed ? 'one_fixed_model'
+      : kind === 'image_with_references' && !model.maxReferences ? 'no_reference_images' : 'other_kind_of_work';
+    refuse('model.cannot_do', 'This model cannot do this work', { kind, modelId, reason, models: able });
   }
-  if (op.body?.properties?.model_id && object(body)) {
-    body.model_id ??= defaultModels[name];
-    return body.model_id;
+  if (operationClasses[name] === 'longTake' && model.needsConsent) {
+    refuse('generation.paid_long_take', 'Use separate clips for this model', { model_id: modelId });
   }
-  if (op.parameters.some(({ name, in: place }) => name === 'model_id' && place === 'query')) {
-    query.model_id ??= defaultModels[name];
-    return query.model_id;
+  if (model.local) {
+    if (engine !== 'running') refuse('engine.not_responding', 'The generation engine does not answer', { modelId });
+    const { installed, confirmed, starter, install } = model;
+    if (installed === 'no') refuse('model.not_installed', 'Files of this model are missing', { modelId, starter, install });
+    if (!confirmed && !flags['first-use-told']) {
+      refuse('model.first_use', 'This model has produced nothing on this computer yet. Tell the director first', { modelId });
+    }
   }
-  return defaultModels[name];
+  return { ...model, able };
 }
 
 const uploadFolders = { upload_audio_reference: 'audio_references', upload_foley_video: 'foley_videos' };
@@ -528,13 +567,8 @@ async function projectNameAvailable(name) {
   }
 }
 
-function storyboardLimit(model, drivers) {
-  if (model === 'qwen_image_edit') return 3;
-  const found = drivers.image?.find(({ driver_id }) => driver_id === model);
-  return Number.isSafeInteger(found?.max_reference_images) ? found.max_reference_images : null;
-}
-
-async function checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId }) {
+// Every image that the studio adds to a frame: the scene's establishing frame, linked assets, and those in the call.
+async function frameReferences(projectId, args, { startingShot, sceneId }) {
   const shotId = args.body?.shot_id;
   const shot = !startingShot && shotId ? await readFilmObject(projectId, { type: 'shot', id: shotId }) : null;
   const sceneKey = shot?.scene_id ?? sceneId;
@@ -556,14 +590,13 @@ async function checkReferences(projectId, args, modelId, drivers, { startingShot
     check(image, 'A linked asset has no reference image: ' + (entry.asset_name ?? entry.asset_id));
     return image;
   }));
-  const references = [...new Set([scene?.establishing_frame_path, ...images, ...(args.body?.reference_image_paths ?? [])].filter(Boolean))];
-  const limit = storyboardLimit(modelId, drivers);
-  if (limit !== null && references.length > limit) {
-    const models = (drivers.image ?? []).map(({ driver_id }) => driver_id)
-      .filter((candidate) => (storyboardLimit(candidate, drivers) ?? -1) >= references.length);
-    refuse('generation.references_exceed_model', 'This model cannot use all of the shot references',
-      { references, limit, models: [...new Set(models)] });
-  }
+  return [...new Set([scene?.establishing_frame_path, ...images, ...(args.body?.reference_image_paths ?? [])].filter(Boolean))];
+}
+
+function checkReferences(references, { maxReferences: limit, able }) {
+  if (references.length <= limit) return;
+  refuse('generation.references_exceed_model', 'This model cannot use all of the shot references',
+    { references, limit, models: able.filter((model) => model.maxReferences >= references.length).map(({ modelId }) => modelId) });
 }
 
 const videoJobs = ['generate_shot_video', 'generate_retake', 'generate_long_take'];
@@ -781,7 +814,7 @@ async function printWork(result) {
   print(work && object(result) ? { ...result, ...await flowResult() } : result);
 }
 
-async function guard(name, op, args, modelId, { startingShot = false, assetToSave, sceneId, shotId, continuation, outsidePlan = false, record } = {}) {
+async function guard(name, op, args, named, { startingShot = false, assetToSave, sceneId, shotId, continuation, outsidePlan = false, record } = {}) {
   const base = operationClasses[name] ?? 'unknown';
   if (base === 'unknown') refuse('operation.unclassified', 'This operation has no policy', { operation: name });
   if (base === 'read') return null;
@@ -794,8 +827,6 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
   }
 
   const generation = ['generation', 'longTake'].includes(base);
-  let free = false;
-  let drivers;
   const projectId = args.project_id ?? args.path?.project_id ?? args.query?.project_id
     ?? args.body?.project_id ?? args.form?.project_id;
   if (base === 'jobCheck' && !projectId) {
@@ -825,15 +856,16 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     : await previousState(name, projectId, objects, project);
   const place = await checkOrder(name, args, { project, data }, { before, sceneId, shotId, record });
   const step = outsidePlan ? null : workStep(data, name, objects, args.body, before);
+  let model;
   if (generation) {
-    const [catalog, comfyConfig] = await Promise.all([call('get_all_drivers'), call('get_comfy_config')]);
-    drivers = catalog;
-    free = isFree(modelId, drivers, comfyConfig);
-    if (base === 'longTake' && !free) {
-      refuse('generation.paid_long_take', 'Use separate clips for this model', { model_id: modelId });
-    }
+    const references = name === 'generate_shot_frame' ? await frameReferences(projectId, args, { startingShot, sceneId })
+      : name === 'generate_image' ? args.body ?? [] : [];
+    const kind = kindOfWork(name, { references, sound: flags.kind });
+    check(kind, 'Say what the sound is with --kind voice, music, or sound_effects');
+    model = await workModel(name, kind, named, data);
+    if (name === 'generate_shot_frame') checkReferences(references, model);
   }
-  if (name === 'generate_shot_frame') await checkReferences(projectId, args, modelId, drivers, { startingShot, sceneId });
+  const modelId = model?.modelId;
   if (continuation) {
     assertAvailable(data, { session, objects: [{ type: 'shot', id: continuation }] });
   }
@@ -856,17 +888,19 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
       ...(name === 'delete_project' ? (data?.reservations ?? []).flatMap((entry) => entry.objects) : [])]
       .filter((item, index, all) => all.findIndex(({ type, id }) => type === item.type && id === item.id) === index);
   }
-  const remoteCaption = captionedOperations.has(name) && !await runsLocally(captionModel);
-  const kind = remoteCaption || (generation && !free) ? 'paid' : losses.length ? 'loss' : undefined;
+  const described = captionedOperations.has(name) && describesImages(data);
+  const remoteCaption = described && !await runsLocally(captionModel);
+  const kind = remoteCaption || model?.needsConsent ? 'paid' : losses.length ? 'loss' : undefined;
   const count = kind === 'paid' && name === 'generate_camera_angles' ? Math.max(1, args.body?.angles?.length ?? 0)
     : kind === 'paid' && name === 'generate_turnaround_sheet' ? 4 : 1;
   const request = { key: data?.key, ...project, kind, modelId: remoteCaption ? captionModel : modelId, stepId: step?.id ?? null,
-    object: target, objects: affected, operation: name, loses: losses, session, count };
+    object: target, objects: affected, operation: name, loses: losses, session, count,
+    ...(kind === 'paid' ? { cost: remoteCaption || model.local ? 'not_proven_free' : 'cloud' } : {}) };
   if (!kind && !generation) {
     const several = await shotsState(name, projectId, args);
     const changed = several?.shots?.map(({ id }) => id) ?? (several ? movedShots(several.shotIds, args.body) : []);
     assertAvailable(data, { ...request, objects: [...affected, ...changed.map((id) => ({ type: 'shot', id }))] });
-    return { project, data, step, before, objects, several, ...place };
+    return { project, data, step, before, objects, several, described, ...place };
   }
   if (!data) {
     journal.requireConsent({ consents: [] }, request);
@@ -876,7 +910,7 @@ async function guard(name, op, args, modelId, { startingShot = false, assetToSav
     request.key = created.key;
   }
   const reserved = journal.reserve(request);
-  return { project, data, step, before, objects, ...place, continuation, consented: { object: target, count },
+  return { project, data, step, before, objects, ...place, modelId, described, continuation, consented: { object: target, count },
     key: reserved.key, reservation: reserved.reservation };
 }
 
@@ -1106,7 +1140,7 @@ async function recordMutation(name, args, decision, result) {
     let snapshot;
     if (step) {
       const linked = { ...step, links: { ...step.links, ...links } };
-      snapshot = { ...await stepSnapshot(projectId, linked, read), awaitsDescription: captionedOperations.has(name) };
+      snapshot = { ...await stepSnapshot(projectId, linked, read), awaitsDescription: decision.described };
       confirmed = !name.startsWith('delete_') && !confirmationFailure(linked, snapshot, data);
     }
     const match = decision.planMatch && target?.id ? planMatch(decision.planMatch, target.id) : null;
@@ -1174,9 +1208,12 @@ async function call(name, args = {}, internal = {}) {
       target.project_id = args.project_id;
     }
   }
-  const modelId = modelFor(name, op, query, body);
   validateFields(params, pathParams.map(p=>p.name), pathParams.map(p=>p.name));
   validateFields(query, queryParams.map(p=>p.name), queryParams.filter(p=>p.required).map(p=>p.name));
+  const place = isGeneration(name) ? modelField(name, op, query, body) : null;
+  const named = isGeneration(name) ? namedModel(place) : undefined;
+  check(isGeneration(name) || !flags.model || internal.skipGuard || internal.permit || operationClasses[name] === 'read',
+    'This operation uses no model');
   let url = op.url.replace(/\{(\w+)\}/g, (_, key) => {
     const value = params[key];
     if (key === 'filename' && /^(get_waveform|get_video_thumbnails|delete_image|delete_video)$/.test(name))
@@ -1234,17 +1271,28 @@ async function call(name, args = {}, internal = {}) {
     return {...config, has_auth_token:!!auth_token};
   }
   const normalized = { ...args, path: params, query, body, form };
-  const decision = internal.skipGuard ? null : internal.permit ?? await guard(name, op, normalized, modelId, internal);
+  const decision = internal.skipGuard ? null : internal.permit ?? await guard(name, op, normalized, named, internal);
   internal.onDecision?.(decision);
   if (internal.preflight) return decision;
+  const modelId = decision?.modelId;
+  lastModel = modelId;
+  if (place && modelId) {
+    place.owner[place.field] = modelId;
+    if (place.owner === query) search.set(place.field, modelId);
+    else init.body = JSON.stringify(body);
+  }
   if (decision?.jobCheck && decision.reservation.modelId && queryParams.some(({ name }) => name === 'model_id')) {
     search.set('model_id', decision.reservation.modelId);
   }
   if (search.size) url += '?' + search;
   let res;
+  let result;
   if (decision) decision.sent = true;
+  // The studio would describe the image by itself, so without a model for that it is stored in separate steps.
+  const plain = decision && captionedOperations.has(name) && !decision.described;
   try {
-    res = await request(url, init);
+    if (plain) result = await storeUndescribed(args.project_id ?? decision.project.projectId, body ?? form);
+    else res = await request(url, init);
   } catch (error) {
     if (decision?.reservation && !decision.jobCheck) {
       if (error.details?.status >= 400 && error.details.status < 500) {
@@ -1256,9 +1304,8 @@ async function call(name, args = {}, internal = {}) {
     }
     throw error;
   }
-  let result;
   try {
-    result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
+    if (!plain) result = res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text();
   } catch (error) {
     if (decision?.reservation && !decision.jobCheck) {
       uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The submission response was incomplete');
@@ -1276,7 +1323,7 @@ async function call(name, args = {}, internal = {}) {
           shot_id: job?.shot_id ?? result?.shot?.id ?? internal.record?.shot_id ??
             body?.shot_id ?? query?.shot_id, result: job },
       });
-    } else if (defaultModels[name] && jobs[name] && !['failed', 'error'].includes(job?.status)) {
+    } else if (isGeneration(name) && jobs[name] && !['failed', 'error'].includes(job?.status)) {
       uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The studio returned no job ID');
     } else if (['failed', 'error'].includes(job?.status)) {
       journal.finishReservation({
@@ -1297,30 +1344,31 @@ async function rawConfig() {
 }
 
 const jobs = {
-  generate_image: ['check_status','qwen_image'],
-  generate_asset_sheet: ['check_status','qwen_image_edit'],
-  generate_character_sheet: ['check_status','qwen_image_edit'],
-  generate_turnaround_sheet: ['check_status','qwen_image_edit'],
+  generate_image: ['check_status'],
+  generate_asset_sheet: ['check_status'],
+  generate_character_sheet: ['check_status'],
+  generate_turnaround_sheet: ['check_status'],
   analyze_character: ['check_analysis_status'],
-  generate_shot_frame: ['check_generation_status','qwen_image'],
-  generate_shot_variation: ['check_generation_status','qwen_image_edit'],
-  generate_camera_angles: ['check_angles_status','qwen_multiangle'],
-  generate_shot_video: ['check_video_status','ltx_video_2_3'],
-  generate_retake: ['check_video_status','minimax_h3'],
+  generate_shot_frame: ['check_generation_status'],
+  generate_shot_variation: ['check_generation_status'],
+  generate_camera_angles: ['check_angles_status'],
+  generate_shot_video: ['check_video_status'],
+  generate_retake: ['check_video_status'],
   generate_long_take: ['check_long_take_status'],
-  render_video: ['check_render_status','ltx_video_2_3'],
+  render_video: ['check_render_status'],
   start_audio_job: ['get_audio_job_status'],
   render_timeline: ['get_render_status']
 };
 function failureReason({ error_message: detail, error, message, sub_jobs: parts = [], status }) {
   const failed = parts.find((part) => part.status !== 'completed');
-  const reason = detail || error || message || (failed && failureReason(failed)) || status || 'submission_failed';
+  const reason = detail || error || message || (failed && failureReason(failed));
+  if (!reason) return null;
   return clean((typeof reason === 'string' ? reason : JSON.stringify(reason)).slice(0, 1500));
 }
 
-function refusedGeneration(result) {
+function refusedGeneration(result, modelId) {
   const reason = failureReason(result);
-  refuse('generation.failed', 'The studio reported a failed generation.', { reason, saved: null }, 1);
+  refuse('generation.failed', 'The studio reported a failed generation.', { modelId: modelId ?? null, reason, saved: null }, 1);
 }
 
 async function submit(name, args, permit) {
@@ -1328,7 +1376,7 @@ async function submit(name, args, permit) {
   const {save,...requestArgs} = args;
   const project_id = args.project_id || args.path?.project_id || args.body?.project_id || args.query?.project_id;
   const shot_id = args.body?.shot_id || args.query?.shot_id;
-  const model_id = args.body?.generator || args.body?.model_id || args.query?.model_id || defaultModels[name];
+  const model_id = args.body?.generator || args.body?.model_id || args.query?.model_id;
   const record = {name, project_id, shot_id, model_id, save, prompt:args.query?.prompt || args.body?.prompt,
     asset_id:args.body?.asset_id, angles:args.body?.angles, plan_reference:flags['plan-reference']};
   if (project_id) await call('get_project', {project_id});
@@ -1357,13 +1405,14 @@ async function submit(name, args, permit) {
   const response = await call(name, requestArgs, { permit, shotId: name === 'generate_camera_angles' ? shot_id : undefined, assetToSave: save?.asset_id, record,
     onDecision: (value) => {
       decision = value;
+      if (value?.modelId) record.model_id = value.modelId;
       // Saved together with the job, so that a later session still knows the source.
       if (value?.continuation) record.source_shot_id = value.continuation;
     } });
   record.result = response.generation ?? response;
   if (response.shot) record.shot_id = response.shot.id;
   if (record.result.status === 'failed') {
-    refusedGeneration(record.result);
+    refusedGeneration(record.result, decision.modelId);
   }
   if (!record.result.job_id) {
     uncertainJob({ key: decision.key, entry: decision.reservation }, null, 'The studio returned no job ID');
@@ -1429,7 +1478,7 @@ function libraryAsset(saved) {
   return Array.isArray(saved) && saved[0]?.primary_image ? saved[0].id : undefined;
 }
 
-function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation, effects, match } = {}) {
+function updateJob(holder, record, { outcome, saved, reason, filePath, confirmation, effects, match, elsewhere } = {}) {
   const { key, entry } = holder;
   const rowId = record?.result?.job_id ?? entry.id;
   const job = journal.cleanJobRecord(record ?? {});
@@ -1449,7 +1498,7 @@ function updateJob(holder, record, { outcome, saved, reason, filePath, confirmat
       ? { recipe: previous.recipe, recipeDifferences: previous.recipeDifferences } : null);
     const stored = jsonSafe(saved);
     const row = { id: rowId, reservationId: live.id, type: live.operation, status,
-      modelId: live.modelId, ...look, ...(stored === undefined ? {} : { saved: stored }) };
+      modelId: live.modelId, ...(elsewhere ? { elsewhere } : {}), ...look, ...(stored === undefined ? {} : { saved: stored }) };
     if (previous) Object.assign(previous, row);
     else data.generations.push(row);
     if (step) {
@@ -1506,7 +1555,7 @@ function uncertainJob(holder, record, reason) {
 function failedJob(holder, record, code, reason, saved, effects) {
   updateJob(holder, record, { outcome: 'failed', reason, saved, effects });
   refuse(code, code === 'generation.no_file' ? 'The job finished without a saved file.' : 'The studio reported a failed generation.',
-    { reason, saved: saved ?? null, ...(holder.entry.operation === 'start_audio_job' ? { useReadySoundFile: true } : {}) }, 1);
+    { modelId: holder.entry.modelId ?? null, reason, saved: saved ?? null, ...(holder.entry.operation === 'start_audio_job' ? { useReadySoundFile: true } : {}) }, 1);
 }
 
 function jobTarget({ name, shot_id, asset_id, save }) {
@@ -1633,7 +1682,7 @@ async function resumeJob(input, immediate, finishOnly = false) {
   const read = cachedReader(project.projectId);
   const effects = saved ? await jobEffects(project.projectId, holder, record, { target, before, saved, read }) : undefined;
   if (statusValue === 'partial_failure') {
-    failedJob(holder, record, 'generation.failed', 'Some parts did not finish: ' + failureReason(record.result), saved, effects);
+    failedJob(holder, record, 'generation.failed', ['Some parts did not finish', failureReason(record.result)].filter(Boolean).join(': '), saved, effects);
   }
   const filePath = saved?.path ?? saved?.frame_image_path ?? saved?.[0]?.primary_image;
   let confirmation;
@@ -1647,21 +1696,48 @@ async function resumeJob(input, immediate, finishOnly = false) {
     if (libraryAsset(saved)) step.links.assetId = libraryAsset(saved);
     if (record.source_shot_id) step.links.sourceShotId = record.source_shot_id;
     else if (videoJobs.includes(name)) delete step.links.sourceShotId;
-    const snapshot = { ...await stepSnapshot(project.projectId, step, read), awaitsDescription: Boolean(libraryAsset(saved)) };
+    const snapshot = { ...await stepSnapshot(project.projectId, step, read), awaitsDescription: Boolean(libraryAsset(saved)) && describesImages(holder.data) };
     if (effects) effects.snapshot = snapshot;
     if (!confirmationFailure(step, snapshot, holder.data)) confirmation = snapshot;
   }
-  const result = updateJob(holder, record, { outcome: 'done', saved, filePath, confirmation, effects,
+  // Only an engine on this computer shows that the model works here. An unknown address shows nothing,
+  // and must not keep the finished result out of the journal.
+  const elsewhere = !runsHere(await rawConfig().catch(() => ({})));
+  const result = updateJob(holder, record, { outcome: 'done', saved, filePath, confirmation, effects, elsewhere,
     match: await savedMatch(project, record, saved) });
   process.exitCode = 0;
-  return { outcome: 'done', result: saved, ...result };
+  const confirmedModel = elsewhere ? null : await confirmHere(entry, record.result.job_id);
+  return { outcome: 'done', result: saved, ...result, ...(confirmedModel ? { confirmedModel } : {}) };
+}
+
+// Writes the setup record after the journal, so the two locks are never held together. If this fails, the row in the
+// journal still confirms the model. Returns the model only when this result is its first one here.
+async function confirmHere({ modelId, operation: name }, rowId) {
+  try {
+    const { local } = (await modelCatalogue()).models.find((model) => model.modelId === modelId) ?? {};
+    if (!local) return null;
+    const others = journal.projects().flatMap(({ generations }) => generations ?? []).filter(({ id }) => id !== rowId);
+    const known = confirmedHere(readRecord(journal.folder), others).has(modelId);
+    await updateRecord((record) => { confirmModel(record, modelId, name, new Date().toISOString()); }, journal.folder);
+    return known ? null : modelId;
+  } catch (error) {
+    process.stderr.write(JSON.stringify({ warning: 'The setup record was not updated', reason: error.code ?? error.message }) + '\n');
+    return null;
+  }
 }
 
 async function saveToLibrary(write, project_id, body) {
-  if (await runsLocally(captionModel)) return write('save_generated_image', { project_id, body });
-  // Saving through the studio's own operation would send the picture to a remote captioner.
+  const { data } = await activeFilm(project_id);
+  if (describesImages(data) && await runsLocally(captionModel)) return write('save_generated_image', { project_id, body });
+  return storeUndescribed(project_id, body);
+}
+
+// Stores a library image in steps that start no description of it.
+async function storeUndescribed(project_id, body) {
+  const write = (name, args) => call(name, args, { skipGuard: true });
   const { image_url, name, asset_type = 'character', description, prompt, asset_id } = body;
-  const file = await write('save_image_from_url', { project_id, query: { image_url } });
+  const file = body.file ? await write('upload_image', { project_id, form: { file: body.file } })
+    : await write('save_image_from_url', { project_id, query: { image_url } });
   const id = asset_id ?? (await write('create_asset', { project_id,
     body: { project_id, name, type: asset_type, description: description ?? prompt } })).id;
   return write('update_asset', { project_id, path: { asset_id: id }, body: { primary_image: file.image_url,
@@ -1828,16 +1904,29 @@ function factsReader(projectId, { studio }) {
   };
 }
 
+const chosenModels = (data) => [...Object.entries(data?.plan?.models ?? {}).map(([kind, modelId]) => ({ kind, modelId })),
+  ...(data?.flow?.models ?? []).map(({ kind, modelId }) => ({ kind, modelId }))];
+
 // The main models of the film and those for other kinds of work, each with what is known about it here.
 async function filmModels(data) {
-  const chosen = [...Object.entries(data?.plan?.models ?? {}).map(([kind, modelId]) => ({ kind, modelId })),
-    ...(data?.flow?.models ?? []).map(({ kind, modelId }) => ({ kind, modelId }))];
+  const chosen = chosenModels(data);
   if (!chosen.length) return [];
   const { models } = await modelCatalogue();
   return chosen.map(({ kind, modelId }) => {
     const { installed = null, confirmed = null } = models.find((model) => model.modelId === modelId) ?? {};
     return { kind, modelId, installed, confirmed };
   });
+}
+
+const kindsOfWork = ['image', 'video', 'image_with_references', 'camera_angles', 'image_description', 'video_retake',
+  'long_take', 'voice', 'music', 'sound_effects'];
+
+async function listModels({ project_id: projectId, kind }) {
+  check(kind === undefined || kindsOfWork.includes(kind), 'Expected a kind of work');
+  const data = projectId ? (await activeFilm(projectId)).data : null;
+  const { engine, models } = await modelCatalogue();
+  return { engine, models: models.filter(({ kinds }) => !kind || kinds.includes(kind)),
+    ...(projectId ? { film: chosenModels(data) } : {}) };
 }
 
 async function modelCatalogue() {
@@ -2692,6 +2781,7 @@ async function main() {
     const result = await exportCommand(args, operation);
     return process.stdout.write(JSON.stringify(result, redact, 2) + '\n');
   }
+  if (command === 'models') return print(await listModels(args));
   if (command === 'intake') return print(await takeInFilm(args));
   if (command === 'match') return printWork(await matchPlan(args));
   if (command === 'storyboard-answer') return printWork(await answerStoryboard(args));
@@ -2714,8 +2804,8 @@ async function main() {
   if (command === 'call') {
     const result = await call(operation, args);
     const answer = result?.generation ?? result;
-    if ((defaultModels[operation] || operationClasses[operation] === 'jobCheck')
-      && ['failed', 'partial_failure', 'error'].includes(answer?.status)) refusedGeneration(answer);
+    if ((isGeneration(operation) || operationClasses[operation] === 'jobCheck')
+      && ['failed', 'partial_failure', 'error'].includes(answer?.status)) refusedGeneration(answer, lastModel);
     return printWork(printable(result));
   }
   if (command === 'job') return printWork(await submit(operation,args));

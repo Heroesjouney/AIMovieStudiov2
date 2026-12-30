@@ -11,7 +11,7 @@ function policy() {
 }
 
 test('every OpenAPI operation has exactly one class and every generation has a local default', () => {
-  const { classify, defaultModels, operationClasses, isFree } = policy();
+  const { classify, fixedModels, kindOfWork, operationClasses } = policy();
   const names = Object.entries(schema.paths).flatMap(([url, methods]) => {
     const suffix = url.startsWith('/api/') ? '_api_' + url.split('/')[2] + '_'
       : url === '/health' ? '_health_get' : '__get';
@@ -20,9 +20,10 @@ test('every OpenAPI operation has exactly one class and every generation has a l
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual(Object.keys(operationClasses).sort(), names.sort());
   assert.equal(classify('unlisted').kind, 'unknown');
+  assert.ok(Object.keys(fixedModels).every((operation) => operationClasses[operation] === 'generation'));
   for (const [operation, kind] of Object.entries(operationClasses)) {
     if (kind === 'generation' || kind === 'longTake') {
-      assert.equal(isFree(defaultModels[operation], {}, { url: 'http://127.0.0.1:8188' }), true, operation);
+      assert.equal(typeof kindOfWork(operation, { sound: 'voice' }), 'string', operation);
     }
   }
 });

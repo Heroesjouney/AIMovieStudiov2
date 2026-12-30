@@ -24,7 +24,7 @@
 | [T14](./14-order-check.md) | Refuse work that jumps ahead, before anything reaches the studio | ports | neskor | M | T10, T13 | done | COMMIT |
 | [T15](./15-match-and-answers.md) | Tie saved work to the plan and record answers about scenes | ports | neskor | M | T14 | done | COMMIT |
 | [T16](./16-earlier-films.md) | Bring a film started earlier into the flow | ports | neskor | M | T15 | done | COMMIT |
-| [T17](./17-models-in-work.md) | Use only models the director chose, and confirm them by real results | ports | neskor | M | T9, T14 | todo | — |
+| [T17](./17-models-in-work.md) | Use only models the director chose, and confirm them by real results | ports | neskor | M | T9, T14 | done | COMMIT |
 | [T18](./18-export-scenes.md) | Export the finished film or a draft by the state of its scenes | ports | neskor | M | T10, T14 | todo | — |
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | neskor | M | T8, T11, T16, T17, T18 | todo | — |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | neskor | S | T16, T17, T18 | todo | — |

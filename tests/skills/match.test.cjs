@@ -85,11 +85,6 @@ test('library items are tied to the references of the plan', async (t) => {
   inWindow(film, 's1', 'Forest');
   const file = path.join(film.fake.progressDir, 'fox.png');
   await writeFile(file, 'fox');
-  film.fake.respond('upload_asset_api_assets_upload_post', () => {
-    const asset = { id: 'fox', name: 'Fox', type: 'character', primary_image: null };
-    film.fake.assets.set('forest', new Map([[asset.id, asset]]));
-    return asset;
-  });
   const uploaded = await film.ok(['call', 'upload_asset'], { form: { file, asset_type: 'character', name: 'Fox' } });
   assert.deepEqual([uploaded.planReference, uploaded.usedAtStep], [planReferenceId(1), 7]);
   const lamp = await film.ok(['call', 'create_asset'], { body: { project_id: 'forest', name: 'Old lamp', type: 'prop' } },
@@ -101,7 +96,7 @@ test('library items are tied to the references of the plan', async (t) => {
     ['--submit-only', '--plan-reference', planReferenceId(3)]);
   const drawn = await film.ok(['resume'], { reservation_id: started.reservation.id });
   assert.equal(drawn.planReference, planReferenceId(3));
-  assert.deepEqual((await film.read()).plan.references.map(({ assetId }) => assetId), ['fox', lamp.result.id, drawn.result[0].id]);
+  assert.deepEqual((await film.read()).plan.references.map(({ assetId }) => assetId), [uploaded.result.id, lamp.result.id, drawn.result[0].id]);
 });
 
 test('an imported screenplay is matched scene by scene', async (t) => {

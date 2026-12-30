@@ -101,22 +101,21 @@ function stepOf(operation, { body, form, save, purpose, scene, before } = {}) {
   return operationSteps.has(operation) ? { flowStep: operationSteps.get(operation) } : null;
 }
 
-const defaultModels = Object.freeze({
-  generate_image: 'qwen_image',
-  generate_asset_sheet: 'qwen_image_edit',
-  generate_character_sheet: 'qwen_image_edit',
-  generate_turnaround_sheet: 'qwen_image_edit',
-  analyze_character: 'qwen_vl_caption',
-  generate_shot_frame: 'qwen_image_edit',
-  generate_shot_variation: 'qwen_image_edit',
-  generate_camera_angles: 'qwen_multiangle',
-  generate_shot_video: 'ltx_video_2_3',
-  generate_retake: 'ltx_video_2_3',
-  generate_long_take: 'ltx_video_2_3',
-  render_video: 'ltx_video_2_3',
-  start_audio_job: 'chatterbox_tts',
-  generate_tts: 'chatterbox_tts',
-});
+// The kinds of work of the data model. A frame or an image also depends on whether it has reference images.
+const generationKinds = {
+  generate_asset_sheet: 'image_with_references', generate_character_sheet: 'image_with_references',
+  generate_turnaround_sheet: 'image_with_references', generate_shot_variation: 'image_with_references',
+  generate_camera_angles: 'camera_angles', analyze_character: 'image_description',
+  generate_shot_video: 'video', render_video: 'video', generate_retake: 'video_retake', generate_long_take: 'long_take',
+};
+const soundKinds = ['voice', 'music', 'sound_effects'];
+const mainKind = { image_with_references: 'image', camera_angles: 'image', image_description: 'image',
+  video_retake: 'video', long_take: 'video' };
+
+function kindOfWork(operation, { references = [], sound } = {}) {
+  if (operation === 'start_audio_job') return soundKinds.includes(sound) ? sound : null;
+  return generationKinds[operation] ?? (references.length ? 'image_with_references' : 'image');
+}
 
 const localModels = new Set([
   'qwen_image', 'z_image', 'flux2', 'qwen_image_edit', 'qwen_multiangle', 'flux2_kontext',
@@ -127,6 +126,9 @@ const localModels = new Set([
 // The studio describes a new library image with this model by itself, wherever ComfyUI runs.
 const captionModel = 'qwen_vl_caption';
 const captionedOperations = new Set(['upload_asset', 'save_generated_image']);
+
+// The studio always uses these models, so no other one can be chosen for these operations.
+const fixedModels = { generate_turnaround_sheet: 'qwen_image_edit', analyze_character: captionModel };
 
 // Whether the generation engine that the studio uses is on this computer.
 function runsHere(comfyConfig) {
@@ -229,4 +231,5 @@ function classify(operation, before, after) {
   return { kind, losses };
 }
 
-module.exports = { captionModel, captionedOperations, classify, defaultModels, isFree, isTrue, operationClasses, runsHere, stepOf };
+module.exports = { captionModel, captionedOperations, classify, fixedModels, isFree, isTrue, kindOfWork, mainKind,
+  operationClasses, runsHere, stepOf };

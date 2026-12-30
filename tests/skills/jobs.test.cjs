@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
-const { saveFilm } = require('./helpers/film.cjs');
+const { localStudio, saveFilm } = require('./helpers/film.cjs');
 const { planStep, projectKey } = require('./helpers/journals.cjs');
 
 const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
@@ -10,12 +10,12 @@ const progress = path.join(__dirname, '../../.agents/skills/aimovie-guide/script
 const project = { id: 'forest', name: 'Forest', created_at: '2026-12-28T12:00:00Z' };
 const key = projectKey(project.id);
 const stepId = 'step-00000000-0000-4000-8000-000000000001';
-const model = 'fal_seedance_2_5';
 const submit = 'generate_shot_video_api_shots_video_post';
 const poll = 'check_video_status_api_shots_video_status__job_id__get';
 
 async function fixture(t, { audio = false } = {}) {
-  const fake = await startFakeStudio();
+  const model = audio ? 'fal_elevenlabs' : 'fal_seedance_2_5';
+  const fake = await startFakeStudio(localStudio);
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
   fake.shots.set(project.id, new Map([['opening', { id: 'opening', project_id: project.id, video_takes: [] }]]));
@@ -85,7 +85,7 @@ test('a completed video releases the reservation but leaves the take awaiting ap
 test('completed sound with no file is a known failure and does not close the step', async (t) => {
   const { fake, body, operation, run, read } = await fixture(t, { audio: true });
   fake.scriptJob([{ status: 'completed' }]);
-  error(await run(['job', operation], { body }, ['--session', 'one', '--for', 'sound']), 'generation.no_file', 1);
+  error(await run(['job', operation], { body }, ['--session', 'one', '--for', 'sound', '--kind', 'voice']), 'generation.no_file', 1);
   const data = await read();
   assert.equal(data.plan.steps[0].status, 'todo');
   assert.equal(data.reservations.length, 0);
@@ -135,7 +135,7 @@ for (const saved of [true, false]) {
     });
     film.fake.respond('get_audio_job_status_api_audio_status__job_id__get', () =>
       ({ job_id: 'sound-1', status: 'completed', audio_url: saved ? file : null }));
-    const request = [['job', 'start_audio_job'], { body: { text: 'Hello' } }, ['--for', 'sound']];
+    const request = [['job', 'start_audio_job'], { body: { text: 'Hello' } }, ['--for', 'sound', '--kind', 'voice']];
     if (saved) {
       const done = await film.ok(...request);
       assert.equal(done.result.path, file);
@@ -296,7 +296,8 @@ test('a sound with a special character in its name is found', async (t) => {
   film.fake.media.set('/assets/forest/audio/j/' + encodeURIComponent('Line #2, 50%?.wav').replace('%2C', ','), Buffer.from('voice'));
   film.fake.respond('start_audio_job_api_audio_job_post', () => ({ job_id: 'j', status: 'processing' }));
   film.fake.respond('get_audio_job_status_api_audio_status__job_id__get', () => ({ job_id: 'j', status: 'completed', audio_url }));
-  const done = await film.ok(['job', 'start_audio_job'], { body: { text: 'Hi', clip_name: 'Line #2, 50%?' } }, ['--for', 'sound']);
+  const done = await film.ok(['job', 'start_audio_job'], { body: { text: 'Hi', clip_name: 'Line #2, 50%?' } },
+    ['--for', 'sound', '--kind', 'voice']);
   assert.deepEqual([done.step.status, done.result.path], ['done', audio_url]);
   assert.equal((await lastStep(film)).links.path, audio_url);
   assert.deepEqual((await film.ok(['review'])).differences, []);
@@ -333,7 +334,8 @@ test('the studio’s own reason for a failure is passed on', async (t) => {
   film.fake.scriptJob([{ status: 'failed', error: 'Missing model' }]);
   assert.equal((await film.fails('generation.failed', ...video)).reason, 'Missing model');
   film.fake.respond('start_audio_job_api_audio_job_post', () => ({ job_id: 'q', status: 'failed', message: 'Voice file missing' }));
-  assert.equal((await film.fails('generation.failed', ['job', 'start_audio_job'], { body: { text: 'Hi' } }, ['--for', 'sound'])).reason, 'Voice file missing');
+  assert.equal((await film.fails('generation.failed', ['job', 'start_audio_job'], { body: { text: 'Hi' } },
+    ['--for', 'sound', '--kind', 'voice'])).reason, 'Voice file missing');
 });
 
 test('an agreed change whose answer is lost has an unknown outcome and stays reserved', async (t) => {

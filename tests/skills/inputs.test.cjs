@@ -2,19 +2,15 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { startFakeStudio } = require('./helpers/fake-studio.cjs');
-const { saveFilm } = require('./helpers/film.cjs');
+const { localStudio, saveFilm } = require('./helpers/film.cjs');
 
 const studio = path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs');
 const project = { id: 'forest', name: 'Forest', created_at: '2026-12-28T12:00:00Z' };
 
 async function fixture(t) {
-  const fake = await startFakeStudio({
-    drivers: { image: [
-      { driver_id: 'qwen_image_edit', category: 'local', max_reference_images: 3 },
-      { driver_id: 'flux2_kontext', category: 'local', max_reference_images: 5 },
-    ], video: [{ driver_id: 'ltx_video_2_3', category: 'local' }] },
-    comfyConfig: { url: 'http://127.0.0.1:8188' },
-  });
+  const image = localStudio.drivers.image.map((driver) =>
+    driver.driver_id === 'flux2_kontext' ? { ...driver, max_reference_images: 5 } : driver);
+  const fake = await startFakeStudio({ ...localStudio, drivers: { ...localStudio.drivers, image } });
   t.after(() => fake.stop());
   fake.projects.set(project.id, project);
   await saveFilm(fake, {});
