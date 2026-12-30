@@ -99,6 +99,7 @@ Read the last JSON line on stderr. The exit code tells you whether the command f
 - For `generation.unknown_result`, use the same recovery flow. Read saved results before considering another submission.
 
 - For `journal.not_recorded`, the studio made the change but it is missing from the journal. Look at the object in `details` before repeating the command.
+- If a failed library save names an `emptyItem`, the studio kept a new item without its image. Store the image with `upload_image` and set it as `primary_image` of that item with `update_asset` instead of making a second one.
 
 ## Reference by task
 

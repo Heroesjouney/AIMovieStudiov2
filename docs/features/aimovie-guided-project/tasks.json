@@ -892,7 +892,7 @@
         "tests/skills/match.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/39-half-finished-saves.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T40",

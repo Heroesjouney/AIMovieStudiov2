@@ -838,6 +838,21 @@ function planMatch({ kind, entryId, apart }, savedId) {
     shown: { [kind === 'scene' ? 'planScene' : 'planReference']: entryId } };
 }
 
+// The scenes are saved already, so another session that writes the journal must not make the import look like a
+// failure. Links that cannot be saved now are set by the next review.
+async function linkImported(project, data, facts) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return { facts, revision: saveMatches(data, facts.matched).revision };
+    } catch (error) {
+      if (!['journal.stale_revision', 'journal.locked'].includes(error.code)) throw error;
+      data = journal.findFilm(project);
+      facts = await readFacts(project, data);
+      if (attempt === 3 || error.code === 'journal.locked') return { facts, revision: journal.findFilm(project).revision };
+    }
+  }
+}
+
 // Where the film stands after this command, for its result.
 async function flowResult() {
   const { project, state: before, usedAtStep, addsScene, imports, deletes } = work;
@@ -850,12 +865,14 @@ async function flowResult() {
       extent === 'film' && flowStep > 6).map(({ flowStep }) => flowStep))].sort((a, b) => a - b) } : {}),
   };
   try {
-    const facts = deletes ? goneFacts(data) : await readFacts(project, data);
-    const state = flow.filmState(facts);
+    let facts = deletes ? goneFacts(data) : await readFacts(project, data);
     if (imports) {
+      const linked = await linkImported(project, data, facts);
+      facts = linked.facts;
       extra.unmatched = facts.matched.unmatched.filter(({ type }) => type === 'scene');
-      extra.revision = saveMatches(data, facts.matched).revision;
+      extra.revision = linked.revision;
     }
+    const state = flow.filmState(facts);
     return { position: state.position, nextMove: flow.nextMove(state.position),
       finished: before ? flow.finishedSteps(before, state) : [], ...extra };
   } catch (error) {
@@ -1824,8 +1841,17 @@ async function storeUndescribed(project_id, body) {
     : await write('save_image_from_url', { project_id, query: { image_url } });
   const id = asset_id ?? (await write('create_asset', { project_id,
     body: { project_id, name, type: asset_type, description: description ?? prompt } })).id;
-  return write('update_asset', { project_id, path: { asset_id: id }, body: { primary_image: file.image_url,
-    thumbnail: file.image_url, status: 'ready', ...(prompt ? { generation_prompt: prompt } : {}) } });
+  try {
+    return await write('update_asset', { project_id, path: { asset_id: id }, body: { primary_image: file.image_url,
+      thumbnail: file.image_url, status: 'ready', ...(prompt ? { generation_prompt: prompt } : {}) } });
+  } catch (error) {
+    // Without its image the new item would take the place of the one that a retry makes.
+    if (!asset_id) {
+      await write('delete_asset', { project_id, path: { asset_id: id } })
+        .catch(() => { error.details = { ...error.details, emptyItem: id }; });
+    }
+    throw error;
+  }
 }
 
 async function finishedTake(project_id, shot_id, result) {

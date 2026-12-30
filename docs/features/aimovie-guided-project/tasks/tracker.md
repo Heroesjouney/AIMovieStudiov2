@@ -46,7 +46,7 @@
 | [T36](./36-deleted-project.md) | Recognize a film whose project was deleted | ports | neskor | S | T34 | done | COMMIT |
 | [T37](./37-honest-drafts.md) | Export a draft only when it shows a ready scene, and name its real file | ports | neskor | S | T36 | done | COMMIT |
 | [T38](./38-engine-token.md) | Use an engine that asks for the token | infra | neskor | S | T28 | done | COMMIT |
-| [T39](./39-half-finished-saves.md) | Leave no trap for a retry after a half-finished save | ports | neskor | S | T37 | todo | — |
+| [T39](./39-half-finished-saves.md) | Leave no trap for a retry after a half-finished save | ports | neskor | S | T37 | done | COMMIT |
 | [T40](./40-link-to-saved.md) | Give the director a link to what was saved | docs | neskor | S | T20 | todo | — |
 | [T41](./41-api-file-test.md) | Catch a direct change in the API file of the interface | tests | neskor | S | T32 | todo | — |
 

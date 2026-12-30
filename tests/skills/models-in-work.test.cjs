@@ -211,6 +211,27 @@ test('a library image is described only when the film has the model for it', asy
   assert.deepEqual(own.map(film.fake.count), [0, 1]);
 });
 
+test('a library image that could not be stored leaves no empty item behind', async (t) => {
+  const film = await flowFilm(t);
+  const file = path.join(film.fake.progressDir, 'wolf.png');
+  await writeFile(file, 'wolf');
+  const upload = [['call', 'upload_asset'], { form: { file, asset_type: 'character', name: 'Wolf' } }];
+  const wolves = () => [...film.fake.assets.get('forest').values()].filter(({ name }) => name === 'Wolf');
+  const broken = () => { throw Object.assign(new Error('Disk full'), { status: 500 }); };
+  const [update, remove] = ['update_asset', 'delete_asset'].map((name) => name + '_api_assets__project_id___asset_id__');
+  film.fake.respond(update + 'put', broken);
+  assert.equal((await film.fails('studio.request_failed', ...upload)).emptyItem, undefined);
+  assert.deepEqual(wolves(), []);
+  film.fake.respond(remove + 'delete', broken);
+  const { emptyItem } = await film.fails('studio.request_failed', ...upload);
+  assert.deepEqual(wolves().map(({ id }) => id), [emptyItem]);
+  // An item that was there before is never removed.
+  film.fake.respond(remove + 'delete', () => assert.fail('An older item was removed'));
+  const again = { body: { image_url: '/assets/forest/images/wolf.png', name: 'Wolf', asset_type: 'character', asset_id: emptyItem } };
+  assert.equal((await film.fails('studio.request_failed', ['call', 'save_generated_image'], again)).emptyItem, undefined);
+  assert.equal(film.fake.count(remove + 'delete'), 2);
+});
+
 test('models are listed with the choice of the film', async (t) => {
   const film = await flowFilm(t, withModels(chosen('voice', 'chatterbox_tts')));
   const all = await film.ok(['models']);

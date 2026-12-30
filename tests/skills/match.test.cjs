@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { readdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
@@ -111,6 +112,34 @@ test('an imported screenplay is matched scene by scene', async (t) => {
   assert.deepEqual(await links(film), ['a', null, null]);
   assert.equal(made.revision, (await film.read()).revision, 'the next command can use this revision');
   assert.deepEqual((await film.review()).outsidePlan.map(({ sceneId }) => sceneId), ['b', 'c']);
+});
+
+test('a finished import succeeds although another session writes the journal meanwhile', async (t) => {
+  for (const writes of [1, 9]) {
+    const film = await planned(t, ['Forest', 'River', 'Lake', 'Hill']);
+    let left = 0;
+    const folder = path.join(film.fake.progressDir, film.key);
+    const saved = (change) => {
+      const file = path.join(folder, readdirSync(folder).find((name) => name.endsWith('.json')));
+      const data = JSON.parse(readFileSync(file, 'utf8'));
+      if (change) writeFileSync(file, JSON.stringify({ ...data, ...change }));
+      return data;
+    };
+    film.fake.respond('list_scenes_api_scenes__project_id__get', () => {
+      if (left-- > 0) saved({ revision: saved().revision + 1 });
+      return [...film.fake.scenes.get('forest').values()];
+    });
+    film.fake.respond('import_screenplay_api_screenplay_import_post', () => {
+      for (const [id, name] of [['a', 'Forest'], ['b', 'River']]) inWindow(film, id, name);
+      left = writes;
+      return { status: 'ok', project_id: 'forest', scenes_created: 2, scene_ids: ['a', 'b'] };
+    });
+    const made = await film.ok(['call', 'import_screenplay'], { body: { project_id: 'forest', text: 'INT. FOREST' } });
+    assert.equal(made.revision, saved().revision, 'the next command can use this revision');
+    left = 0;
+    await film.review();
+    assert.deepEqual(await links(film), ['a', 'b', null, null], 'the review sets links that the import could not');
+  }
 });
 
 test('a scene saved in the studio window counts by its result alone', async (t) => {
