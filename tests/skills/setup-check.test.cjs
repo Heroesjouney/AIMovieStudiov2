@@ -84,12 +84,18 @@ test('no slow part can hold the check past its limit', async (t) => {
   const { check, checkLimits } = load();
   assert.ok(Object.values(checkLimits).reduce((total, limit) => total + limit) + 10_000 < 60_000,
     'requests that are still open end within ten more seconds');
-  const { options } = await together(t);
   const never = () => new Promise(() => {});
+  const limits = { ...checkLimits, engine: 1000 };
+  const hanging = await together(t, { mode: 'hang' });
   const start = performance.now();
-  const report = await check({ ...options, engine: { probe: never }, limits: { ...checkLimits, engine: 200 } });
-  assert.equal(report.engine.state, 'not_responding');
+  assert.equal((await check({ ...hanging.options, engine: { probe: never }, limits })).engine.state, 'not_responding');
   assert.ok(performance.now() - start < 5000);
+  // A program that is slow to identify does not hide an engine that answers, and a known folder is not asked for again.
+  const slow = await together(t);
+  await updateRecord((record) => { record.engine = { folder: slow.engine.cwd }; }, slow.directory);
+  const report = await check({ ...slow.options, engine: { probe: never }, limits });
+  assert.deepEqual([report.passed, report.engine.state, report.engine.ask, report.engine.folder],
+    [true, 'running', null, slow.engine.cwd]);
 });
 
 test('without the studio nothing is known about the engine', async (t) => {

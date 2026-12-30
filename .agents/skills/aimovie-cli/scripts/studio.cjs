@@ -1966,11 +1966,11 @@ async function listModels({ project_id: projectId, kind }) {
 }
 
 async function modelCatalogue() {
-  const { readEngine } = require('../../aimovie-start/scripts/engine.cjs');
+  const { isDockerHost, readEngine } = require('../../aimovie-start/scripts/engine.cjs');
   const { readModels } = require('../../aimovie-start/scripts/models.cjs');
   const [drivers, comfyConfig] = await Promise.all([call('get_all_drivers'), rawConfig()]);
   // Which program answers does not matter here, only which files it sees.
-  const engine = await readEngine(comfyConfig, { remote: true, probe: async () => null, timeout: 3000 });
+  const engine = await readEngine(comfyConfig, { remote: true, docker: isDockerHost(comfyConfig.url), probe: async () => null, timeout: 3000 });
   return readModels({ drivers, comfyConfig, engine, record: readRecord(journal.folder),
     generations: journal.projects().flatMap(({ generations }) => generations ?? []) });
 }

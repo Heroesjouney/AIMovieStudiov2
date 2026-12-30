@@ -50,11 +50,12 @@ async function startEngine(engine) {
   return server;
 }
 
-// With `engine: true` the studio also gets a generation engine on this computer.
+// With `engine: true` the studio also gets a generation engine on this computer. A host name instead of true is the
+// name by which the studio knows this computer.
 async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEngine = false, now = () => new Date() } = {}) {
   const engine = { running: true, nodes: {} };
   const engineServer = withEngine ? await startEngine(engine) : null;
-  if (engineServer) comfyConfig = { url: `http://127.0.0.1:${engineServer.address().port}`, ...comfyConfig };
+  if (engineServer) comfyConfig = { url: `http://${withEngine === true ? '127.0.0.1' : withEngine}:${engineServer.address().port}`, ...comfyConfig };
   const progressDir = await mkdtemp(join(tmpdir(), 'aimovie-fake-'));
   const projects = new Map();
   const scenes = new Map();

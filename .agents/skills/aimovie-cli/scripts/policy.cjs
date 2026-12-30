@@ -160,7 +160,8 @@ function runsHere(comfyConfig) {
     return false;
   }
   const { hostname } = url;
-  const loopback = ['localhost', '[::1]'].includes(hostname)
+  // The last name is how a studio in Docker calls this computer.
+  const loopback = ['localhost', '[::1]', 'host.docker.internal'].includes(hostname)
     || (isIP(hostname) === 4 && hostname.startsWith('127.'));
   return loopback && ['http:', 'https:'].includes(url.protocol);
 }

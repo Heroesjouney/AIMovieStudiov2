@@ -340,10 +340,26 @@ async function remoteEngine(url, report, timeout) {
   }
 }
 
+// A studio in Docker knows this computer by a name that only works inside the container.
+const isDockerHost = (address) => parseAddress(address)?.hostname === 'host.docker.internal';
+
+// Says `late` when the work takes longer than `limit` milliseconds. Without a limit it waits.
+async function inTime(work, limit) {
+  if (limit === undefined) return { value: await work };
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ late: true }), limit); });
+  try {
+    return await Promise.race([work.then((value) => ({ value })), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // `folder` is one that the director named earlier. It is checked again each time it is needed.
 // `remote` allows reading an engine on another computer. Everything that downloads stays without it.
+// `identifyWithin` limits the search for the program, so that a slow search does not hide an engine that answers.
 async function readEngine(settings, { docker = false, system = thisComputer, probe = (port) => probeComfy(port, system),
-  verify = verifyFolder, folder, remote = false, timeout = defaultTimeout } = {}) {
+  verify = verifyFolder, folder, remote = false, timeout = defaultTimeout, identifyWithin } = {}) {
   const url = parseAddress(settings.url);
   // Inside a container, a loopback address names the container itself.
   const permitted = docker ? url?.hostname === 'host.docker.internal' : loopback(url);
@@ -361,27 +377,27 @@ async function readEngine(settings, { docker = false, system = thisComputer, pro
     return remote && url ? remoteEngine(url, elsewhere, timeout) : elsewhere;
   }
   const origin = localOrigin(url);
-  let identification = await probe(portOf(url));
-  if (!identification?.folder && folder) {
-    identification = await verify(folder, { port: portOf(url), system,
+  const identify = async () => {
+    const found = await probe(portOf(url));
+    return found?.folder || !folder ? found : verify(folder, { port: portOf(url), system,
       request: (resource) => requestJson(origin, resource, { timeout }) });
-  }
+  };
+  // The first question goes without the token, which only an identified program may get.
+  const answer = requestJson(origin, '/system_stats', { timeout }).catch(() => null);
+  const { value: identification, late = false } = await inTime(identify(), identifyWithin);
   if (!identification?.folder || !Number.isFinite(identification.startedAt)) reasons.push('program');
   const request = (resource, options) => requestJson(origin, resource, {
     timeout, ...options, token: reasons.length === 0 ? settings.auth_token : undefined,
   });
-  let stats;
-  try {
-    stats = await request('/system_stats');
-  } catch {
-    // A live TCP socket alone tells us nothing about the engine's files or nodes.
-  }
+  let stats = await answer;
+  if (!isComfy(stats) && tokenSet && !reasons.length) stats = await request('/system_stats').catch(() => null);
+  // A live TCP socket alone tells us nothing about the engine's files or nodes.
   if (!isComfy(stats)) return report;
   return {
-    ...report, state: 'running', scope: reasons.length ? 'unconfirmed' : 'local',
+    ...report, state: 'running', scope: reasons.length ? 'unconfirmed' : 'local', ...(late ? { late } : {}),
     folder: reasons.length ? null : identification.folder,
     folderReason: identification?.reason, memory: largestMemory(stats), request,
   };
 }
 
-module.exports = { readStudio, readEngine, settingsFreshness, processStart, probeComfy, verifyFolder, backendFacts };
+module.exports = { isDockerHost, readStudio, readEngine, settingsFreshness, processStart, probeComfy, verifyFolder, backendFacts };

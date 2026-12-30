@@ -35,7 +35,7 @@
 | [T25](./25-real-scene.md) | Judge work by its real scene and its real use | ports | neskor | S | T24 | done | COMMIT |
 | [T26](./26-edit-and-export.md) | Use one rule for the edit and the export | ports | neskor | S | T25 | done | COMMIT |
 | [T27](./27-lost-scenes.md) | Report a deleted scene in a film without planned scenes | domain | neskor | S | T12 | done | COMMIT |
-| [T28](./28-reach-engine.md) | Reach the engine from Docker and on a slow computer | infra | neskor | S | T17 | todo | — |
+| [T28](./28-reach-engine.md) | Reach the engine from Docker and on a slow computer | infra | neskor | S | T17 | done | COMMIT |
 | [T29](./29-command-outcomes.md) | Give each command its true outcome | ports | neskor | S | T26, T28 | todo | — |
 | [T30](./30-move-each-file.md) | Move each misplaced file on its own | app | neskor | S | T11 | todo | — |
 | [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | neskor | S | T23 | todo | — |

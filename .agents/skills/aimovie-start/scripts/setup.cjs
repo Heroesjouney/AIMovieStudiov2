@@ -229,7 +229,7 @@ function savedGenerations(directory) {
   return path.resolve(journal.folder) === directory ? journal.projects().flatMap(({ generations }) => generations ?? []) : [];
 }
 
-const asksFolder = ({ state, folder, scopeReasons }) => state === 'running' && !folder
+const asksFolder = ({ state, folder, scopeReasons, late }) => state === 'running' && !folder && !late
   && scopeReasons.length === 1 && scopeReasons[0] === 'program';
 
 function engineQuestion(record, observed, state) {
@@ -286,7 +286,7 @@ async function check(options = {}) {
   const read = (resource) => within(limits.engine, studio.request(resource).catch(() => null), null);
   const silent = { state: 'not_responding', scope: 'unconfirmed', scopeReasons: [], folder: null, memory: null };
   const [observed, projects, drivers] = await Promise.all([
-    within(limits.engine, readEngine(studio, record, { engine: { remote: true, ...options.engine } }), silent),
+    within(limits.engine, readEngine(studio, record, { engine: { remote: true, identifyWithin: limits.engine * 0.75, ...options.engine } }), silent),
     read('/api/projects/'), read('/api/generate/drivers'),
   ]);
   const [files, catalogue] = await Promise.all([

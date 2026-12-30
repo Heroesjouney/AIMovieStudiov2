@@ -51,6 +51,7 @@ async function serve({ facts, log }) {
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : null;
       await fs.appendFile(log, JSON.stringify({ method: request.method, path: url.pathname, body }) + '\n');
       if (facts.mode === 'hang') return;
+      if (facts.token && request.headers.authorization !== 'Bearer ' + facts.token) return response.writeHead(401).end();
       const [, endpoint, name] = url.pathname.split('/');
       let result;
       if (facts.mode !== 'foreign') {

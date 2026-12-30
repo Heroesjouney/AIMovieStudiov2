@@ -654,7 +654,7 @@
         "tests/skills/models-in-work.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/28-reach-engine.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T29",

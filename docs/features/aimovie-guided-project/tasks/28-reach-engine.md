@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/scripts/engine.cjs",".agents/skills/a
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T28 — Reach the engine from Docker and on a slow computer
@@ -58,7 +58,7 @@ A fix from the [review of 2026-12-30](../_review/review-2026-12-30.md).
 
 ## Definition of Done
 
-- [ ] local work runs and confirms its model when the studio is in Docker, and slow identification never hides an engine that answers
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] local work runs and confirms its model when the studio is in Docker, and slow identification never hides an engine that answers
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

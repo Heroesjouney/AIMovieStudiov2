@@ -111,6 +111,23 @@ test('each kind of studio server reaches the engine on this computer through its
   assert.equal(elsewhere.neededAddress, undefined, 'another computer gets no suggested address');
 });
 
+test('an engine that answers is running, however long it takes to identify its program', async (t) => {
+  const { readEngine } = load();
+  const token = 'secret-fixture';
+  const fake = await startFakeEngine({ token });
+  t.after(fake.stop);
+  const open = await startFakeEngine();
+  t.after(open.stop);
+  const never = () => new Promise(() => {});
+  const slow = await readEngine({ url: open.url, is_remote: false, auth_token: token }, { probe: never, identifyWithin: 50 });
+  assert.deepEqual([slow.state, slow.scope, slow.folder, slow.late], ['running', 'unconfirmed', null, true]);
+  // The token is sent only to a program that was identified.
+  const proof = async () => ({ folder: fake.cwd, startedAt: Date.now() - 1000 });
+  assert.equal((await readEngine({ url: fake.url, is_remote: false, auth_token: token }, { probe: proof })).state, 'running');
+  assert.equal((await readEngine({ url: fake.url, is_remote: false, auth_token: token },
+    { probe: never, identifyWithin: 50 })).state, 'not_responding');
+});
+
 test('ComfyUI on Windows is found by its command line or by the place of its bundled Python', async () => {
   const { probeComfy } = load();
   const portable = 'D:\\ComfyUI_windows_portable';

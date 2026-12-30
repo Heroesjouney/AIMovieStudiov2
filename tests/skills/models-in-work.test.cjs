@@ -3,7 +3,7 @@ const { readFileSync, readdirSync } = require('node:fs');
 const { readFile, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
-const { flowFilm, remoteStudio } = require('./helpers/film.cjs');
+const { flowFilm, localStudio, remoteStudio } = require('./helpers/film.cjs');
 const { at, filmPlan } = require('./helpers/journals.cjs');
 const { loader } = require('./helpers/models.cjs');
 const { passedRecord } = require('./helpers/setup-records.cjs');
@@ -118,6 +118,16 @@ test('the first use stops once at each start, and a saved result confirms the mo
   film.fake.scriptJob([{ status: 'completed' }]);
   const again = await film.ok(['job', 'generate_shot_video'], video);
   assert.equal(Object.hasOwn(again, 'confirmedModel'), false);
+});
+
+test('a studio in Docker works with the engine on this computer, and its result confirms the model', async (t) => {
+  const film = await flowFilm(t, { record: passedRecord(), studio: { ...localStudio, engine: 'host.docker.internal' } });
+  const { engine, models } = await film.ok(['models'], { kind: 'video' });
+  const { needsConsent, sendsMaterial } = models.find(({ modelId }) => modelId === 'ltx_video_2_3');
+  assert.deepEqual([engine, needsConsent, sendsMaterial], ['running', false, false]);
+  film.fake.scriptJob([{ status: 'completed' }]);
+  const done = await film.ok(['job', 'generate_shot_video'], video, ['--first-use-told']);
+  assert.equal(done.confirmedModel, 'ltx_video_2_3');
 });
 
 test('a result recorded only in a journal still confirms the model', async (t) => {
