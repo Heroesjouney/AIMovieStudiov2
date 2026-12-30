@@ -9,8 +9,8 @@ files_hint: [".agents/hooks/studio-gateway.cjs", "tests/skills/gateway-guard.tes
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T47 — Keep harmless reads working and test registered routes
@@ -37,5 +37,5 @@ R43, R44 from [the third review](../_review/review-2026-12-30-3.md#findings). De
 
 ## Definition of Done
 
-- [ ] Classify benign shell commands separately, allow FFmpeg to read stored attachments, and test the middleware against registered routes while checking canonical schema drift.
-- [ ] Regression tests reproduce the reviewed behavior before the fix and pass after it.
+- [x] Classify benign shell commands separately, allow FFmpeg to read stored attachments, and test the middleware against registered routes while checking canonical schema drift.
+- [x] Regression tests reproduce the reviewed behavior before the fix and pass after it.

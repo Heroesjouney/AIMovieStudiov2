@@ -1078,7 +1078,7 @@
         "docs/features/aimovie-guided-project/adr/0005-refuse-studio-changes-past-the-gateway.md"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/47-guard-reads.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

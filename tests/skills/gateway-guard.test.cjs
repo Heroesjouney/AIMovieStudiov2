@@ -184,6 +184,7 @@ test('the hook lets harmless commands through that only look like a change', () 
     'rm -rf backend/__pycache__ backend/*.pyc',
     'rm -rf frontend/.next', 'mkdir -p backend', 'touch backend/app.py', 'mv /tmp/notes.md .', 'mv /tmp/app.py backend/',
     'ffmpeg -i backend/assets/forest/videos/river.mp4 /tmp/river.mov',
+    'ffmpeg -i /tmp/river.mov -attach backend/assets/forest/notes.txt -metadata:s:t mimetype=text/plain /tmp/preview.mkv',
     'ffprobe -v error backend/assets/forest/videos/river.mp4',
     'tar -czf /tmp/film.tgz -C backend/assets forest',
     'unzip -l backend/assets/forest/film.zip',
@@ -196,6 +197,11 @@ test('the hook lets harmless commands through that only look like a change', () 
   for (const command of ['Get-ChildItem ".\\backend\\assets\\"; Get-Content ".\\docs\\a.md"', 'Remove-Item "$env:TEMP\\film"']) {
     assert.equal(decide('PowerShell', { command }), 'allowed', command);
   }
+});
+
+test('a health read followed by a documentation read remains harmless', () => {
+  const command = 'curl -s http://localhost:8001/health && sed -n /POST/p docs/idea-brief.md';
+  assert.equal(decide('Bash', { command }), 'allowed');
 });
 
 const patch = (...files) => ['*** Begin Patch', ...files.flatMap((file) => [file, '@@', '-a', '+b']), '*** End Patch'].join('\n');

@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fastapi.routing import APIRoute
+
 from app import app
 
 # The gateway reads its operations from this copy, and its own tests check that each has a flow step.
@@ -23,13 +25,29 @@ KNOWN = [
     {"sec-fetch-site": "same-origin"},
 ]
 STRANGERS = [{}, {"x-aimovie-client": "curl"}, {"sec-fetch-site": "cross-site"}, {"sec-fetch-site": "none"}]
+ALIASES = {
+    ("GET", "/api/projects"),
+    ("POST", "/api/projects"),
+    ("POST", "/api/assets"),
+    ("POST", "/api/scenes"),
+    ("POST", "/api/shots"),
+}
+
+
+def registered_operations(routes, prefix=""):
+    for route in routes:
+        if isinstance(route, APIRoute):
+            for method in route.methods:
+                yield method, prefix + route.path_format
+        elif (router := getattr(route, "original_router", None)) is not None:
+            # Newer FastAPI versions keep included routers in the registry.
+            yield from registered_operations(router.routes, prefix + route.include_context.prefix)
 
 
 def operations(changing):
-    for path, methods in app.openapi()["paths"].items():
-        for method in methods:
-            if (method in CHANGING) == changing:
-                yield method.upper(), re.sub(r"\{[^}]+\}", "x", path)
+    for method, path in registered_operations(app.routes):
+        if (method.lower() in CHANGING) == changing:
+            yield method, re.sub(r"\{[^}]+\}", "x", path)
 
 
 class GatewayGuardTest(unittest.TestCase):
@@ -88,6 +106,11 @@ class GatewayGuardTest(unittest.TestCase):
                     self.assertIn("studio.cjs call OPERATION", answer["detail"])
                     self.assertIn("reload the page", answer["detail"])
         self.assertEqual(self.reached, [])
+
+    def test_route_coverage_includes_the_proxy_compatible_aliases(self):
+        documented = {(method.upper(), path) for path, methods in app.openapi()["paths"].items()
+                      for method in methods}
+        self.assertEqual(set(registered_operations(app.routes)), documented | ALIASES)
 
     def test_known_clients_reach_every_route(self):
         for operation in operations(changing=True):

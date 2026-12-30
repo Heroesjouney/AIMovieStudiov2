@@ -203,8 +203,9 @@ const valuesOf = (words, option) => words.flatMap((word, index) => {
 });
 
 // The files and folders that a program writes to by an option or a rule of its own.
+const ffmpegInputs = /^(?:-i|-attach|-fpre|-filter_complex_script|-filter_script(?::[^\s]+)?)$/;
 const outputs = {
-  ffmpeg: (rest) => rest.filter((word, index) => !word.startsWith('-') && rest[index - 1] !== '-i'),
+  ffmpeg: (rest) => rest.filter((word, index) => !word.startsWith('-') && !ffmpegInputs.test(rest[index - 1] ?? '')),
   curl: (rest) => [...valuesOf(rest, /^(?:-[fgikLnNOqRsSvZ#0-9]*o|--output(?:=|$)|--output-dir(?:=|$))(.*)$/),
     ...(rest.some((word) => /^(?:-[fgikLnNqRsSvZ#0-9]*O|--remote-name)/.test(word)) ? ['.'] : [])],
   wget: (rest) => {
@@ -310,10 +311,10 @@ function changesFiles(line, { folder, variables, powerShell }, others) {
 function checkCommand(line, folder, powerShell) {
   const others = [];
   if (changesFiles(line, { folder: plain(folder), variables: new Map(), powerShell }, others)) return reasons.storage;
-  // The address may be kept in a variable, so it and the change may stand in different commands.
-  const named = others.some(({ words, text, input }) => !textOnly.has(programOf(words[0]))
-    && addresses.some((address) => address.test([text, input, ...words].join(' '))));
-  return named && others.some(sendsChange) ? reasons.request : null;
+  // Shared variables are already expanded. Both the address and the method belong to the same invocation.
+  const changesStudio = others.some((command) => sendsChange(command) && addresses.some((address) =>
+    address.test([command.text, command.input, ...command.words].join(' '))));
+  return changesStudio ? reasons.request : null;
 }
 
 const patchedFiles = (patch) => [...patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$/gm)].map(([, file]) => file);

@@ -54,6 +54,6 @@
 | [T44](./44-approved-work.md) | Validate the chosen models and keep proposed work pending | app | neskor | M | T39, T38 | done | COMMIT |
 | [T45](./45-scene-evidence.md) | Keep scene completion evidence and report the next move | domain | neskor | M | T44, T35 | done | COMMIT |
 | [T46](./46-real-film-list.md) | Show projects that exist or have journals | ports | neskor | M | T36, T45 | done | COMMIT |
-| [T47](./47-guard-reads.md) | Keep harmless reads working and test registered routes | infra | neskor | M | T31, T41 | todo | — |
+| [T47](./47-guard-reads.md) | Keep harmless reads working and test registered routes | infra | neskor | M | T31, T41 | done | COMMIT |
 
 **Total:** 47 tasks, at most 37 person-days of the usual sizing (S = half a day, M = up to one day).
