@@ -46,6 +46,12 @@ The documented native workflow is:
 
 ## Finish for the user
 
-Once verified, lead with a clickable `[Open AI Movie Studio](http://localhost:3000)`, with the link text in the user's language. Briefly state whether local generation is available and give a first action such as “Click New Project to create a project”. Then offer, in one sentence, to plan a new film or continue an existing one with [aimovie-guide](../aimovie-guide/SKILL.md), or to break a scene into shots with [aimovie-director](../aimovie-director/SKILL.md). Skip the offer if a question from the check is still open or the user already said what they want to do. The main link is the application, not the backend API explorer. Include ComfyUI's link only as a useful secondary link.
+Once verified, lead with a clickable `[Open AI Movie Studio](http://localhost:3000)`, with the link text in the user's language. Briefly state whether local generation is available. Then lead on to the films:
+
+- Run `studio.cjs films` from the [CLI](../aimovie-cli/SKILL.md). With no film, offer to create the first film. With one or more, continue the one the director means, or ask which.
+- When the director agrees, or already said what they want to do, continue with [aimovie-guide](../aimovie-guide/SKILL.md) in the same conversation, without the director having to name it.
+- If a question from the check is still open, ask that first.
+
+The main link is the application, not the backend API explorer. Include ComfyUI's link only as a useful secondary link.
 
 If anything is blocked, clearly label what is available and what failed; never announce full readiness after only starting processes. Keep diagnostic details out of the main response unless needed. Explain that the app remains available while its services and the computer are running. Offer to stop it for them; stop only verified app processes when asked, preserving projects and generated files.

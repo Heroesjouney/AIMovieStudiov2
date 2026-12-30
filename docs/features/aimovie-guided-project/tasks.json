@@ -427,7 +427,7 @@
         "tests/skills/setup-guide.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/19-lead-the-director.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T20",

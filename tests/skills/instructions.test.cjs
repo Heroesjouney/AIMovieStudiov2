@@ -117,3 +117,71 @@ test('keys are entered in the studio settings and never repeated', () => {
   assert.match(tutor, /If they paste a key in chat[^.]*without repeating it/);
   assert.match(read('aimovie-cli/SKILL.md'), /show only whether keys are set/);
 });
+
+const guideFiles = ['aimovie-guide/SKILL.md', ...fs.readdirSync(path.join(skills, 'aimovie-guide/references'))
+  .filter((name) => name.endsWith('.md')).map((name) => 'aimovie-guide/references/' + name)];
+const leading = ['aimovie-start/SKILL.md', ...guideFiles];
+const line = (text, ...words) => text.split('\n').some((row) => words.every((word) => word.test(row)));
+
+test('opening the studio leads to a film without the director naming a skill', () => {
+  const start = read('aimovie-start/SKILL.md');
+  const finish = start.slice(start.indexOf('## Finish for the user'));
+  assert.ok(line(finish, /`studio\.cjs films`/, /create the first film/i));
+  assert.ok(line(finish, /\(\.\.\/aimovie-guide\/SKILL\.md\)/, /same conversation/, /without (?:the director|them) (?:having to )?nam/i));
+  assert.doesNotMatch(start, /New Project/);
+});
+
+test('the guide leads from step to step', () => {
+  const guide = read('aimovie-guide/SKILL.md');
+  for (let number = 1; number <= 10; number++) assert.match(guide, new RegExp('^\\| ' + number + ' \\|', 'm'));
+  assert.ok(line(guide, /`nextMove`/, /plain words/, /`ask`/, /`skill`/), 'the next move is followed');
+  assert.ok(line(guide, /`decide`/, /`agree`/));
+  assert.ok(line(guide, /never .*(?:decision|consent)/i, /`nextMove`|advice/));
+  assert.ok(line(guide, /`finished`/, /what is finished/i, /`files find`/), 'AC-02 and AC-24');
+  assert.ok(line(guide, /question/i, /answer .*first/i, /current step/i), 'AC-14');
+  assert.ok(line(guide, /not now/i, /stop/i));
+});
+
+test('the guide names the three duties that no tool can check', () => {
+  const duties = read('aimovie-guide/SKILL.md').split('## What no tool can check')[1].split(/^## /m)[0];
+  assert.ok(line(duties, /director's own words/, /screenplay/i, /later work/i, /never|not/), 'AC-16');
+  assert.ok(line(duties, /film folder/, /by hand/));
+  assert.ok(line(duties, /`studio\.cjs`/, /`progress\.cjs`/, /API/, /storage/, /refus/), 'no change past the tool');
+  assert.ok(line(duties, /never run `git clean -fdx`/i));
+});
+
+test('the leading skills name only commands and codes that exist, and each journal command is explained', () => {
+  const tools = sources + read('aimovie-guide/scripts/files.cjs') + ['setup', 'setup-rules', 'engine', 'models', 'download']
+    .map((name) => read('aimovie-start/scripts/' + name + '.cjs')).join('\n');
+  for (const file of leading) {
+    const text = read(file);
+    verifyExamples(file, text);
+    for (const [, code] of text.matchAll(/`((?:flow|model|engine|storyboard|scene|take|file|input|journal|project|plan|step|consent|reservation|operation|generation|export|studio)\.[a-z_]+)`/g)) {
+      if (!/\.cjs$|^(?:studio|project)\.cjs/.test(code)) assert.ok(tools.includes("'" + code + "'"), file + ' ' + code);
+    }
+    for (const [, target] of text.matchAll(/\]\((?!https?:)([^)#]+)[^)]*\)/g)) {
+      assert.ok(fs.existsSync(path.resolve(skills, path.dirname(file), target)), file + ' ' + target);
+    }
+    assert.doesNotMatch(text, /default (?:image |video )?model|\btest (?:offer|start|generation)\b/i, file);
+  }
+  const progress = read('aimovie-guide/references/progress.md');
+  const usage = read('aimovie-guide/scripts/progress.cjs');
+  for (const command of ['approve-idea', 'model', 'skip', 'leave-out', 'bring-back', 'decline-takes', 'ready-material',
+    'files folder', 'files save', 'files find', 'files move', 'files leave', 'files remove-folder']) {
+    assert.ok(progress.includes('`' + command), command);
+    assert.ok(usage.includes(command.split(' ').at(-1)), command);
+  }
+  const flowGuide = guideFiles.map(read).join('\n');
+  for (const code of ['flow.step_missing', 'flow.intake_needed', 'flow.cannot_skip', 'plan.incomplete', 'model.main_in_plan',
+    'file.folder_tracked', 'file.folder_changed', 'file.name_taken', 'project.unknown_result', 'storyboard.changed']) {
+    assert.ok(flowGuide.includes('`' + code + '`'), code);
+  }
+});
+
+test('every skill is linked for Claude Code, never copied', () => {
+  for (const name of fs.readdirSync(skills).filter((entry) => entry.startsWith('aimovie-'))) {
+    const link = path.join(skills, '../../.claude/skills', name);
+    assert.ok(fs.lstatSync(link).isSymbolicLink(), name);
+    assert.equal(fs.realpathSync(link), fs.realpathSync(path.join(skills, name)));
+  }
+});

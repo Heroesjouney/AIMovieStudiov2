@@ -2,6 +2,8 @@
 
 This is a map of checks for each stage in [SKILL.md](../SKILL.md). Repository paths are relative to its root. Re-read the listed sources for the relevant stage and check the current limits.
 
+The five stages below are the `stage` of a step in the plan. They are not the ten steps of the flow: stage 1 covers flow steps 3 to 6, stage 2 step 7, stage 3 step 8, stage 4 step 9, and stage 5 step 10.
+
 ## Project state
 
 Run the commands in this section through the CLI from the [aimovie-cli](../../aimovie-cli/SKILL.md) skill. When needed, consult the [API operations](../../aimovie-cli/references/api.md) or [editing and previs](../../aimovie-cli/references/editor.md). Those references' instructions on launching, writing, and generating apply to separate execution.
@@ -19,7 +21,7 @@ Run the commands in this section through the CLI from the [aimovie-cli](../../ai
 
 ## 2. Library and scene recipe
 
-- Identify the required references from the action: location, characters, significant props, vehicles, style, or effects. Check the primary image (`primary_image`), whether the file is actually available, its link to the scene recipe, and the references of the specific shot. For each reference, explain what is being preserved: appearance, clothing, space, shape, or only style. When images are missing, suggest a suitable existing file, a new reference, or a clarification. When a recurring character needs different angles, consider a character sheet or turnaround.
+- Identify the required references from the action: location, characters, significant props, vehicles, style, or effects. Check the primary image (`primary_image`), whether the file is actually available, its link to the scene recipe, and the references of the specific shot. For each reference, explain what is being preserved: appearance, clothing, space, shape, or only style. When images are missing, suggest a suitable existing file, a new reference, or a clarification. If the scene needs no references, let the director confirm it with `no-references`. When a recurring character needs different angles, consider a character sheet or turnaround.
 - For storyboarding, the current code prioritizes the establishing frame, locations, other required recipe materials, separately linked images, and previous shots if slots are free. An asset's active primary image takes priority over the link saved in the shot. Qwen Image Edit has three slots in its standard workflow. Check the limit against the active workflow. A missing asset image, or required references exceeding the limit, can stop generation. Suggest priorities for the specific shot or a compatible model with enough slots. Bear in mind that a manual prompt override bypasses the automatic linking instructions.
 - Sources: `README.md` ("Features", "How to Use"), `CHANGELOG.md` ("Recipe-to-Storyboard Reference Pipeline"), `backend/api/routes_assets.py`, `backend/api/routes_scenes.py`, `backend/api/routes_shots.py` (`_shot_reference_paths`), `backend/core/logic/prompt_builder.py`, `frontend/src/components/library/AssetDetailPanel.tsx`.
 

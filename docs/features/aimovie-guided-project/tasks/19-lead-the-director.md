@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-start/SKILL.md", ".agents/skills/aimovie-st
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T19 — Lead the director from the first launch through every step
@@ -149,13 +149,13 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 
 ## Checklist
 
-- [ ] `aimovie-start/SKILL.md`: no first-launch question. Status, open the studio, check, then the films and the planning skill in the same conversation
-- [ ] `references/setup.md`: check, problem, skip, and single downloads; nothing about test generations
-- [ ] `aimovie-guide/SKILL.md`: the ten steps, how to report a finished step, hold back, skip, sort out an earlier film, and answer a question and then name the step
-- [ ] `aimovie-guide/references`: the new journal and file commands, the models of a film, and misplaced files
-- [ ] State the three duties the tool cannot check: the director's own words, no files written by hand outside the film folder, and no change to a film past `studio.cjs` and `progress.cjs`, such as a direct call to the studio's API or an edit of its storage, not even after a refusal. Forbid `git clean -fdx`
-- [ ] `aimovie-guide/SKILL.md`: after each result or refusal, follow `nextMove`: say the next step in plain words, ask what `ask` calls for, and continue with the named skill
-- [ ] Tests: every command and code named in the text exists
+- [x] `aimovie-start/SKILL.md`: no first-launch question. Status, open the studio, check, then the films and the planning skill in the same conversation
+- [x] `references/setup.md`: check, problem, skip, and single downloads; nothing about test generations
+- [x] `aimovie-guide/SKILL.md`: the ten steps, how to report a finished step, hold back, skip, sort out an earlier film, and answer a question and then name the step
+- [x] `aimovie-guide/references`: the new journal and file commands, the models of a film, and misplaced files
+- [x] State the three duties the tool cannot check: the director's own words, no files written by hand outside the film folder, and no change to a film past `studio.cjs` and `progress.cjs`, such as a direct call to the studio's API or an edit of its storage, not even after a refusal. Forbid `git clean -fdx`
+- [x] `aimovie-guide/SKILL.md`: after each result or refusal, follow `nextMove`: say the next step in plain words, ask what `ask` calls for, and continue with the named skill
+- [x] Tests: every command and code named in the text exists
 
 ## Edge cases
 
@@ -170,9 +170,9 @@ A recorded command also returns `finished`, a list of `{flowStep, scene}` that t
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/instructions.test.cjs` and `node --test tests/skills/setup-instructions.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] the start skill hands over to the guide without the director naming it
-- [ ] a test finds the ban on changing a film past the tool, and the rule to follow `nextMove`
-- [ ] no text says that a default model will be used
-- [ ] links between the skills resolve, and `.claude/skills` still links to the folders
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/instructions.test.cjs` and `node --test tests/skills/setup-instructions.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] the start skill hands over to the guide without the director naming it
+- [x] a test finds the ban on changing a film past the tool, and the rule to follow `nextMove`
+- [x] no text says that a default model will be used
+- [x] links between the skills resolve, and `.claude/skills` still links to the folders
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
