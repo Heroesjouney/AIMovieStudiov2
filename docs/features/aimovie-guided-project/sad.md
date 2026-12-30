@@ -365,7 +365,7 @@ sequenceDiagram
 **Rules behind the guard (ADR-0005).**
 
 - The gateway and the interface name themselves in the header `X-AIMovie-Client`. The backend answers any other change under `/api/` with 403 and `gateway.required`, before a route runs. The backend's own `/docs` page also passes, because the browser marks its requests as same-origin.
-- Reads stay open. Three status reads, for a video, a long take, and a sound, save the result of a job that has already started.
+- Reads stay open. Three status reads, for a video, a long take, and a sound, save the result of a job that has already started. Listing scenes, shots, or library items makes the folder of a missing project, so the gateway asks for the project first.
 - `AIMOVIE_GATEWAY_GUARD=warn` lets such changes through and logs them.
 - In Claude Code and Codex, a shared hook refuses the common direct forms earlier and names the right command. It does not recognize every form. A direct edit of stored files, or a direct call to ComfyUI, that it misses reaches no other guard.
 

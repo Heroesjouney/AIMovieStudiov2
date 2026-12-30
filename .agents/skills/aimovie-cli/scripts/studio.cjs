@@ -317,8 +317,41 @@ async function readProject(projectId) {
     createdAt: first.created_at && first.created_at === second.created_at ? first.created_at : null };
 }
 
-async function activeFilm(projectId, known) {
-  const project = known ?? await readProject(projectId);
+// The studio makes a folder for any project that its window or a script reads, also for a deleted one. Such a folder
+// has no project file, so it is named by its ID and its date differs at each read, and it holds no work.
+async function strayFolder({ projectId, name, createdAt }) {
+  if (createdAt || name !== projectId) return false;
+  const rows = await Promise.all(['scenes', 'shots', 'assets'].map(async (type) => {
+    const value = await call('list_' + type, { project_id: projectId });
+    return Array.isArray(value) ? value : value[type] ?? [];
+  }));
+  const { media, timeline } = await filmFiles(projectId);
+  const { scene } = await call('get_previs_scene', { project_id: projectId });
+  return !rows.flat().length && !media.length && !timeline && !scene;
+}
+
+// Work in a film whose project the studio no longer has starts with the project step.
+function refuseGone(data, flowStep = 3) {
+  const facts = goneFacts(data);
+  const state = flow.filmState(facts);
+  const missing = flow.missingSteps(state, Math.min(Math.max(flowStep, 4), 6));
+  refuse('flow.step_missing', 'The studio no longer has the project of this film', { key: data.key, flowStep, scene: null,
+    position: state.position, missing, nextMove: flow.nextMove(missing[0]), found: [] });
+}
+
+async function activeFilm(projectId, known, flowStep) {
+  let project = known;
+  try {
+    project ??= await readProject(projectId);
+  } catch (error) {
+    const gone = error.details?.status === 404 && offlineJournal(projectId);
+    if (!gone) throw error;
+    refuseGone(gone, flowStep);
+  }
+  if (!project.createdAt) {
+    const saved = journal.projects().filter((data) => data.projectId === projectId && data.createdAt);
+    if (saved.length === 1 && await strayFolder(project)) refuseGone(saved[0], flowStep);
+  }
   const data = journal.findFilm(project);
   if (!project.createdAt && !data) {
     refuse('project.identity_uncertain', 'The studio project has no stable creation date', { project, candidates: [] });
@@ -840,12 +873,17 @@ async function printWork(result) {
 const storyboardWork = { shot: 'generate_shot_frame', regenerate: 'generate_shot_frame', clip: 'generate_shot_video',
   duplicate: 'create_shot', breakdown: 'create_shot', link: 'add_reference_asset' };
 
+// The step whose work needs a project, for a refusal that comes before the work itself is judged.
+function stepNeeding(name, { body, form }) {
+  const { flowStep, usedAtStep } = stepOf(name, { body, form, purpose: flags.for, scene: flags.scene }) ?? {};
+  return flowStep ?? usedAtStep ?? 3;
+}
+
 // The studio would save work that names no project in a project called "default".
 function refuseWithoutFilm(name, { body, form }) {
-  const { flowStep, usedAtStep } = stepOf(name, { body, form, purpose: flags.for, scene: flags.scene }) ?? {};
-  if (flowStep === null) return null;
+  if (stepOf(name, { body, form, purpose: flags.for, scene: flags.scene })?.flowStep === null) return null;
   const facts = { ...journal.journalFacts({}), journal: null };
-  journal.refuseMissing(facts, flow.missingSteps(flow.filmState(facts), 4), flowStep ?? usedAtStep ?? 3,
+  journal.refuseMissing(facts, flow.missingSteps(flow.filmState(facts), 4), stepNeeding(name, { body, form }),
     'This work names no film. Name its project, or create one first');
 }
 
@@ -868,7 +906,7 @@ async function guard(name, op, args, named, { startingShot = false, assetToSave,
     refuse('reservation.not_found', 'A job check needs its film and reservation');
   }
   if (!projectId) return refuseWithoutFilm(name, args);
-  const { project, data } = await activeFilm(projectId);
+  const { project, data } = await activeFilm(projectId, undefined, stepNeeding(name, args));
   if (base === 'jobCheck') {
     const entry = requireHeldJob(data, name, args.path?.job_id, args.query?.model_id);
     if (entry.operation === 'generate_long_take') {
@@ -1197,6 +1235,20 @@ function printable(result) {
   return lastMutation?.outcome === 'in_progress' ? lastMutation : lastMutation ? { ...lastMutation, result } : result;
 }
 
+// Reading the scenes of a project that does not exist would make its folder, so each project is asked for first.
+const askedProjects = new Map();
+async function requireProject(projectId, flowStep) {
+  if (!projectId) return;
+  if (!askedProjects.has(projectId)) {
+    askedProjects.set(projectId, call('get_project', { project_id: projectId }).catch((error) => {
+      const gone = error.details?.status === 404 && offlineJournal(projectId);
+      if (!gone) throw error;
+      return refuseGone(gone, flowStep);
+    }));
+  }
+  await askedProjects.get(projectId);
+}
+
 async function call(name, args = {}, internal = {}) {
   const baseClass = operationClasses[name];
   if (!baseClass) refuse('operation.unclassified', 'This operation has no policy', { operation: name });
@@ -1315,6 +1367,7 @@ async function call(name, args = {}, internal = {}) {
     search.set('model_id', decision.reservation.modelId);
   }
   if (search.size) url += '?' + search;
+  if (baseClass === 'read' && name !== 'get_project') await requireProject(params.project_id ?? query.project_id);
   let res;
   let result;
   if (decision) decision.sent = true;
@@ -1409,7 +1462,7 @@ async function submit(name, args, permit) {
   const model_id = args.body?.generator || args.body?.model_id || args.query?.model_id;
   const record = {name, project_id, shot_id, model_id, save, prompt:args.query?.prompt || args.body?.prompt,
     asset_id:args.body?.asset_id, angles:args.body?.angles, plan_reference:flags['plan-reference']};
-  if (project_id) await call('get_project', {project_id});
+  if (project_id) await requireProject(project_id, stepNeeding(name, args));
   else refuseWithoutFilm(name, args);
   if (['generate_shot_video','generate_retake','generate_long_take','generate_shot_variation',
        'generate_asset_sheet','generate_turnaround_sheet','generate_character_sheet','analyze_character',
@@ -2016,10 +2069,15 @@ async function listFilms() {
   const projects = found.filter(({ id, created_at: at }) => !(setupTest?.id === id && setupTest.createdAt === at));
   const sameFilm = (data, { id, created_at: at }) => data.projectId === id && (!data.createdAt || !at || data.createdAt === at);
   const known = saved.filter(({ projectId, createdAt }) => !setupTest?.id || projectId !== setupTest.id || createdAt !== setupTest.createdAt);
+  const strays = new Set();
+  for (const project of projects) {
+    if (known.some((data) => sameFilm(data, project)) || !known.some(({ projectId }) => projectId === project.id)) continue;
+    if (await strayFolder(await readProject(project.id))) strays.add(project.id);
+  }
   return { studio: 'available', films: [
     ...known.map((data) => row(data, data.projectId && !projects.some((project) => sameFilm(data, project)) ? 'project_gone'
       : inFlow(data) ? 'in_flow' : 'started_earlier')),
-    ...projects.filter((project) => !known.some((data) => sameFilm(data, project))).map(({ id, name, created_at: at }) =>
+    ...projects.filter((project) => !strays.has(project.id) && !known.some((data) => sameFilm(data, project))).map(({ id, name, created_at: at }) =>
       ({ key: null, projectId: id, createdAt: at ?? null, name, state: 'started_earlier', lastPosition: null })),
   ] };
 }
@@ -2028,8 +2086,13 @@ async function listFilms() {
 async function requireProjectGone(data) {
   if (!data.projectId) return;
   try {
-    const { createdAt } = await readProject(data.projectId);
-    if (data.createdAt && createdAt && data.createdAt !== createdAt) return;
+    const project = await readProject(data.projectId);
+    if (data.createdAt && project.createdAt && data.createdAt !== project.createdAt) return;
+    if (await strayFolder(project)) {
+      // The studio would refuse the name of the film because of this empty folder.
+      await call('delete_project', { project_id: data.projectId }, { skipGuard: true });
+      return;
+    }
   } catch (error) {
     if (error.details?.status !== 404) throw error;
     return;
@@ -2390,6 +2453,8 @@ async function reviewFilm(args) {
       return reviewGone(gone);
     }
     if (known?.createdAt && found.createdAt && known.createdAt !== found.createdAt && !args.project_id) return reviewGone(known);
+    const saved = found.createdAt || args.reservation_id ? null : known ?? offlineJournal(projectId);
+    if (saved && await strayFolder(found)) return reviewGone(saved);
     let { project, data } = await activeFilm(projectId, found);
     if (known && known.key !== data?.key) {
       refuse('project.identity_mismatch', 'The studio film does not match this journal',
@@ -2887,6 +2952,7 @@ async function main() {
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
     {
       if (!args.project_id && storyboardWork[command]) refuseWithoutFilm(storyboardWork[command], {});
+      await requireProject(args.project_id, storyboardWork[command] && stepNeeding(storyboardWork[command], {}));
       const result = await storyboard(command, args, call, submit, (name, payload, details) =>
         call(name, payload, { preflight: true, ...details }), refuse, { cancelUnsent, mediaVersion });
       return printWork(result?.outcome ? result : printable(result));
@@ -2903,7 +2969,7 @@ async function main() {
   if (['timeline','previs','sample','capture'].includes(command)) {
     check(args.project_id, 'Missing project_id');
     const project_id = args.project_id;
-    await call('get_project',{project_id});
+    await requireProject(project_id);
     const studio = loadStudio();
     const timeline = command === 'timeline';
     const get = timeline ? 'get_timeline' : 'get_previs_scene';

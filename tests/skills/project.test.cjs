@@ -131,6 +131,49 @@ test('a deleted project is replaced, and the film keeps its key, folder, plan, a
   assert.deepEqual(review.lost.map(({ object }) => object), [{ type: 'scene', id: 's1' }]);
 });
 
+test('reading a deleted film leaves nothing that keeps it from getting a new project', async (t) => {
+  const film = await goneFilm(t);
+  for (const command of [['call', 'list_scenes'], ['call', 'list_images'], ['overview']]) {
+    assert.deepEqual((await film.fails('flow.step_missing', command)).missing.map(({ needs }) => needs), [[{ reason: 'project_gone' }]]);
+  }
+  await film.fails('studio.request_failed', ['call', 'list_scenes'], { project_id: 'mistyped' });
+  assert.equal(film.fake.projects.size, 0);
+});
+
+test('an empty folder that the studio window made for a deleted film does not stand for its project', async (t) => {
+  const film = await goneFilm(t);
+  film.fake.projects.set(project.id, { id: project.id, name: project.id });
+  for (const map of [film.fake.scenes, film.fake.shots, film.fake.assets]) map.delete(project.id);
+  film.fake.media.clear();
+  const { stdout } = await film.fake.run(path.join(__dirname, '../../.agents/skills/aimovie-cli/scripts/studio.cjs'), ['films']);
+  assert.deepEqual(JSON.parse(stdout).films.map(({ key, state }) => [key, state]), [[film.key, 'project_gone']]);
+  assert.equal((await film.review()).state, 'project_gone');
+  const made = await film.ok(['project'], { ...film.again, name: 'Forest' });
+  assert.deepEqual([made.linked, made.projectId], [true, 'forest']);
+  assert.ok(film.fake.projects.get('forest').created_at);
+});
+
+test('a folder without a project file that still holds work is never replaced', async (t) => {
+  const film = await goneFilm(t);
+  film.fake.projects.set(project.id, { id: project.id, name: project.id });
+  await film.fails('project.identity_conflict', ['project'], film.again);
+  assert.ok(film.fake.scenes.get(project.id).size);
+  assert.equal(film.fake.count(operation), 0);
+});
+
+test('work in a film whose project was deleted names the project step', async (t) => {
+  const film = await goneFilm(t);
+  for (const [flowStep, ...request] of [[6, ['call', 'create_scene'], { body: { name: 'Lake' } }],
+    [8, ['job', 'generate_shot_frame'], { body: { shot_id: 's1-1', prompt: 'A fox' } }],
+    [3, ['export', 'check']]]) {
+    const details = await film.fails('flow.step_missing', ...request);
+    assert.deepEqual([details.flowStep, details.missing.map((step) => step.flowStep), details.nextMove.reason, details.exitCode],
+      [flowStep, [3], 'project_gone', 2], request[0].join(' '));
+    assert.equal(details.key, film.key);
+  }
+  assert.equal(film.fake.projects.size, 0);
+});
+
 test('a film whose project still exists gets no second one', async (t) => {
   const film = await goneFilm(t);
   film.fake.projects.set(project.id, { ...project });

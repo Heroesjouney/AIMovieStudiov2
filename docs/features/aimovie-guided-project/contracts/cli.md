@@ -418,6 +418,8 @@ No input. The test project of the older setup is left out.
 
 With no film the agent offers to create one; with several it asks which one.
 
+Work in a film whose project is gone is refused with `flow.step_missing`, the need `project_gone`, and the `key` for [`project`](#project). A project ID that belongs to no film gives `studio.request_failed` with status 404, also for reads, so that reading never makes a folder.
+
 ### `review`
 
 Input is unchanged. New fields of the result:
@@ -457,6 +459,8 @@ A new project for a film whose project is gone:
 ```
 
 `name` is then optional and defaults to the film's name. The journal keeps its key, folder, plan, and history, and lost results show up as missing in `review`. Done plan steps become `needs_recheck`, as with `link-project`.
+
+The studio's window may have left an empty folder for the deleted project. It has no project file and holds no scenes, shots, library items, files, edit, or previs. It counts as gone, `films` does not list it, and `project` removes it before it makes the new project. A folder that holds anything is kept, and the command is refused.
 
 Output: `{"key", "revision", "projectId", "name", "folder", "linked": false, "finished": [{"flowStep": 3, "scene": null}], "position"}`. If another journal may be this film, `identity` is returned as in the studio contract.
 

@@ -47,7 +47,7 @@ This is a narrow exception to spec §3, "Changing the studio itself". The backen
 - Interface tabs opened before the update must be reloaded, or their changes are refused.
 
 **Neutral**
-- Reads stay open. Three of them, the status of a video, of a long take, and of a sound, save the result of a job. That job could only be started through a known client.
+- Reads stay open. Three of them, the status of a video, of a long take, and of a sound, save the result of a job. That job could only be started through a known client. Listing scenes, shots, or library items also makes the folder of a project that does not exist. The gateway asks for the project first and treats such an empty folder as no project.
 - Direct edits of storage files and direct calls to ComfyUI do not reach the backend. Only the hook can stop them, only in Claude Code and Codex, and only in the common forms that it recognizes. It misses, for example, a program that names its output file in its own way, a loop over files, a command inside another shell, and ComfyUI on another port. It can also refuse a harmless command that only mentions a change and a studio address. Gemini CLI and Cursor have similar hooks and can be added with another settings file when someone uses them.
 - Codex runs a project's hooks only after the user trusts the project and reviews the hook. Until then only the backend protects the studio there.
 

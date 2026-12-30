@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs","tests/skills/helpe
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T36 — Recognize a film whose project was deleted
@@ -50,7 +50,7 @@ A fix from the [second review of 2026-12-30](../_review/review-2026-12-30-2.md).
 
 ## Definition of Done
 
-- [ ] work in such a film names step 3 and the next move, and a read never keeps the film from getting a new project
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] work in such a film names step 3 and the next move, and a read never keeps the film from getting a new project
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

@@ -77,6 +77,8 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
   function resource(type, map, request) {
     const { method, params, query, body } = request;
     const projectId = params.project_id ?? body?.project_id ?? query.project_id;
+    // Like the studio, even a read makes the folder of a project that does not exist.
+    if (!projects.has(projectId)) projects.set(projectId, { id: projectId, name: projectId });
     const collection = rows(map, projectId);
     const id = params[type + '_id'];
     switch (method) {
@@ -104,10 +106,12 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
     }
   }
 
+  // A folder without a project file has no date of its own, so the studio gives another one each time.
+  let undated = 0;
   function projectView(project) {
     return {
       ...project,
-      created_at: project.created_at ?? now().toISOString(),
+      created_at: project.created_at ?? new Date(now().getTime() + (undated += 1)).toISOString(),
       asset_count: rows(assets, project.id).size,
       shot_count: rows(shots, project.id).size,
     };
@@ -246,6 +250,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
       shots.set(params.project_id, new Map(ordered.map((id) => [id, collection.get(id)])));
       return { status: 'ok', count: ordered.length };
     }
+    if (operationId.startsWith('get_previs_scene_')) return { project_id: params.project_id, scene: null };
     if (operationId.startsWith('get_timeline_')) {
       return timelines.get(params.project_id) ?? {
         projectId: params.project_id, fps: 24,

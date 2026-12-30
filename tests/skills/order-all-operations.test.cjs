@@ -103,8 +103,8 @@ test('the project itself waits for the studio check, and nothing is stored witho
   const storing = operations.filter((operation) => stepFor(operation).storing);
   assert.equal(storing.length, 7);
   for (const operation of storing) {
-    const details = await film.fails('studio.request_failed', ['call', operation.name], requestFor(operation, file));
-    assert.equal(details.status, 404, operation.name);
+    const { missing } = await film.fails('flow.step_missing', ['call', operation.name], requestFor(operation, file));
+    assert.deepEqual(missing.map(({ needs }) => needs), [[{ reason: 'project_gone' }]], operation.name);
   }
   assert.deepEqual([...changes(waiting), ...changes(film)], []);
 });
