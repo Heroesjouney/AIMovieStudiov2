@@ -2,7 +2,7 @@
 status: Draft
 owner: "neskor"
 reviewers: ["Tech Lead", "Security Lead"]
-updated_at: "2026-12-29"
+updated_at: "2026-12-30"
 feature_size: "S"
 ---
 
@@ -97,7 +97,7 @@ AC-02, AC-14, and AC-16 depend mainly on the agent's instructions. The tool supp
 
 | # | Finding | Resolution (neskor, 2026-12-29) |
 |---|---|---|
-| 1 | §6 exports "the ready scenes only", but the studio can render only the whole saved edit | Fixed in the contract: the draft is refused and names the clips. The tool never changes the edit by itself. See OQ-1 |
+| 1 | §6 exports "the ready scenes only", but the studio can render only the whole saved edit | Fixed in the contract: the draft is refused and names the clips. The tool never changes the edit by itself. Closed as OQ-1 |
 | 2 | §6 and the UX flow remove the film folder after consent, but §5 names no command, and the consent has nowhere to stay | Command `files remove-folder` with a check of the contents. Losing the record of consent is accepted. See OQ-1 |
 | 3 | The studio describes each new library image with a fixed model. This contradicts ADR-0004 and, for early material, AC-13 | Images are stored without a description until the director chose this model for the film. This changes the skills-polish contract. See OQ-2 |
 | 4 | §6 has no branch for: matching saved work to the plan, "no references needed", ready material, a take or storyboard that was refused and then changed, an unclear purpose, and scenes missing from the edit | Saved as an open question. The rules are in the data model or in this contract. See OQ-1 |
@@ -114,16 +114,20 @@ These go beyond the sources and should be confirmed in review.
 | Creating a project | Only through the new command `project`, so that the project, journal, flow part, and folder appear together |
 | Storyboard approval before frames | Allowed. The step is finished when the frames exist too |
 | Clips in the edit | Belong to the scene of their shot, so a clip of a scene that is not ready is refused |
-| Deleting unused stored material | Allowed as early as storing it, with consent. Spec §6 names only storing as an exception |
+| Deleting unused stored material | Allowed as early as storing it, with consent. Confirmed as OQ-4 |
 | Places outside the repository | Allowed for a working file when the director asks for one |
 | Passed check with a remote engine | Any engine that answers passes. Only downloads need a local one |
 | `skip-check` in `setup.cjs`, other skips in `progress.cjs` | Follows sad.md §5: the check belongs to the computer |
 
-## Open questions
+## Closed questions
 
-| # | Question | Owner | Due |
-|---|---|---|---|
-| OQ-1 | Add the branches of findings 1, 2, and 4 to `sad.md` §6 | `sequences` (neskor) | before the contract is finalized |
-| OQ-2 | Add the rule about automatic image descriptions to "Rules behind models" in `sad.md` §6 | `design` (neskor) | before the contract is finalized |
-| OQ-3 | Close the first two open points in `data-model.md` with the decisions above, and say that an absent `scenes` or `references` comes from the approved plan | `data-model` (neskor) | before the contract is finalized |
-| OQ-4 | Confirm that deleting unused stored material may be done early, or remove it from the contract | `specify` (neskor) | before the contract is finalized |
+All four were closed on 2026-12-30, after the [review](../_review/review-2026-12-30.md).
+
+| # | Question | Answer |
+|---|---|---|
+| OQ-1 | Branches of findings 1, 2, and 4 in `sad.md` §6 | Added: the refusal of a draft in its flow, the removal of a film folder in the rules behind files, and the others in a table before the flows |
+| OQ-2 | The rule about automatic image descriptions | Added to "Rules behind models" in `sad.md` §6 |
+| OQ-3 | Two open points of `data-model.md`, and an absent `scenes` or `references` | Closed there with the decisions above |
+| OQ-4 | Early deletion of unused stored material | Confirmed by the owner: allowed, with the usual consent. Spec §6 names it as an exception |
+
+The guard of ADR-0005 came after this report was written. It is in §9 of the contract.

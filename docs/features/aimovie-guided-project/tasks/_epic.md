@@ -169,7 +169,7 @@ T24 to T33 fix the findings of the [review](../_review/review-2026-12-30.md). Th
 
 ## Open before the contract is final
 
-The four open questions of the [contract sync report](../contracts/api-sync-report.md) are not closed. The tasks follow the contract as written.
+The four questions of the [contract sync report](../contracts/api-sync-report.md) were closed on 2026-12-30 by T33. The tasks followed the contract as written.
 
 | Question | Affects |
 |---|---|

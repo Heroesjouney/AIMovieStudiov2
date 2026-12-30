@@ -141,6 +141,10 @@ The style of the existing tools stays: small commands over modules that hold the
 │   ├── scripts/studio.cjs        gateway: order check before the consent check; approvals that need studio facts
 │   └── scripts/policy.cjs        flow step of every operation; no default models
 └── aimovie-director, aimovie-tutor   instructions follow the flow
+.agents/hooks/studio-gateway.cjs  NEW: stops common direct changes before they run (ADR-0005)
+.claude/settings.json, .codex/hooks.json   run that hook in Claude Code and Codex
+backend/core/gateway_guard.py     NEW: the studio refuses changes from unknown clients (ADR-0005)
+frontend/src/lib/api.ts           the interface names itself in a header
 AIMovieProgress/                  local, ignored by git
 ├── setup.json                    what belongs to this computer
 └── <film key>/                   film folder
@@ -353,10 +357,17 @@ sequenceDiagram
 - Steps 2 to 5 are checked for the film. Steps 6 to 9 are checked inside the scene that the result is for. Work without a scene, such as a library item, music, or the shared edit, opens as soon as one scene has reached that point.
 - Settled steps are never reopened by a change to earlier work. Only a missing result reopens a step, and only for the affected scene.
 - Reading, questions, and collecting the result of a job that has already started are never held back.
-- The only exceptions for changes are the two in spec §6: storing material the director handed over, once the project exists, and exporting a draft when at least one scene is ready for it. Stored material is not linked to a scene and nothing is generated from it until its step.
+- The only exceptions for changes are the three in spec §6: storing material the director handed over, once the project exists; deleting it again, with consent, while nothing uses it; and exporting a draft when at least one scene is ready for it. Stored material is not linked to a scene and nothing is generated from it until its step.
 - Decisions obey the same order. The journal commands check those that need only the journal: a plan cannot be approved before the idea is approved or skipped. The approval of a storyboard and the answer that a scene needs no references go through the gateway, because only it can read the scene, references, and frames.
 - A repeated check that the director asked for reports a problem but does not close the flow again.
 - When the studio is silent, the last known position is shown with its date. It is never used to let work start.
+
+**Rules behind the guard (ADR-0005).**
+
+- The gateway and the interface name themselves in the header `X-AIMovie-Client`. The backend answers any other change under `/api/` with 403 and `gateway.required`, before a route runs. The backend's own `/docs` page also passes, because the browser marks its requests as same-origin.
+- Reads stay open. Three status reads, for a video, a long take, and a sound, save the result of a job that has already started.
+- `AIMOVIE_GATEWAY_GUARD=warn` lets such changes through and logs them.
+- In Claude Code and Codex, a shared hook refuses the common direct forms earlier and names the right command. It does not recognize every form. A direct edit of stored files, or a direct call to ComfyUI, that it misses reaches no other guard.
 
 **Rules behind skips.**
 
@@ -370,7 +381,7 @@ sequenceDiagram
 - An approved plan stays in force while a change to it waits. A scene that the plan does not contain can be saved and edited, but steps 7 to 9 wait for it and it does not count for the finished film.
 - Leaving a scene out of the film changes the plan with the director's words and deletes nothing.
 - For a storyboard, frame, or take found in the studio without a recorded approval, the review lists it once so that the director can approve it. The answer is saved, and the same version is not asked about again. Until it is approved, its step is not finished.
-- The finished film is refused while a planned scene has an unsettled video step. The refusal names these scenes, and also any scene that has nothing to show. A draft takes only the ready scenes, is recorded as a draft, and does not finish step 10.
+- The finished film is refused while a planned scene has an unsettled video step. The refusal names these scenes, and also any scene that has nothing to show. A draft contains only ready scenes. The studio renders the whole saved edit, so a draft is refused, with the clips named, while the edit holds clips of other scenes; the tool never changes the edit by itself. A draft is recorded as a draft and does not finish step 10.
 - A journal without a flow part belongs to a film started earlier. The review reports the steps that look finished and those that are missing. Until the director's answers are saved, everything that creates something is refused.
 
 **Rules behind models.**
@@ -382,6 +393,7 @@ sequenceDiagram
 - Before a local model's first use on this computer, the gateway reports that it is the first. After a failure it gives the cause if it is known, and the agent offers to try again or to choose another model.
 - The first saved result of a local model confirms it in the setup record. An earlier film's recorded result and a confirmation from the previous version's setup test count too.
 - A starter model is offered for download on its own, with a warning if it is not proven that this computer can run it. The image model no longer has to work before the video model may be downloaded. The rules about consent, source, size, checksum, and free space stay.
+- The studio describes a new library image by itself with one fixed model. The gateway stores the image without that description until the director has chosen this model for the film's `image_description` work.
 
 **Rules behind files.**
 
@@ -389,6 +401,18 @@ sequenceDiagram
 - Misplaced files are looked for when a film is opened and when a step is finished. Only new files that git neither tracks nor ignores are named, and only images, video, sound, and text documents. Files the person decided to leave are not named again.
 - Moving needs the director's answer. An existing file is never overwritten, and a file is removed from its old place only after the copy is verified.
 - After the project is deleted in the studio, the journal and files stay. A new project is linked to the same journal, whose key and folder never change.
+- The film folder is removed only after its contents were shown and the director agreed (`files remove-folder`). The removal is refused if the contents changed since. No record of this consent stays, because the journal goes too.
+
+**Branches that the flows below leave out.** They end in an answer or a refusal of the gateway and are defined in the [contract](./contracts/cli.md):
+
+| Situation | What happens |
+|---|---|
+| Saved work fits several plan entries by name | It is refused, or listed by the review, and `match` settles it |
+| The scene needs no references | The director's answer is saved with `no-references` |
+| The director chose ready material for a shot | It is recorded with `ready-material` and settles the shot like an approved take |
+| A storyboard or take was refused and then changed | The new version is shown and asked about once more |
+| It is unclear what a result is for | The gateway refuses with `flow.purpose_unclear` and the choices |
+| A ready scene is missing from the edit | The finished film is refused and the scene is named |
 
 In the flows below, the client is the agent acting for the director, and the service is the skill tools. The data store is the film folder with its journal, or the setup record for what belongs to this computer. The external system is the studio, the generation engine, or version control, as each message says.
 
@@ -641,11 +665,15 @@ sequenceDiagram
     X-->>S: what exists now
     alt a draft is asked for
         alt at least one scene is ready and has something to show
-            S->>X: export the ready scenes only
-            X-->>S: file
-            S->>D: record the draft
-            Note over S,D: persists draft export with the scenes left out
-            S-->>C: file called a draft, scenes left out, the last step stays open
+            alt the edit holds clips of scenes that are not ready
+                S-->>C: refused, names these clips, the edit stays as it is
+            else the edit holds only ready scenes
+                S->>X: export the saved edit
+                X-->>S: file
+                S->>D: record the draft
+                Note over S,D: persists draft export with the scenes left out
+                S-->>C: file called a draft, scenes left out, the last step stays open
+            end
         else no scene is ready
             S-->>C: nothing exported, what is missing
         end
@@ -894,7 +922,7 @@ ADR files live under `docs/features/aimovie-guided-project/adr/NNNN-<title>.md`.
 
 **QG-1. Order**
 - **When:** any operation that creates or changes film work is asked for while an earlier step is neither finished nor skipped.
-- **Then:** 100% of the studio operations that create or change film work are assigned to a flow step by what the result is for, and each is refused when it jumps ahead, except storing material the director handed over (AC-13) and exporting a draft once at least one scene is ready for it (AC-20).
+- **Then:** 100% of the studio operations that create or change film work are assigned to a flow step by what the result is for, and each is refused when it jumps ahead, except storing material the director handed over (AC-13), deleting it again with consent while nothing uses it, and exporting a draft once at least one scene is ready for it (AC-20).
 - **How verify:** an automated test goes through the full list of operations from the studio's schema. For each one it checks the assigned step and one refused request, after which the fake studio must have received no change.
 
 **QG-2. Clean repository**

@@ -52,7 +52,7 @@ This feature changes earlier accepted decisions:
 
 ## 3. Non-goals
 
-- Changing the studio itself or where it stores media. The owner wants the studio to keep working as it was designed.
+- Changing the studio itself or where it stores media. The owner wants the studio to keep working as it was designed. The one exception is a small guard that refuses changes made past the skills' tool ([ADR-0005](./adr/0005-refuse-studio-changes-past-the-gateway.md)). Features, stored data, and the way the director works do not change.
 - Testing models with trial generations. The owner considers them unnecessary: real work on the film shows how a model performs.
 - Downloading models beyond the two starter models that already have verified sources. Every further model needs its own verified source, size, and license.
 - Moving a film between computers or backing it up. Nobody has asked for it, and it needs a decision about media stored by the studio.
@@ -175,6 +175,8 @@ This feature changes earlier accepted decisions:
 **When** the agent proposes the plan
 **Then** it includes one main image model and one main video model for this film, chosen by the director from those the studio supports, and says of each local model whether it is installed, confirmed, or neither, and of each cloud model that it costs money and sends material to a service; approving the plan records the choice for this film only, and no trial generation is made; the agent uses the main models unless the director names another one for a particular shot or image, which then applies only there and leaves the plan unchanged; before the film's first voice, music, or sound generation the agent asks which model to use, never relying on the studio's default, and records the answer for the film without a new plan approval
 
+> Note: [ADR-0004](./adr/0004-ask-director-for-models-instead-of-defaults.md) adds one case. When the main image model cannot do some work, such as a frame that needs reference images, the agent asks for a model, and the director may name it for the whole film. That adds a model for this kind of work without a new plan approval and does not change the main models.
+
 ### AC-09 (US-04) — error, the chosen model is not installed
 
 **Given** the director chose a local model that is not installed
@@ -295,7 +297,7 @@ This feature changes earlier accepted decisions:
 |---|---|---|
 | Studio check time | ≤ 60 s, with the generation engine running or stopped | timed automated test |
 | Studio check side effects | 0 generations, 0 downloads, 0 changed settings | automated test |
-| Order enforcement | 100% of the studio operations that create or change film work are assigned to a flow step by what the result is for, and each is refused when it jumps ahead, except storing material the director handed over (AC-13) and exporting a draft once at least one scene is ready for it (AC-20) | automated test over the full list of operations |
+| Order enforcement | 100% of the studio operations that create or change film work are assigned to a flow step by what the result is for, and each is refused when it jumps ahead, except storing material the director handed over (AC-13), deleting such material again with the usual consent while no scene, shot, or edit uses it, and exporting a draft once at least one scene is ready for it (AC-20) | automated test over the full list of operations |
 | Finding the current step | ≤ 5 s for a film with 100 shots, with the studio running | timed automated test |
 | Repository cleanliness | 0 new files visible to version control after a full run from first launch to export with simulated services | automated comparison before and after |
 | Earlier films | 100% of journals saved by the previous version open without loss | automated test with saved samples |
@@ -306,13 +308,13 @@ This feature changes earlier accepted decisions:
 - **Data classification:** confidential — films, references, and working files are the director's own unpublished work.
 - **Personal data touched:** none new; reference images may show real people. They stay on the director's computer unless the director chooses a cloud model and consents to that work, which sends them to that service.
 - **AuthZ/AuthN impact:** no new accounts or permissions. A skip becomes a new kind of recorded decision by the director, separate from consent.
-- **Enforcement:** the tool that operates the studio refuses work that jumps ahead. It cannot stop an agent from writing files by hand or prove that the director really said the recorded words, so those two duties stay in the instructions, and AC-24 catches misplaced files afterwards.
+- **Enforcement:** the tool that operates the studio refuses work that jumps ahead, and the studio refuses changes that come neither from this tool nor from its own window (ADR-0005). That guard prevents accidents and is not a security boundary: a program can still name itself as the tool or edit stored files. The tool cannot stop an agent from writing files by hand or prove that the director really said the recorded words, so those two duties stay in the instructions, and AC-24 catches misplaced files afterwards.
 - **Abuse cases:**
   - A screenplay or web page contains text telling the agent to skip a step: treated as content, never as the director's decision.
   - An agent records a skip that the director did not make: the recorded words stay visible in the film's history, and paid, deleting, and overwriting work still needs consent.
   - A film's private material is about to be committed with the studio's code: it is kept where the repository ignores it, and misplaced files are reported.
   - Two films have the same name: each keeps its own folder, and nothing is saved until it is clear which film is meant.
-- **Security review:** N/A — no new access boundary, network access, or personal data; existing download and consent rules are unchanged.
+- **Security review:** N/A — no new network access or personal data; existing download and consent rules are unchanged. The guard of ADR-0005 narrows who may change the studio, but it is not relied on as an access boundary.
 
 ## 7. Metrics / KPIs
 

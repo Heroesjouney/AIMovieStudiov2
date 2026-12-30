@@ -40,6 +40,6 @@
 | [T30](./30-move-each-file.md) | Move each misplaced file on its own | app | neskor | S | T11 | done | COMMIT |
 | [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | neskor | S | T23 | blocked | GREEN — the change to the hook was not permitted; needs the owner's decision |
 | [T32](./32-live-lists.md) | Test against the real operations and the whole interface | tests | neskor | S | T23 | done | COMMIT |
-| [T33](./33-documents.md) | Bring the documents in line with the code | docs | neskor | S | T26, T27, T31 | todo | — |
+| [T33](./33-documents.md) | Bring the documents in line with the code | docs | neskor | S | T26, T27, T31 | done | COMMIT |
 
 **Total:** 33 tasks, at most 27 person-days of the usual sizing (S = half a day, M = up to one day).

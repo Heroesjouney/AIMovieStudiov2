@@ -782,10 +782,22 @@ New codes, and codes with a new meaning. All others stay as in the two existing 
 | `export.scenes_not_ready` | 2 | Planned scenes are unfinished, empty, or not in the edit |
 | `export.nothing_ready` | 2 | There is nothing for a draft |
 | `export.draft_holds_unready` | 2 | The edit holds clips of scenes that are not ready |
+| `gateway.required` | n/a | Not from these scripts: the studio's own refusal (HTTP 403) of a change that names no known client. See below |
 | `file.name_taken` | 2 | A file with this name exists |
 | `file.not_found` | 1 | The file cannot be read |
 | `file.folder_tracked` | 2 | Git would track the film folder, so nothing is saved there |
 | `file.folder_changed` | 2 | The film folder changed since it was shown |
+
+### Changes past the gateway
+
+The studio accepts a change (`POST`, `PUT`, `PATCH`, or `DELETE` under `/api/`) only from a known client ([ADR-0005](../adr/0005-refuse-studio-changes-past-the-gateway.md)). Reads need nothing.
+
+| Part | Contract |
+|---|---|
+| Header | `X-AIMovie-Client: studio-cli` in every request of `studio.cjs`, and `studio-ui` in those of the interface. Same-origin requests of a browser pass too, for the backend's `/docs` page |
+| Refusal | HTTP 403, `{"detail", "code": "gateway.required"}`. `detail` names the command to use. In the studio's own window, reloading the page is enough |
+| Switch | `AIMOVIE_GATEWAY_GUARD=warn` for the backend lets such changes through and logs them. Any other value refuses |
+| Hook | `.agents/hooks/studio-gateway.cjs` gets the tool call as JSON from Claude Code or Codex. Exit code 2 refuses it, with the reason on stderr. Input it cannot read passes with a warning. It recognizes common direct forms only |
 
 ## 10. Compatibility
 

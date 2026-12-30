@@ -283,6 +283,7 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 | `type` | string | `character`, `location`, `prop`, `vehicle`, `style`, `effect` | The studio's own library types |
 | `assetId` | string | optional | Set when the library item exists. Replaced only if the old item is gone |
 
+- A draft without `scenes` or `references` takes them from the approved plan, as it does with `models`.
 - As with plan steps, a draft holds only the definition. On approval, `sceneId` and `assetId` come from the approved plan, so progress made meanwhile is not lost.
 - A draft cannot drop a scene that has a `sceneId`. Such a scene is left out instead.
 - A studio scene whose ID is in no plan scene is **outside the plan**. If the plan was skipped, or was approved in the previous version and has no `scenes`, every studio scene counts as planned.
@@ -430,10 +431,15 @@ Builder functions in `tests/skills` create the files. Names are invented, such a
 | Setup records of the previous version: finished, declined, confirmation removed; new: passed, skipped | AC-01, AC-05, AC-10 |
 | Film with 100 shots | QG-3 |
 
+## Closed points
+
+Decided in the [contract](./contracts/cli.md):
+
+- A saved scene or library item is matched to the plan entry that the call names, otherwise by a single exact name. Several matches are refused with a list, and `match` corrects a link afterwards.
+- The repeated call says that the director knows about a model's first use (`--first-use-told`). It is not stored.
+
 ## Open points
 
 | Point | Default in this model | Decide in |
 |---|---|---|
-| How a saved scene or library item is matched to the plan | The call may name the plan scene or reference; otherwise a single exact name match. Several matches are refused with a list | `api` |
-| How the director's knowledge of a first use reaches the gateway | The repeated call says so. It is not stored | `api` |
 | Older `generations` rows do not say whether the engine ran on this computer | They count, as AC-10 asks | review of this document |
