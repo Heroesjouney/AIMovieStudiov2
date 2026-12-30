@@ -598,6 +598,8 @@ A step is settled when it is finished or skipped.
 | 7 to 10, without a scene | Steps 2 to 5, and the earlier scene steps in at least one scene |
 | 10, for a scene | The same, with step 9 settled in that scene. A clip added to the edit belongs to the scene of its shot |
 
+Work that names no project is refused with step 3 missing, and with step 2 as well while the studio check is open, because the studio would save it in a project called `default`. Only reads, studio settings, and `dry_run` need no project.
+
 Step 1 is checked by reaching the studio. An edit of current or earlier work is made at once (AC-18).
 
 ### Storing material

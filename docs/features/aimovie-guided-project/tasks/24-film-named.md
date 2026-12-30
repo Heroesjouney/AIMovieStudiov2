@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs","tests/skills/order
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T24 — Refuse film work that names no project
@@ -50,7 +50,7 @@ A fix from the [review of 2026-12-30](../_review/review-2026-12-30.md).
 
 ## Definition of Done
 
-- [ ] every operation that changes film work is refused with the missing project step when no project is named, and the studio receives nothing
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] every operation that changes film work is refused with the missing project step when no project is named, and the studio receives nothing
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

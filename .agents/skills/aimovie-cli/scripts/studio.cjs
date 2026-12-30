@@ -820,6 +820,19 @@ async function printWork(result) {
   print(work && object(result) ? { ...result, ...await flowResult() } : result);
 }
 
+// What each storyboard command makes, for its flow step.
+const storyboardWork = { shot: 'generate_shot_frame', regenerate: 'generate_shot_frame', clip: 'generate_shot_video',
+  duplicate: 'create_shot', breakdown: 'create_shot', link: 'add_reference_asset' };
+
+// The studio would save work that names no project in a project called "default".
+function refuseWithoutFilm(name, { body, form }) {
+  const { flowStep, usedAtStep } = stepOf(name, { body, form, purpose: flags.for, scene: flags.scene }) ?? {};
+  if (flowStep === null) return null;
+  const facts = { ...journal.journalFacts({}), journal: null };
+  journal.refuseMissing(facts, flow.missingSteps(flow.filmState(facts), 4), flowStep ?? usedAtStep ?? 3,
+    'This work names no film. Name its project, or create one first');
+}
+
 async function guard(name, op, args, named, { startingShot = false, assetToSave, sceneId, shotId, continuation, outsidePlan = false, record } = {}) {
   const base = operationClasses[name] ?? 'unknown';
   if (base === 'unknown') refuse('operation.unclassified', 'This operation has no policy', { operation: name });
@@ -838,10 +851,7 @@ async function guard(name, op, args, named, { startingShot = false, assetToSave,
   if (base === 'jobCheck' && !projectId) {
     refuse('reservation.not_found', 'A job check needs its film and reservation');
   }
-  if (!projectId && (generation || base === 'loss' || base === 'dependent')) {
-    check(false, 'Provide the film project ID');
-  }
-  if (!projectId) return null;
+  if (!projectId) return refuseWithoutFilm(name, args);
   const { project, data } = await activeFilm(projectId);
   if (base === 'jobCheck') {
     const entry = requireHeldJob(data, name, args.path?.job_id, args.query?.model_id);
@@ -1386,6 +1396,7 @@ async function submit(name, args, permit) {
   const record = {name, project_id, shot_id, model_id, save, prompt:args.query?.prompt || args.body?.prompt,
     asset_id:args.body?.asset_id, angles:args.body?.angles, plan_reference:flags['plan-reference']};
   if (project_id) await call('get_project', {project_id});
+  else refuseWithoutFilm(name, args);
   if (['generate_shot_video','generate_retake','generate_long_take','generate_shot_variation',
        'generate_asset_sheet','generate_turnaround_sheet','generate_character_sheet','analyze_character',
        'start_audio_job','render_timeline'].includes(name)) check(project_id, 'Provide project_id');
@@ -2845,6 +2856,7 @@ async function main() {
   }
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
     {
+      if (!args.project_id && storyboardWork[command]) refuseWithoutFilm(storyboardWork[command], {});
       const result = await storyboard(command, args, call, submit, (name, payload, details) =>
         call(name, payload, { preflight: true, ...details }), refuse, { cancelUnsent, mediaVersion });
       return printWork(result?.outcome ? result : printable(result));

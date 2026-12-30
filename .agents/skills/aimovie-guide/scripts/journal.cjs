@@ -506,9 +506,9 @@ function journalFacts(data) {
   return { setup: setup.readRecord(folder), journal: data, studio: { project, scenes: [], shots: [], assets: [], files: {} } };
 }
 
-function refuseMissing(facts, missing, flowStep) {
+function refuseMissing(facts, missing, flowStep, message = 'Earlier steps are not finished or skipped') {
   if (missing.length) {
-    throw new JournalError('flow.step_missing', 'Earlier steps are not finished or skipped',
+    throw new JournalError('flow.step_missing', message,
       { flowStep, scene: null, position: filmState(facts).position, missing,
         nextMove: nextMove(missing[0]), found: [] }, 2);
   }

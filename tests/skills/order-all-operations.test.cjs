@@ -103,8 +103,55 @@ test('the project itself waits for the studio check, and nothing is stored witho
   const storing = operations.filter((operation) => stepFor(operation).storing);
   assert.equal(storing.length, 7);
   for (const operation of storing) {
-    const reply = await film.run(['call', operation.name], requestFor(operation, file));
-    assert.notEqual(reply.code, 0, operation.name);
+    const details = await film.fails('studio.request_failed', ['call', operation.name], requestFor(operation, file));
+    assert.equal(details.status, 404, operation.name);
   }
   assert.deepEqual([...changes(waiting), ...changes(film)], []);
+});
+
+const withoutProject = (input) => {
+  const { project_id: named, ...rest } = input;
+  return Object.fromEntries(Object.entries(rest).map(([place, fields]) =>
+    [place, Array.isArray(fields) ? fields : Object.fromEntries(Object.entries(fields ?? {}).filter(([field]) => field !== 'project_id'))]));
+};
+
+test('work that names no project is refused with the missing project step, and the studio receives nothing', async (t) => {
+  const film = await flowFilm(t);
+  const file = path.join(film.fake.progressDir, 'lamp.png');
+  await writeFile(file, 'lamp');
+  // The studio would save these in a project called "default". The others are refused, because their schema requires the ID.
+  const requires = ({ parameters = [], requestBody }) => {
+    const [content] = Object.values(requestBody?.content ?? {});
+    const body = content?.schema.$ref ? schema.components.schemas[content.schema.$ref.split('/').at(-1)] : content?.schema;
+    return parameters.some(({ name, required }) => name === 'project_id' && required) || body?.required?.includes('project_id');
+  };
+  const unnamed = operations.filter((operation) => !['read', 'jobCheck', 'studioWide', 'export'].includes(operationClasses[operation.name])
+    && !['create_project', 'generate_tts'].includes(operation.name)
+    && !requires(operation));
+  for (const name of ['create_scene', 'create_shot', 'create_asset', 'upload_image', 'upload_video', 'import_screenplay',
+    'upload_screenplay', 'render_previs_to_mp4']) assert.ok(unnamed.some((operation) => operation.name === name), name);
+  for (const operation of unnamed) {
+    const { flowStep, usedAtStep } = stepFor(operation);
+    const details = await film.fails('flow.step_missing', commandFor(operation),
+      { ...withoutProject(requestFor(operation, file)), project_id: undefined }, flagsFor(operation));
+    assert.equal(details.exitCode, 2, operation.name);
+    assert.equal(details.flowStep, flowStep ?? usedAtStep, operation.name);
+    assert.deepEqual(details.missing.map((entry) => [entry.flowStep, entry.canSkip]), [[3, false]], operation.name);
+  }
+  for (const [command, step] of [['shot', 8], ['clip', 9], ['regenerate', 8], ['duplicate', 8], ['breakdown', 8], ['link', 7]]) {
+    const details = await film.fails('flow.step_missing', [command],
+      { project_id: undefined, ...(step > 7 && !/^(?:dup|bre)/.test(command) ? { body: { prompt: 'Fog' } } : {}) });
+    assert.deepEqual([details.flowStep, details.missing[0].flowStep], [step, 3], command);
+  }
+  assert.deepEqual(changes(film), []);
+  // Reading a screenplay changes nothing, so it needs no film.
+  const preview = await film.run(['call', 'import_screenplay'], { project_id: undefined, body: { text: 'INT. LAKE', dry_run: true } });
+  assert.doesNotMatch(preview.stderr, /flow\./);
+});
+
+test('without a project, an open studio check comes first', async (t) => {
+  const waiting = await flowFilm(t, { record: setupRecord() });
+  const { missing } = await waiting.fails('flow.step_missing', ['call', 'create_scene'], { project_id: undefined, body: { name: 'Lake' } });
+  assert.deepEqual(missing.map(({ flowStep }) => flowStep), [2, 3]);
+  assert.deepEqual(changes(waiting), []);
 });
