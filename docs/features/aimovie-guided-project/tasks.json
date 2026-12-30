@@ -490,7 +490,17 @@
         "T19",
         "T20",
         "T21",
-        "T23"
+        "T23",
+        "T24",
+        "T25",
+        "T26",
+        "T27",
+        "T28",
+        "T29",
+        "T30",
+        "T31",
+        "T32",
+        "T33"
       ],
       "acs": [
         "AC-01",
@@ -533,6 +543,224 @@
       ],
       "file": "docs/features/aimovie-guided-project/tasks/23-gateway-guard.md",
       "status": "done"
+    },
+    {
+      "id": "T24",
+      "title": "Refuse film work that names no project",
+      "layer": "ports",
+      "deps": [
+        "T14",
+        "T21"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-11",
+        "AC-12"
+      ],
+      "dod": "every operation that changes film work is refused with the missing project step when no project is named, and the studio receives nothing",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/order-all-operations.test.cjs",
+        "docs/features/aimovie-guided-project/contracts/cli.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/24-film-named.md",
+      "status": "todo"
+    },
+    {
+      "id": "T25",
+      "title": "Judge work by its real scene and its real use",
+      "layer": "ports",
+      "deps": [
+        "T24"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-11",
+        "AC-16",
+        "AC-19",
+        "AC-25"
+      ],
+      "dod": "a shot cannot be worked on under the name of another scene, new results in an earlier film wait for the check and the intake, and a used image is found whatever its name",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-cli/scripts/storyboard.cjs",
+        "tests/skills/order-check.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/25-real-scene.md",
+      "status": "todo"
+    },
+    {
+      "id": "T26",
+      "title": "Use one rule for the edit and the export",
+      "layer": "ports",
+      "deps": [
+        "T25"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-20",
+        "AC-26"
+      ],
+      "dod": "a settled video step alone opens the edit for a scene, the same rule covers ready material, and a finished film never holds an unready scene",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        ".agents/skills/aimovie-guide/scripts/flow.cjs",
+        "tests/skills/export-scenes.test.cjs",
+        "tests/skills/order-check.test.cjs",
+        "docs/features/aimovie-guided-project/contracts/cli.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/26-edit-and-export.md",
+      "status": "todo"
+    },
+    {
+      "id": "T27",
+      "title": "Report a deleted scene in a film without planned scenes",
+      "layer": "domain",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-22"
+      ],
+      "dod": "a scene deleted in the studio is named as lost and reopens step 6, also with a skipped plan or a plan of the previous version",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/flow.cjs",
+        "tests/skills/films.test.cjs",
+        "docs/features/aimovie-guided-project/data-model.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/27-lost-scenes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T28",
+      "title": "Reach the engine from Docker and on a slow computer",
+      "layer": "infra",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04",
+        "AC-08",
+        "AC-10"
+      ],
+      "dod": "local work runs and confirms its model when the studio is in Docker, and slow identification never hides an engine that answers",
+      "files_hint": [
+        ".agents/skills/aimovie-start/scripts/engine.cjs",
+        ".agents/skills/aimovie-cli/scripts/policy.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/setup-engine.test.cjs",
+        "tests/skills/models-in-work.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/28-reach-engine.md",
+      "status": "todo"
+    },
+    {
+      "id": "T29",
+      "title": "Give each command its true outcome",
+      "layer": "ports",
+      "deps": [
+        "T26",
+        "T28"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-08",
+        "AC-12"
+      ],
+      "dod": "a job with --model runs to its end, a Cyrillic film name is refused only by the studio, and errors and revisions are true",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/models-in-work.test.cjs",
+        "tests/skills/project.test.cjs",
+        "tests/skills/match.test.cjs",
+        "docs/features/aimovie-guided-project/contracts/cli.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/29-command-outcomes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T30",
+      "title": "Move each misplaced file on its own",
+      "layer": "app",
+      "deps": [
+        "T11"
+      ],
+      "acs": [
+        "AC-24"
+      ],
+      "dod": "one file that cannot be moved neither stops the others nor hides what was moved, and a half-finished move can be completed",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/files.cjs",
+        "tests/skills/film-files.test.cjs",
+        "docs/features/aimovie-guided-project/contracts/cli.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/30-move-each-file.md",
+      "status": "todo"
+    },
+    {
+      "id": "T31",
+      "title": "Recognize ordinary direct changes, and let harmless commands through",
+      "layer": "infra",
+      "deps": [
+        "T23"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "dod": "the forms named in the review are refused, the harmless commands named there pass, and Windows paths are tested",
+      "files_hint": [
+        ".agents/hooks/studio-gateway.cjs",
+        "tests/skills/gateway-guard.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/31-hook-reach.md",
+      "status": "todo"
+    },
+    {
+      "id": "T32",
+      "title": "Test against the real operations and the whole interface",
+      "layer": "tests",
+      "deps": [
+        "T23"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-27"
+      ],
+      "dod": "a new route of the backend or a direct changing request in the interface fails a test",
+      "files_hint": [
+        "backend/tests/test_gateway_guard.py",
+        "tests/skills/gateway-guard.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/32-live-lists.md",
+      "status": "todo"
+    },
+    {
+      "id": "T33",
+      "title": "Bring the documents in line with the code",
+      "layer": "docs",
+      "deps": [
+        "T26",
+        "T27",
+        "T31"
+      ],
+      "acs": [
+        "AC-13",
+        "AC-20",
+        "AC-26"
+      ],
+      "dod": "the guard is in the contract, the architecture, and the spec, and OQ-1 to OQ-4 are closed",
+      "files_hint": [
+        "docs/features/aimovie-guided-project/spec.md",
+        "docs/features/aimovie-guided-project/sad.md",
+        "docs/features/aimovie-guided-project/data-model.md",
+        "docs/features/aimovie-guided-project/contracts/cli.md",
+        "docs/features/aimovie-guided-project/contracts/api-sync-report.md",
+        "docs/features/aimovie-guided-project/adr/0005-refuse-studio-changes-past-the-gateway.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/33-documents.md",
+      "status": "todo"
     }
   ]
 }

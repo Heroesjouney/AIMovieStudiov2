@@ -29,7 +29,17 @@
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | neskor | S | T16, T17, T18 | done | COMMIT |
 | [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
-| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 | blocked | SELECT |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 to T33 | blocked | SELECT |
 | [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | neskor | M | T20 | done | COMMIT |
+| [T24](./24-film-named.md) | Refuse film work that names no project | ports | neskor | S | T14, T21 | todo | — |
+| [T25](./25-real-scene.md) | Judge work by its real scene and its real use | ports | neskor | S | T24 | todo | — |
+| [T26](./26-edit-and-export.md) | Use one rule for the edit and the export | ports | neskor | S | T25 | todo | — |
+| [T27](./27-lost-scenes.md) | Report a deleted scene in a film without planned scenes | domain | neskor | S | T12 | todo | — |
+| [T28](./28-reach-engine.md) | Reach the engine from Docker and on a slow computer | infra | neskor | S | T17 | todo | — |
+| [T29](./29-command-outcomes.md) | Give each command its true outcome | ports | neskor | S | T26, T28 | todo | — |
+| [T30](./30-move-each-file.md) | Move each misplaced file on its own | app | neskor | S | T11 | todo | — |
+| [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | neskor | S | T23 | todo | — |
+| [T32](./32-live-lists.md) | Test against the real operations and the whole interface | tests | neskor | S | T23 | todo | — |
+| [T33](./33-documents.md) | Bring the documents in line with the code | docs | neskor | S | T26, T27, T31 | todo | — |
 
-**Total:** 23 tasks, at most 22 person-days of the usual sizing (S = half a day, M = up to one day).
+**Total:** 33 tasks, at most 27 person-days of the usual sizing (S = half a day, M = up to one day).

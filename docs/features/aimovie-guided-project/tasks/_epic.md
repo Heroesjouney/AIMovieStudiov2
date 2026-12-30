@@ -111,44 +111,56 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | T8, T11, T16, T17, T18 | the instructions cover each common sequence, name only commands and codes that exist, and never offer a test generation |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | T16, T17, T18 | every new code of the gateway has its next action in the instructions, and every command named there exists |
 | [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | T8, T11, T16, T17, T18 | a whole simulated film leaves 0 new files visible to git, and every operation is refused when it jumps ahead |
-| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | T19, T20, T21, T23 | live-run.md records 3 of 3 runs without "what next?", 0 film files visible to git, and 10 of 10 prepared requests held back |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | T19, T20, T21, T23 to T33 | live-run.md records 3 of 3 runs without "what next?", 0 film files visible to git, and 10 of 10 prepared requests held back |
 | [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | T20 | a change sent past the gateway is refused on both ports, while the gateway and the interface work as before |
+| [T24](./24-film-named.md) | Refuse film work that names no project | ports | T14, T21 | every operation that changes film work is refused with the missing project step when no project is named, and the studio receives nothing |
+| [T25](./25-real-scene.md) | Judge work by its real scene and its real use | ports | T24 | a shot cannot be worked on under the name of another scene, new results in an earlier film wait for the check and the intake, and a used image is found whatever its name |
+| [T26](./26-edit-and-export.md) | Use one rule for the edit and the export | ports | T25 | a settled video step alone opens the edit for a scene, the same rule covers ready material, and a finished film never holds an unready scene |
+| [T27](./27-lost-scenes.md) | Report a deleted scene in a film without planned scenes | domain | T12 | a scene deleted in the studio is named as lost and reopens step 6, also with a skipped plan or a plan of the previous version |
+| [T28](./28-reach-engine.md) | Reach the engine from Docker and on a slow computer | infra | T17 | local work runs and confirms its model when the studio is in Docker, and slow identification never hides an engine that answers |
+| [T29](./29-command-outcomes.md) | Give each command its true outcome | ports | T26, T28 | a job with --model runs to its end, a Cyrillic film name is refused only by the studio, and errors and revisions are true |
+| [T30](./30-move-each-file.md) | Move each misplaced file on its own | app | T11 | one file that cannot be moved neither stops the others nor hides what was moved, and a half-finished move can be completed |
+| [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | T23 | the forms named in the review are refused, the harmless commands named there pass, and Windows paths are tested |
+| [T32](./32-live-lists.md) | Test against the real operations and the whole interface | tests | T23 | a new route of the backend or a direct changing request in the interface fails a test |
+| [T33](./33-documents.md) | Bring the documents in line with the code | docs | T26, T27, T31 | the guard is in the contract, the architecture, and the spec, and OQ-1 to OQ-4 are closed |
+
+T24 to T33 fix the findings of the [review](../_review/review-2026-12-30.md). They are not drawn in the task map; their dependencies are in the table.
 
 ## Coverage
 
 | Criterion | Tasks |
 |---|---|
-| AC-01 | T7, T19, T22 |
+| AC-01 | T7, T19, T22, T29 |
 | AC-02 | T19, T22 |
-| AC-03 | T5, T7, T22 |
-| AC-04 | T7 |
+| AC-03 | T5, T7, T22, T28 |
+| AC-04 | T7, T24, T25, T28 |
 | AC-05 | T2, T7 |
 | AC-06 | T3, T12 |
-| AC-07 | T3, T12 |
-| AC-08 | T6, T9, T17, T20 |
+| AC-07 | T3, T12, T27 |
+| AC-08 | T6, T9, T17, T20, T28, T29 |
 | AC-09 | T6, T8, T17 |
-| AC-10 | T2, T17 |
-| AC-11 | T4, T14, T21, T23 |
-| AC-12 | T4, T13, T21 |
-| AC-13 | T14, T20 |
+| AC-10 | T2, T17, T28 |
+| AC-11 | T4, T14, T21, T23, T24, T25, T26, T31, T32 |
+| AC-12 | T4, T13, T21, T24, T29 |
+| AC-13 | T14, T20, T33 |
 | AC-14 | T19, T22 |
 | AC-15 | T10 |
-| AC-16 | T10, T19 |
+| AC-16 | T10, T19, T25 |
 | AC-17 | T14 |
 | AC-18 | T14, T20 |
-| AC-19 | T3, T4, T14 |
-| AC-20 | T18 |
+| AC-19 | T3, T4, T14, T25 |
+| AC-20 | T18, T26, T33 |
 | AC-21 | T11 |
-| AC-22 | T12, T13 |
+| AC-22 | T12, T13, T27 |
 | AC-23 | T11, T21 |
-| AC-24 | T11, T19 |
-| AC-25 | T1, T16 |
-| AC-26 | T9, T15 |
-| AC-27 | T3, T15, T23 |
+| AC-24 | T11, T19, T30 |
+| AC-25 | T1, T16, T25 |
+| AC-26 | T9, T15, T26, T33 |
+| AC-27 | T3, T15, T23, T32 |
 
 ## Risks / Hard rules
 
-- No file under `backend/` or `frontend/` changes (spec §3), except the files named in T23 (ADR-0005).
+- No file under `backend/` or `frontend/` changes (spec §3), except the files named in T23 (ADR-0005) and the backend test in T32.
 - 100% of the operations that create or change film work have a step and are refused when they jump ahead (spec §6).
 - A skip never replaces consent (spec AC-17).
 - 100% of the journals saved by the previous version open without loss (spec §6).
