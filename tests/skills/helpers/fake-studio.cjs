@@ -315,9 +315,11 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
         ...(route?.statusModel ? { statusModel: route.statusModel } : {}),
       };
       requests.push(request);
-      if (!route && (method === 'GET' || method === 'HEAD') && media.has(path)) {
-        response.setHeader('ETag', etag(media.get(path)));
-        response.end(method === 'HEAD' ? undefined : media.get(path));
+      // Like the studio, an address names the file as it is on disk.
+      const content = !route && (method === 'GET' || method === 'HEAD') && (media.get(path) ?? media.get(decodeURIComponent(path)));
+      if (content) {
+        response.setHeader('ETag', etag(content));
+        response.end(method === 'HEAD' ? undefined : content);
         return;
       }
       if (!route) throw Object.assign(new Error('Not found'), { status: 404 });

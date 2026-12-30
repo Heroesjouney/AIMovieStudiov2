@@ -647,13 +647,29 @@ function takeRecipe(record, take, earlier) {
 // Changes to what is already there. A film started earlier accepts them before its steps are sorted out.
 const edits = /^(?:update|delete|remove|reorder|select|cleanup)_/;
 
+// The studio saves some file names as they are and some encoded for an address.
+function readableName(value) {
+  try {
+    return decodeURIComponent(value).normalize('NFC');
+  } catch {
+    return value.normalize('NFC');
+  }
+}
+
+// One form of a stored file's address, for comparing two of them.
+function storedName(value) {
+  const file = typeof value === 'string' && vaultPath(value);
+  return file ? readableName(file) : null;
+}
+
 // `rows` are the shots of the journal, where ready material is recorded.
 function clipShot(clip, shots, rows = []) {
-  const file = vaultPath(clip.sourceUrl);
-  const ready = file && rows.find(({ readyMaterial }) => readyMaterial?.path === file)?.id;
+  const file = storedName(clip.sourceUrl);
+  const same = (value) => file !== null && storedName(value) === file;
+  const ready = rows.find(({ readyMaterial }) => same(readyMaterial?.path))?.id;
   // Copies of a shot share its files, so the shot that the clip names comes first.
-  return shots.find(({ id }) => id === clip.sourceId) ?? shots.find((shot) => shot.id === ready || (file
-    && [shot.frame_image_path, ...(shot.video_takes ?? []).map((take) => take.path)].includes(file)));
+  return shots.find(({ id }) => id === clip.sourceId) ?? shots.find((shot) => shot.id === ready
+    || [shot.frame_image_path, ...(shot.video_takes ?? []).map((take) => take.path)].some(same));
 }
 
 // The scenes that the result is for. Only the shared edit can concern several of them.
@@ -671,21 +687,13 @@ function workScenes(name, args, { studio: { shots }, journal: data }, before, sc
   return [own ?? flags.scene].filter(Boolean);
 }
 
-// The studio saves some file names as they are and some encoded for an address.
-function readableName(value) {
-  try {
-    return decodeURIComponent(value).normalize('NFC');
-  } catch {
-    return value.normalize('NFC');
-  }
-}
-
 // Handed-over material that no scene, shot, or edit uses may be deleted again before its step.
-async function unusedMaterial(name, projectId, args, { scenes, shots }) {
+async function unusedMaterial(name, projectId, args, { journal: data, studio: { scenes, shots } }) {
   if (!/^delete_(?:asset|image|video|audio_file|audio_reference)$/.test(name)) return false;
   const targets = await deletionScope(name, projectId, args, actionObjects(name, projectId, args));
   const used = new Set();
-  JSON.stringify([scenes, shots, await call('get_timeline', { project_id: projectId })], (key, value) => {
+  const chosen = data?.shots?.map(({ readyMaterial }) => readyMaterial?.path);
+  JSON.stringify([scenes, shots, chosen, await call('get_timeline', { project_id: projectId })], (key, value) => {
     if (typeof value === 'string') used.add(value).add(readableName(value));
     return value;
   });
@@ -727,7 +735,7 @@ async function checkOrder(name, args, { project, data }, { before, sceneId, shot
   }
   const { flowStep } = rule;
   const ids = workScenes(name, args, work.facts, before, sceneId, shotId);
-  await requireOrder(flowStep, ids, () => unusedMaterial(name, project.projectId, args, work.facts.studio));
+  await requireOrder(flowStep, ids, () => unusedMaterial(name, project.projectId, args, work.facts));
   if (/^(?:create_scene|import_screenplay|upload_screenplay)$/.test(name)) work.addsScene = true;
   if (/_screenplay$/.test(name)) work.imports = true;
   if (name === 'delete_project') work.deletes = true;

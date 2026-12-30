@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs","tests/skills/expor
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T34 — Tie a file to its shot whatever its name
@@ -42,7 +42,7 @@ A fix from the [second review of 2026-12-30](../_review/review-2026-12-30-2.md).
 
 ## Definition of Done
 
-- [ ] a file with a Cyrillic name and a space is tied to its shot in the edit and the export, and ready material counts as used
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] a file with a Cyrillic name and a space is tied to its shot in the edit and the export, and ready material counts as used
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

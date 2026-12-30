@@ -148,6 +148,17 @@ test('stored material that nothing uses can be deleted early, with consent', asy
   assert.deepEqual(numbers(await open.fails('flow.step_missing', ['call', 'delete_image'], { path: { filename: 'lamp.png' } })), [7]);
 });
 
+test('ready material chosen for a shot is in use, although only the journal knows it', async (t) => {
+  for (const name of ['river.mp4', 'Річка 1.mp4']) {
+    const file = '/assets/forest/videos/' + name;
+    const film = await flowFilm(t, { upTo: 6, journal: { shots: [{ id: 's1-1', stage: '4', status: 'done',
+      readyMaterial: { path: file, at: '2026-12-29T12:00:00Z', words: 'Use mine' } }] } });
+    for (const stored of [file, '/assets/forest/videos/other.mp4']) film.fake.media.set(stored, Buffer.from('ready'));
+    await film.fails('flow.step_missing', ['call', 'delete_video'], { path: { filename: name } });
+    await film.fails('consent.required', ['call', 'delete_video'], { path: { filename: 'other.mp4' } });
+  }
+});
+
 test('a skip opens the work but never replaces consent', async (t) => {
   const flow = { skips: [skip(8, { planSceneId: planSceneId(1) })] };
   const film = await flowFilm(t, { upTo: 7, journal: { flow } });

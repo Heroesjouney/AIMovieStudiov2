@@ -156,14 +156,28 @@ test('an editing file follows the draft and leaves the last step open', async (t
   assert.equal((await film.read()).flow.finishedExport, undefined);
 });
 
-test('ready material handed over for a shot counts as its clip', async (t) => {
-  const file = '/assets/forest/videos/ready.mp4';
-  const film = await flowFilm(t, { upTo: 8, journal: { flow: { leftOutScenes: [leftOut(2)] },
-    shots: [{ id: 's1-1', stage: '4', status: 'done', readyMaterial: { path: file, at, words: 'Use mine' } }] } });
-  film.fake.media.set(file, Buffer.from('ready'));
-  putInEdit(film, ['s1-1'], () => file);
-  const { scenes } = await film.ok(['export', 'check']);
-  assert.deepEqual([names(scenes.ready), scenes.notInEdit], [['Forest'], []]);
+// The studio keeps the name of an uploaded file, and the edit holds it as it is or encoded for an address.
+const readyFiles = ['ready.mp4', 'Річка 1.mp4', 'Річка 1.mp4'.normalize('NFD')].map((name) => '/assets/forest/videos/' + name);
+
+test('ready material handed over for a shot counts as its clip, whatever its name', async (t) => {
+  for (const file of readyFiles) {
+    for (const url of [file, encodeURI(file), 'http://localhost:8001' + encodeURI(file)]) {
+      const film = await flowFilm(t, { upTo: 8, journal: { flow: { leftOutScenes: [leftOut(2)] },
+        shots: [{ id: 's1-1', stage: '4', status: 'done', readyMaterial: { path: file, at, words: 'Use mine' } }] } });
+      film.fake.media.set(file, Buffer.from('ready'));
+      putInEdit(film, ['s1-1'], () => url);
+      const { scenes } = await film.ok(['export', 'check']);
+      assert.deepEqual([names(scenes.ready), scenes.notInEdit], [['Forest'], []], url);
+    }
+  }
+});
+
+test('a frame with any file name ties its clip to its scene', async (t) => {
+  const film = await flowFilm(t, { upTo: 8, journal: { flow: { skips: [skip(9)] } } });
+  film.shot('s1-1').frame_image_path = '/assets/forest/images/Мій лис.png';
+  film.fake.media.set('/assets/forest/images/Мій лис.png', Buffer.from('fox'));
+  putInEdit(film, ['s1-1', 's2-1']);
+  assert.deepEqual((await film.ok(['export', 'check'])).scenes.notInEdit, []);
 });
 
 test('earlier steps of the film and a film started earlier hold the finished film back', async (t) => {
@@ -195,13 +209,17 @@ test('a scene whose video step is settled enters the edit, also before its story
 });
 
 test('the edit takes ready material only from a ready scene', async (t) => {
-  const file = '/assets/forest/videos/ready.mp4';
-  const film = await flowFilm(t, { upTo: 8, shotsPerScene: 2, journal: { flow: { skips: [skip(9, 2)] },
-    shots: [{ id: 's1-1', stage: '4', status: 'done', readyMaterial: { path: file, at, words: 'Use mine' } }] } });
-  film.fake.media.set(file, Buffer.from('ready'));
-  const clip = { body: { videoTracks: [{ id: 'v', clips: [{ id: 'ready', startTime: 0, sourceUrl: file }] }], audioTracks: [] } };
-  assert.deepEqual(steps(await film.fails('flow.step_missing', ['call', 'save_timeline'], clip)), [9]);
-  nothingChanged(film);
+  for (const file of readyFiles) {
+    const film = await flowFilm(t, { upTo: 8, shotsPerScene: 2, journal: { flow: { skips: [skip(9, 2)] },
+      shots: [{ id: 's1-1', stage: '4', status: 'done', readyMaterial: { path: file, at, words: 'Use mine' } }] } });
+    film.fake.media.set(file, Buffer.from('ready'));
+    const clip = { body: { videoTracks: [{ id: 'v', clips: [{ id: 'ready', sourceId: file.split('/').at(-1), startTime: 0,
+      sourceUrl: file }] }], audioTracks: [] } };
+    assert.deepEqual(steps(await film.fails('flow.step_missing', ['call', 'save_timeline'], clip)), [9], file);
+    nothingChanged(film);
+    film.fake.timelines.set('forest', clip.body);
+    assert.deepEqual((await film.fails('export.draft_holds_unready', ['export', 'draft'])).clips.map(({ clipId }) => clipId), ['ready']);
+  }
 });
 
 test('the finished film never holds an unready scene from outside the plan', async (t) => {

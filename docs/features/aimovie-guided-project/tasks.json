@@ -789,7 +789,7 @@
         "tests/skills/order-check.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/34-file-names.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T35",
