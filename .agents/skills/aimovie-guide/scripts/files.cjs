@@ -249,23 +249,45 @@ function findFiles() {
     size: fs.statSync(path.join(root, file)).size, film: guessFilm(file, films) })) };
 }
 
+// Whether two files are the same, or null when one of them cannot be read.
+function sameContents(one, two) {
+  try {
+    return hashFile(one) === hashFile(two);
+  } catch {
+    return null;
+  }
+}
+
+// The original is removed last, and only when its copy is the same. A move that stopped before that can be repeated.
 function moveOne(key, file, misplaced) {
   const source = path.join(root, file);
-  if (!misplaced.has(file)) return { reason: fs.existsSync(source) ? 'not_misplaced' : 'gone' };
+  if (!misplaced?.has(file)) {
+    return { reason: !fs.existsSync(source) ? 'gone' : misplaced ? 'not_misplaced' : 'git_unavailable' };
+  }
   const target = filmFile(key, [path.basename(file)]);
   try {
     fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
   } catch (error) {
-    if (error.code === 'EEXIST') return { reason: 'name_taken' };
     if (error.code === 'ENOENT') return { reason: 'gone' };
-    throw error;
+    if (error.code !== 'EEXIST') return { reason: error.code === 'ENOSPC' ? 'no_space' : 'unreadable' };
+    if (!isRegular(target) || !sameContents(source, target)) return { reason: 'name_taken' };
+    return removeOriginal(source, target);
   }
-  if (hashFile(source) !== hashFile(target)) {
-    fs.rmSync(target);
-    return { reason: 'copy_differs' };
+  const same = sameContents(source, target);
+  if (!same) {
+    fs.rmSync(target, { force: true });
+    return { reason: same === null ? 'unreadable' : 'copy_differs' };
   }
-  fs.rmSync(source);
-  return { file: target };
+  return removeOriginal(source, target);
+}
+
+function removeOriginal(source, target) {
+  try {
+    fs.rmSync(source);
+    return { file: target };
+  } catch (error) {
+    return error.code === 'ENOENT' ? { file: target } : { reason: 'not_removed', file: target };
+  }
 }
 
 function checkNames({ files, words }) {
@@ -277,12 +299,13 @@ function moveFiles(input) {
   checkNames(input);
   read(input.key);
   requireUntracked(input.key);
-  const misplaced = new Set(misplacedFiles());
+  const listed = misplacedFiles();
+  const misplaced = listed && new Set(listed);
   const moved = [];
   const kept = [];
   for (const file of new Set(input.files)) {
     const { reason, file: target } = moveOne(input.key, file, misplaced);
-    if (reason) kept.push({ path: file, reason });
+    if (reason) kept.push({ path: file, reason, ...(target ? { file: target } : {}) });
     else moved.push({ from: file, file: target });
   }
   return { moved, kept };

@@ -46,7 +46,7 @@ Each film has a folder beside its journal. Git does not see it. Images, clips, a
 | `files folder KEY` | Shows the folder, its contents, and `version`. You may write working files straight into `filesFolder`, unless `tracked` is true. |
 | `files save` | `key`, `name`, `kind` (`working_file` or `screenplay`), and `text` or the full path `source`. Add `place` only if the director asked for another folder. If `askedPlaceTracked` is true, say that the file went into the film folder, because git would see it in the place they asked for. |
 | `files find` | No input. Run it when a film is opened and when a step is finished. It names images, videos, sounds, and documents that lie in the repository and may belong to a film. |
-| `files move` | `key`, `files`, and `words`. Moves the named files into the film's folder. Name the files in `kept` that stayed where they were. |
+| `files move` | `key`, `files`, and `words`. Moves the named files into the film's folder. Name the files in `kept` that stayed where they were. With `not_removed`, the film already has a copy: repeat the move when the original is free. |
 | `files leave` | `files` and `words`. These files are not named again. |
 | `files remove-folder` | `key`, `version`, and `words`. Deletes the journal and the working files. Use it only when the director asks, after naming the film and everything `files folder` shows, and say that there is no backup. |
 

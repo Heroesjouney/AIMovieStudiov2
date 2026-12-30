@@ -176,6 +176,50 @@ test('an original whose copy differs stays', async (t) => {
   assert.ok(!existsSync(join(folder(key), 'files', 'fox.png')));
 });
 
+test('one file that cannot be moved neither stops the others nor hides them, and its move can be finished', async (t) => {
+  const { files, put, root, folder, text } = await studio(t);
+  for (const file of ['closed.png', 'fox.png', 'stuck.png']) await put(file);
+  const broken = await put('out/broken-disk.cjs', `const fs = require('node:fs');
+    const refuse = (name, method) => {
+      const real = fs[method];
+      fs[method] = (file, ...rest) => {
+        if (String(file).endsWith(name) && !String(file).includes('AIMovieProgress')) {
+          throw Object.assign(new Error('Not permitted'), { code: 'EPERM' });
+        }
+        return real(file, ...rest);
+      };
+    };
+    refuse('closed.png', 'copyFileSync');
+    refuse('stuck.png', 'rmSync');`);
+  const target = (name) => join(folder(key), 'files', name);
+  const names = ['closed.png', 'stuck.png', 'fox.png'];
+  assert.deepEqual(await files('move', { key, files: names, words }, { preload: broken }), {
+    moved: [{ from: 'fox.png', file: target('fox.png') }],
+    kept: [{ path: 'closed.png', reason: 'unreadable' }, { path: 'stuck.png', reason: 'not_removed', file: target('stuck.png') }],
+  });
+  for (const name of ['closed.png', 'stuck.png']) assert.equal(await text(join(root, name)), name);
+  assert.deepEqual(await files('move', { key, files: names, words }), {
+    moved: [{ from: 'closed.png', file: target('closed.png') }, { from: 'stuck.png', file: target('stuck.png') }],
+    kept: [{ path: 'fox.png', reason: 'gone' }],
+  });
+  assert.equal(await text(target('stuck.png')), 'stuck.png');
+  assert.ok(!existsSync(join(root, 'stuck.png')));
+});
+
+test('without an answer from git nothing is moved, and the reason says so', async (t) => {
+  const { files, put, root } = await studio(t);
+  await put('fox.png');
+  const preload = await put('out/no-git.cjs', `const child = require('node:child_process');
+    const real = child.execFileSync;
+    child.execFileSync = (program, ...rest) => {
+      if (program === 'git') throw Object.assign(new Error('No git'), { code: 'ENOENT' });
+      return real(program, ...rest);
+    };`);
+  assert.deepEqual(await files('move', { key, files: ['fox.png', 'lost.png'], words }, { preload }),
+    { moved: [], kept: [{ path: 'fox.png', reason: 'git_unavailable' }, { path: 'lost.png', reason: 'gone' }] });
+  assert.ok(existsSync(join(root, 'fox.png')));
+});
+
 test('files the person leaves are not named again but can still be moved', async (t) => {
   const { files, put, text, root, fails } = await studio(t);
   await put('fox.png');

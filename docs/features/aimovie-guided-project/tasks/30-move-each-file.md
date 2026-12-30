@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/files.cjs","tests/skills/film
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T30 — Move each misplaced file on its own
@@ -33,7 +33,7 @@ A fix from the [review of 2026-12-30](../_review/review-2026-12-30.md).
 
 ## Definition of Done
 
-- [ ] one file that cannot be moved neither stops the others nor hides what was moved, and a half-finished move can be completed
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] one file that cannot be moved neither stops the others nor hides what was moved, and a half-finished move can be completed
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

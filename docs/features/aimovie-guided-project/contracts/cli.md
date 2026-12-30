@@ -356,7 +356,18 @@ No input. Run when a film is opened and when a flow step is finished.
 
 `files move` takes `{"key", "files": ["fox-reference.png"], "words"}`, without `revision`: the journal does not change. `key` names the film that gets the files. Each file is copied, the copy is compared, and only then is the original removed.
 
-Output: `{"moved": [{"from", "file"}], "kept": [{"path", "reason"}]}`. `reason` is `name_taken`, `copy_differs`, `gone`, or `not_misplaced`: the last is a file that `files find` would not list, such as a tracked one. A kept file stays where it was. The exit code is 0.
+Output: `{"moved": [{"from", "file"}], "kept": [{"path", "reason", "file"?}]}`. Each file is handled on its own, so one that cannot be moved does not stop the others. A kept file stays where it was. The exit code is 0.
+
+| `reason` | Meaning |
+|---|---|
+| `name_taken` | The film has a different file with this name. If that file is the same, the move is finished instead |
+| `copy_differs` | The copy did not match, and was removed |
+| `unreadable` | The file could not be read or copied |
+| `no_space` | The disk is full |
+| `not_removed` | The copy is in the film as `file`, but the original could not be removed. Repeat the move to finish it |
+| `gone` | There is no such file |
+| `not_misplaced` | `files find` would not list this file, for example because git tracks it |
+| `git_unavailable` | Git did not answer, so it is not known whether the file is misplaced |
 
 `files leave` takes `{"files": [...], "words"}`, saves the paths in the setup record, and returns `{"left": [...]}`. These files are not named again, but `files move` still takes them if the person changes their mind.
 
