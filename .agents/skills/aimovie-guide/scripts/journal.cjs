@@ -1662,7 +1662,7 @@ function recordReview(input) {
     history.note = 'Reviewed the film against current studio evidence';
     history.differences = input.differences;
     data.verifiedAt = now;
-    // Only for showing while the studio is silent. No check reads it.
+    // Shown while the studio is silent. It also names scenes that are gone later, when the plan names none.
     if (input.position && data.flow) data.flow.lastPosition = { at: now, ...input.position };
     return { data, recheck, next: undefined };
   });

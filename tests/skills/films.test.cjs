@@ -4,7 +4,7 @@ const { mkdir, writeFile } = require('node:fs/promises');
 const path = require('node:path');
 const test = require('node:test');
 const { date, flowFilm, localFilm, project } = require('./helpers/film.cjs');
-const { at, legacyJournal, planSceneId, projectKey } = require('./helpers/journals.cjs');
+const { at, filmPlan, legacyJournal, planSceneId, projectKey } = require('./helpers/journals.cjs');
 const { previousRecords, setupRecord } = require('./helpers/setup-records.cjs');
 
 const forest = { planSceneId: planSceneId(1), sceneId: 's1', name: 'Forest' };
@@ -115,6 +115,50 @@ test('a lost result reopens its step for its scene only', async (t) => {
     assert.deepEqual(result.lost, [expected], name);
     assert.deepEqual(steps(result), [expected.flowStep, null], name);
   }
+});
+
+// A film whose plan was skipped, and one whose plan was approved in the previous version. Neither names its scenes.
+const withoutPlannedScenes = [
+  ['a skipped plan', { plan: undefined, flow: { skips: [{ flowStep: 5, extent: 'film', at, words: 'Skip it' }] } }],
+  ['an older plan', { plan: { ...filmPlan(), approval: { at: '2026-12-01T12:00:00Z', words: 'Yes' }, models: undefined,
+    references: undefined, scenes: undefined } }],
+];
+
+test('a scene deleted in the studio is lost also when the plan names no scenes', async (t) => {
+  for (const [name, journal] of withoutPlannedScenes) {
+    const { fake, review, ok, write, key, read } = await flowFilm(t, { journal });
+    assert.deepEqual(steps(await review()), [null, null], name);
+    fake.scenes.get('forest').delete('s2');
+    const result = await review();
+    const gone = { sceneId: 's2', name: 'River' };
+    assert.deepEqual(result.lost, [{ flowStep: 6, scene: gone, object: { type: 'scene', id: 's2' } }], name);
+    assert.deepEqual([result.position.flowStep, result.position.scene], [6, gone], name);
+    // It is named until the director decides, also after another review.
+    assert.deepEqual((await review()).lost, result.lost, name);
+    assert.deepEqual((await ok(['export', 'check'])).scenes.unfinished.map(({ sceneId }) => sceneId), ['s2'], name);
+    write('leave-out', { key, revision: (await read()).revision, scenes: [{ sceneId: 's2' }], words: 'Without it' });
+    const left = await review();
+    assert.deepEqual([left.lost, left.position.flowStep], [[], 10], name);
+  }
+});
+
+test('without planned scenes, a deleted project shows its lost scenes', async (t) => {
+  for (const [name, journal] of withoutPlannedScenes) {
+    const { fake, review } = await flowFilm(t, { journal });
+    fake.projects.clear();
+    const result = await review();
+    assert.deepEqual([result.position.flowStep, result.lost.map(({ object }) => object.id)], [3, ['s1', 's2']], name);
+  }
+});
+
+test('without planned scenes, a scene that the director agreed to delete is not lost', async (t) => {
+  const film = await flowFilm(t, { journal: withoutPlannedScenes[0][1] });
+  await film.review();
+  const request = [['call', 'delete_scene'], { path: { scene_id: 's2' } }];
+  await film.consent(await film.fails('consent.required', ...request));
+  await film.ok(...request);
+  const result = await film.review();
+  assert.deepEqual([result.lost, result.scenes.map(({ sceneId }) => sceneId)], [[], ['s1']]);
 });
 
 test('work without a recorded answer is found, and answered work is not named again', async (t) => {

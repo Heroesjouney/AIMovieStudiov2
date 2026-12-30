@@ -50,7 +50,7 @@ Steps 3 to 5 run once per film, and steps 6 to 9 for each scene at its own pace.
 
 1. Run `studio.cjs films`. With no film, offer to create the first one. With several that fit, show their names and creation dates and ask which one is meant.
 2. Run `review --project P`, or pass `{"key":"KEY"}` for a journal without a studio project. Run `files find`.
-3. Say the film's name, where it is, what is missing, and the next move. Mention `lost` results, whose step is open again, and later work in `recheck`. Show the storyboards and takes in `found` and ask about them once.
+3. Say the film's name, where it is, what is missing, and the next move. Mention `lost` results, whose step is open again (a deleted scene can be made again or left out with `leave-out`), and later work in `recheck`. Show the storyboards and takes in `found` and ask about them once.
 4. If the studio is silent, give `lastPosition` with its date. No work starts from it.
 5. With `project_gone`, say that the scenes and media are gone but the film folder is still there, and offer `project` with the `key`. With `started_earlier`, [sort out the film](references/flow.md#a-film-started-earlier).
 6. If a journal belongs to the current studio project, use `link-project` after the director confirms the match. If it belongs to a different film, use `other-film`.

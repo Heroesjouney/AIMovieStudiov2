@@ -286,6 +286,7 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 - As with plan steps, a draft holds only the definition. On approval, `sceneId` and `assetId` come from the approved plan, so progress made meanwhile is not lost.
 - A draft cannot drop a scene that has a `sceneId`. Such a scene is left out instead.
 - A studio scene whose ID is in no plan scene is **outside the plan**. If the plan was skipped, or was approved in the previous version and has no `scenes`, every studio scene counts as planned.
+- In such a film, a scene that the journal knows (its rows, shots, history, last position, or finished export) and the studio no longer has also counts as planned. It is reported as lost with step 6 open, until the director leaves it out. A scene deleted through the tool, with the director's consent, is not reported.
 
 ### `scenes[]` row (extended)
 

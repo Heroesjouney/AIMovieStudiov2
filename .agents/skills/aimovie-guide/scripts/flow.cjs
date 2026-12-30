@@ -164,10 +164,37 @@ function matchByName(facts, apart = new Set()) {
   return matched;
 }
 
+// Scenes that the journal knows and the studio no longer has, for a film whose plan names no scenes. A scene that
+// was deleted with the director's consent through the tool is not among them.
+function goneScenes({ journal, studio }) {
+  const known = new Map();
+  const deleted = new Map();
+  let allDeleted = '';
+  const mention = (id, at = '', name) => {
+    if (!id) return;
+    const before = known.get(id);
+    known.set(id, { at: before && before.at > at ? before.at : at, name: name ?? before?.name });
+  };
+  for (const { id, name } of journal?.scenes ?? []) mention(id, '', name);
+  for (const { sceneId } of journal?.shots ?? []) mention(sceneId);
+  for (const id of journal?.flow?.finishedExport?.sceneIds ?? []) mention(id, journal.flow.finishedExport.at);
+  for (const { operation, object, at, after } of journal?.history ?? []) {
+    if (operation === 'delete_all_scenes') allDeleted = at;
+    else if (operation === 'delete_scene') deleted.set(object?.id, at);
+    else if (object?.type === 'scene') mention(object.id, at, after?.name);
+  }
+  const last = journal?.flow?.lastPosition;
+  for (const { sceneId, name } of last?.scenes ?? []) mention(sceneId, last.at, name);
+  return [...known].filter(([id, { at }]) => !deleted.has(id) && !(allDeleted && allDeleted >= at)
+    && !studio.scenes.some((scene) => scene.id === id)).map(([id, { name }]) => ({ id, name }));
+}
+
 // Every scene of the film in film order: the planned ones, then those outside the plan.
 function filmScenes({ journal, studio }) {
   const planned = journal?.plan?.scenes;
-  if (!planned) return studio.scenes.map(({ id, name }) => ({ sceneId: id, name, inPlan: true }));
+  if (!planned) {
+    return [...studio.scenes, ...goneScenes({ journal, studio })].map(({ id, name }) => ({ sceneId: id, name, inPlan: true }));
+  }
   const known = new Set(planned.map(({ sceneId }) => sceneId));
   return [...planned.map(({ id, sceneId, name }) => ({ planSceneId: id, ...(sceneId ? { sceneId } : {}), name, inPlan: true })),
     ...studio.scenes.filter(({ id }) => !known.has(id)).map(({ id, name }) => ({ sceneId: id, name, inPlan: false }))];
