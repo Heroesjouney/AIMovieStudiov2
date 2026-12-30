@@ -38,7 +38,7 @@
 | [T28](./28-reach-engine.md) | Reach the engine from Docker and on a slow computer | infra | neskor | S | T17 | done | COMMIT |
 | [T29](./29-command-outcomes.md) | Give each command its true outcome | ports | neskor | S | T26, T28 | done | COMMIT |
 | [T30](./30-move-each-file.md) | Move each misplaced file on its own | app | neskor | S | T11 | done | COMMIT |
-| [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | neskor | S | T23 | blocked | RED |
+| [T31](./31-hook-reach.md) | Recognize ordinary direct changes, and let harmless commands through | infra | neskor | S | T23 | done | COMMIT |
 | [T32](./32-live-lists.md) | Test against the real operations and the whole interface | tests | neskor | S | T23 | done | COMMIT |
 | [T33](./33-documents.md) | Bring the documents in line with the code | docs | neskor | S | T26, T27, T31 | done | COMMIT |
 | [T34](./34-file-names.md) | Tie a file to its shot whatever its name | ports | neskor | S | T26 | done | COMMIT |

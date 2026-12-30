@@ -115,6 +115,89 @@ test('the hook lets reads, health checks, and the skills through', () => {
   assert.equal(decide('Read', { file_path: path.join(repo, 'backend/assets/forest/scenes.json') }), 'allowed');
 });
 
+test('the hook recognizes ordinary programs that write into the stored files', () => {
+  // The project as Git Bash and WSL name it.
+  const bare = repo.replace(/\\/g, '/').replace(/^[a-z]:/i, '');
+  for (const command of [
+    'ffmpeg -y -i /tmp/in.mov -c:v libx264 backend/assets/forest/videos/river.mp4',
+    'curl -sL -o backend/assets/forest/images/fox.png https://example.test/fox.png',
+    'curl -sLo backend/assets/forest/images/fox.png https://example.test/fox.png',
+    'curl --output=backend/assets/forest/images/fox.png https://example.test/fox.png',
+    'cd backend/assets/forest/images && curl -O https://example.test/fox.png',
+    'wget -P backend/assets/forest/images https://example.test/fox.png',
+    'tar -xzf film.tgz -C backend/assets',
+    'tar xf film.tar --directory backend/assets/forest',
+    'cd backend/assets && tar xf /tmp/film.tar',
+    'unzip film.zip -d backend/assets/forest',
+    'for file in a.json b.json; do rm backend/assets/forest/$file; done',
+    'for file in backend/assets/forest/*.json; do rm "$file"; done',
+    'folder=backend/assets/forest; rm "$folder/scenes.json"',
+    'if true; then rm backend/assets/forest/scenes.json; fi',
+    'bash -c "rm backend/assets/forest/scenes.json"',
+    'bash -lc "rm \\"backend/assets/forest/scenes.json\\""',
+    "sh -c 'cd backend && rm -r assets/forest'",
+    'bash -c "curl -d {} http://localhost:8001/api/projects/"',
+    'bash <<EOF\nrm backend/assets/forest/scenes.json\nEOF',
+    'rm -rf backend', 'rm -rf ./backend/', 'rm -rf backend/*', 'rm -rf backend/ass*', 'mv backend old', 'rm -rf .',
+    'find backend/assets -name "*.json" -delete',
+    'find backend/assets -name "*.json" -exec rm {} \\;',
+    'find backend/assets -type f -exec sed -i "" s/a/b/ {} +',
+    'find /tmp/new -type f -exec cp {} backend/assets/forest/ \\;',
+    `rm "/c${bare}/backend/assets/forest/scenes.json"`,
+    `cd "/c${bare}/backend" && rm assets/forest/scenes.json`,
+    `rm "/mnt/c${bare}/backend/assets/forest/scenes.json"`,
+  ]) assert.equal(decide('Bash', { command }), 'refused', command);
+  for (const command of [
+    'Get-ChildItem ".\\docs\\"; Remove-Item ".\\backend\\assets\\forest\\scenes.json"',
+    'Remove-Item -Recurse ".\\backend\\assets\\forest\\"',
+    'Remove-Item -Recurse backend',
+    'Invoke-WebRequest https://example.test/fox.png -OutFile backend\\assets\\forest\\images\\fox.png',
+    'Expand-Archive film.zip -DestinationPath .\\backend\\assets\\forest',
+    '$folder = ".\\backend\\assets\\forest"; Remove-Item "$folder\\scenes.json"',
+  ]) assert.equal(decide('PowerShell', { command }), 'refused', command);
+  assert.equal(decide('Write', { file_path: '/c' + bare + '/backend/assets/forest/scenes.json' }), 'refused');
+});
+
+test('the hook recognizes ComfyUI and the studio on any port', () => {
+  for (const command of [
+    'curl -d @flow.json http://127.0.0.1:8000/prompt',
+    'curl -X POST http://localhost:8189/interrupt',
+    'curl -F image=@fox.png http://192.168.1.20:9000/upload/image',
+    'curl -X POST http://engine.example.test:8188/prompt -d @flow.json',
+    'curl -X DELETE http://localhost:8010/api/scenes/forest/s1',
+    'base=http://localhost:8010; curl -X DELETE $base/api/scenes/forest/s1',
+  ]) assert.equal(decide('Bash', { command }), 'refused', command);
+  for (const command of [
+    'curl http://127.0.0.1:8000/system_stats',
+    'curl -X POST http://localhost:5000/api/orders -d x',
+    'curl -X POST https://example.test/prompt -d x',
+  ]) assert.equal(decide('Bash', { command }), 'allowed', command);
+});
+
+test('the hook lets harmless commands through that only look like a change', () => {
+  for (const command of [
+    'gh pr create --title "Guard" --body "The studio refuses POST to http://localhost:8001/api/projects/"',
+    'gh pr create --body "$(cat <<\'EOF\'\nThe "guard" refuses\nPOST http://localhost:8001; it stays\nEOF\n)"',
+    'find backend/assets -name "*.json" -exec wc -c {} +',
+    'find backend/assets -name "*.json" -exec cat {} \\;',
+    'find backend -name __pycache__ -exec rm -r {} +',
+    'rm -rf backend/__pycache__ backend/*.pyc',
+    'rm -rf frontend/.next', 'mkdir -p backend', 'touch backend/app.py', 'mv /tmp/notes.md .', 'mv /tmp/app.py backend/',
+    'ffmpeg -i backend/assets/forest/videos/river.mp4 /tmp/river.mov',
+    'ffprobe -v error backend/assets/forest/videos/river.mp4',
+    'tar -czf /tmp/film.tgz -C backend/assets forest',
+    'unzip -l backend/assets/forest/film.zip',
+    'curl -s http://localhost:8001/assets/forest/images/fox.png -o /tmp/fox.png',
+    'for file in backend/assets/forest/*.json; do wc -c "$file"; done',
+    'bash -c "ls backend/assets/forest"',
+    'grep -o name backend/assets/forest/scenes.json',
+    'node --test tests/skills/*.test.cjs',
+  ]) assert.equal(decide('Bash', { command }), 'allowed', command);
+  for (const command of ['Get-ChildItem ".\\backend\\assets\\"; Get-Content ".\\docs\\a.md"', 'Remove-Item "$env:TEMP\\film"']) {
+    assert.equal(decide('PowerShell', { command }), 'allowed', command);
+  }
+});
+
 const patch = (...files) => ['*** Begin Patch', ...files.flatMap((file) => [file, '@@', '-a', '+b']), '*** End Patch'].join('\n');
 
 test('the hook reads the files of a Codex patch', () => {

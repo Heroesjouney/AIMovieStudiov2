@@ -9,8 +9,8 @@ files_hint: ["docs/features/aimovie-guided-project/adr/0005-refuse-studio-change
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "blocked"
-step: "RED"
+status: "done"
+step: "COMMIT"
 ---
 
 # T31 — Recognize ordinary direct changes, and let harmless commands through
@@ -36,15 +36,13 @@ A fix from the [review of 2026-12-30](../_review/review-2026-12-30.md).
 
 ## Definition of Done
 
-- [ ] the forms named in the review are refused, the harmless commands named there pass, and Windows paths are tested
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] the forms named in the review are refused, the harmless commands named there pass, and Windows paths are tested
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script
 
 ## Decision
 
 The hook was first left unchanged, because the change was not permitted. On 2026-12-30 the owner allowed an agent to change `.agents/hooks/studio-gateway.cjs` to fix R16 to R19. [ADR-0005](../adr/0005-refuse-studio-changes-past-the-gateway.md) is updated with the fix.
 
-## Blocked
-
-On 2026-12-30 the hook itself refused the command that would have written the new tests, because their text holds the commands that it looks for (a case of R19). As the owner had asked for such a refusal, the agent stopped. No test and no part of the hook was changed, so R16 to R19 are still open. The owner decides whether the tests may be written with a file editing tool, which the hook judges by the file and not by its text.
+On the same day the hook refused the command that would have written the new tests, because their text holds the commands that it looks for. The agent stopped, and the owner then allowed it to write the tests with a file editing tool and to fix the hook.

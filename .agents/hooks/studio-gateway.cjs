@@ -5,40 +5,83 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '../..');
-const storage = path.join(root, 'backend', 'assets');
 const gateway = 'node .agents/skills/aimovie-cli/scripts/studio.cjs call OPERATION';
 const reasons = {
   request: 'This sends a change to the studio or to ComfyUI past the studio gateway. Use: ' + gateway,
   storage: 'This changes the studio\'s stored files past the studio gateway. Use: ' + gateway,
 };
 
-const address = /(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(?:8001|3000|8188)\b/i;
+// The usual ports, or on another port an address that only the studio or ComfyUI has.
+const addresses = [
+  /(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(?:8001|3000|8188)\b/i,
+  /\/\/[^\s/'"]+:8188\b/,
+  /(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+|[\w-]+\.local)(?::\d+)?\/(?:(?:api\/)?(?:prompt|queue|interrupt|free|history|upload\/(?:image|mask))\b|api\/(?:assets|audio|export|generate|previs|projects|render|scenes|screenplay|settings|shots|timeline)\b)/i,
+];
 const skillScript = /^node(?:\.exe)?$/i;
 const skillPath = /(?:^|\/)\.(?:agents|claude)\/skills\/[^/]+\/scripts\/[^/]+\.cjs$/;
 // Programs that only show or store text, so a request inside their arguments is not sent.
-const textOnly = new Set(['git', 'grep', 'rg', 'cat', 'echo', 'printf', 'ls', 'head', 'tail', 'find']);
+const textOnly = new Set(['git', 'gh', 'grep', 'rg', 'cat', 'echo', 'printf', 'ls', 'head', 'tail', 'find']);
 const curlSends = /(?:-X|--request)[\s=]*['"]?(?:POST|PUT|PATCH|DELETE)\b|\s-[A-Za-z]*[dFT](?=[\s'"@{=]|$)|\s--(?:data|form|json|upload-file)/;
 const curlReads = /\s(?:-G|--get)\b/;
 const codeSends = /\b(?:POST|PUT|PATCH|DELETE)\b|-Method\s+['"]?(?:post|put|patch|delete)\b|\.(?:post|put|patch|delete)\(|--post-(?:data|file)|\b(?:urlopen|Request)\([^)]*data\s*=/;
 const codeSendsAnyCase = /-Method\s+['"]?(?:post|put|patch|delete)\b/i;
 const codeWrites = /writeFile|appendFile|copyFile|createWriteStream|unlink|rmSync|rmtree|\brm\(|rename|write_text|write_bytes|shutil\.|os\.remove|json\.dump\(|open\([^)]*,\s*(?:mode\s*=\s*)?['"][wax]/;
 
-const changesEveryPath = new Set(['rm', 'rmdir', 'unlink', 'touch', 'mkdir', 'truncate', 'tee', 'mv', 'chmod', 'del', 'erase',
-  'rd', 'move', 'ren', 'remove-item', 'ri', 'set-content', 'add-content', 'clear-content', 'out-file', 'new-item', 'ni',
-  'move-item', 'mi', 'rename-item', 'tee-object']);
+const removes = new Set(['rm', 'rmdir', 'del', 'erase', 'rd', 'remove-item', 'ri']);
+const moves = new Set(['mv', 'move', 'ren', 'move-item', 'mi', 'rename-item']);
+const changesEveryPath = new Set([...removes, ...moves, 'unlink', 'touch', 'mkdir', 'truncate', 'tee', 'chmod', 'set-content',
+  'add-content', 'clear-content', 'out-file', 'new-item', 'ni', 'tee-object']);
 const changesLastPath = new Set(['cp', 'rsync', 'install', 'ln', 'copy', 'copy-item', 'cpi']);
+const shells = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
+const powerShells = new Set(['powershell', 'pwsh']);
+// Words that may stand in front of a program.
+const prefixes = new Set(['sudo', 'env', 'command', 'time', 'nohup', 'xargs', 'export', 'local',
+  'if', 'then', 'elif', 'else', 'while', 'until', 'do', '!', '{']);
 
-function isStored(file, folder) {
-  // The shell fills in the variable later, for example $PWD/backend/assets/forest.
-  if (/^\$/.test(file)) return /\/backend\/assets(?:\/|$)/.test(file);
+// One spelling for all shells: C:\film, /c/film in Git Bash, and /mnt/c/film in WSL become /film.
+const plain = (file) => file.replace(/\\/g, '/').replace(/^(?:[a-z]:|\/(?:mnt|cygdrive)\/[a-z](?=\/)|\/[a-z](?=\/))/i, '') || '/';
+const resolve = (folder, file) => path.posix.resolve(plain(folder), plain(file));
+const storageParts = plain(path.join(root, 'backend', 'assets')).toLowerCase().split('/').filter(Boolean);
+
+const fits = (pattern, name) => pattern === name || (/[*?]/.test(pattern)
+  && new RegExp('^' + pattern.replace(/[^\w*?]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.') + '$').test(name));
+
+// Tells whether a path is 'inside' the stored files, is a 'parent' folder that holds them, or neither (null).
+function placeOf(file, folder) {
+  // The shell fills in the variable later, for example $ROOT/backend/assets/forest.
+  if (/^\$/.test(file)) return /\/backend\/assets(?:\/|$)/i.test(file) ? 'inside' : /\/backend\/?$/i.test(file) ? 'parent' : null;
   // Windows and macOS do not tell upper and lower case apart in file names.
-  const place = path.relative(storage.toLowerCase(), path.resolve(folder, file).toLowerCase());
-  return place === '' || (place.split(path.sep)[0] !== '..' && !path.isAbsolute(place));
+  const parts = resolve(folder, file).toLowerCase().split('/').filter(Boolean);
+  if (!storageParts.every((name, index) => index >= parts.length || fits(parts[index], name))) return null;
+  return parts.length >= storageParts.length ? 'inside' : 'parent';
+}
+
+const isStored = (file, folder) => placeOf(file, folder) === 'inside';
+
+// Text such as "$(cat <<'EOF' ... EOF)" inside double quotes. It may hold quotes of its own.
+const quotedDocument = /\$\(cat <<-?\s*(['"]?)(\w+)\1\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/y;
+
+function endOfQuote(line, from, powerShell) {
+  const quote = line[from];
+  let at = from + 1;
+  while (at < line.length && line[at] !== quote) {
+    quotedDocument.lastIndex = at;
+    const document = quote === '"' && !powerShell && line[at] === '$' ? quotedDocument.exec(line) : null;
+    // PowerShell protects a character with ` and takes \ as it is, so a folder may end in \".
+    const protectedNext = quote === '"' && line[at] === (powerShell ? '`' : '\\');
+    at += document ? document[0].length : protectedNext ? 2 : 1;
+  }
+  return at;
+}
+
+function quotedWord(value, quote, powerShell) {
+  if (powerShell) return value.replace(/\\/g, '/');
+  return (quote === '"' ? value.replace(/\\(["$`\\])/g, '$1') : value).replace(/\\(?=[\w.])/g, '/');
 }
 
 // Splits a command line into the commands it runs. Each has its words, the files it is redirected to, and the text
 // that it gets as a here-document.
-function readCommands(line) {
+function readCommands(line, powerShell) {
   const commands = [];
   const waiting = [];
   let current;
@@ -72,15 +115,17 @@ function readCommands(line) {
         at += length;
       }
     } else if (char === "'" || char === '"') {
-      let end = at + 1;
-      while (end < line.length && line[end] !== char) end += char === '"' && line[end] === '\\' ? 2 : 1;
-      word = (word ?? '') + line.slice(at + 1, end).replace(/\\(?=[\w.])/g, '/');
+      const end = endOfQuote(line, at, powerShell);
+      word = (word ?? '') + quotedWord(line.slice(at + 1, end), char, powerShell);
       current.text += line.slice(at, end + 1);
       at = end;
-    } else if (char === '\\') {
-      // In front of a folder name this is a Windows path; elsewhere it protects the next character.
+    } else if (char === '\\' && powerShell) {
+      word = (word ?? '') + '/';
+      current.text += char;
+    } else if (char === '\\' || (char === '`' && powerShell)) {
+      // In front of a folder name \ is a Windows path; elsewhere it protects the next character.
       const next = line[at + 1] ?? '';
-      if (/[\w.]/.test(next)) word = (word ?? '') + '/';
+      if (char === '\\' && /[\w.]/.test(next)) word = (word ?? '') + '/';
       else {
         if (next !== '\n') word = (word ?? '') + next;
         at += 1;
@@ -118,11 +163,85 @@ function readCommands(line) {
 
 const programOf = (word = '') => word.split('/').at(-1).replace(/\.exe$/i, '').toLowerCase();
 
-// Leaves out what stands in front of the program: variables, sudo, and similar.
-function withoutPrefix(words) {
+// Fills in the variables that this command line has set. A loop gives a variable several values, so one word may
+// become several. An unknown variable stays as it is.
+function expand(word, variables) {
+  for (const { 0: whole, 1: braced, 2: bare, index } of word.matchAll(/\$(?:\{(\w+)\}|(\w+))/g)) {
+    const values = variables.get(braced ?? bare);
+    if (!values) continue;
+    const endings = expand(word.slice(index + whole.length), variables);
+    return values.flatMap((value) => endings.map((ending) => word.slice(0, index) + value + ending)).slice(0, 200);
+  }
+  return [word];
+}
+
+// Leaves out what stands in front of the program, and remembers the variables that are set there.
+function withoutPrefix(words, variables) {
   let from = 0;
-  while (/^\w+=/.test(words[from] ?? '') || ['sudo', 'env', 'command', 'time', 'nohup', 'xargs'].includes(words[from])) from += 1;
-  return words.slice(from);
+  for (; from < words.length; from += 1) {
+    const [, name, value] = words[from].match(/^(\w+)=([\s\S]*)$/) ?? [];
+    if (name) variables.set(name, expand(value, variables));
+    else if (!prefixes.has(words[from])) break;
+  }
+  const rest = words.slice(from);
+  if (rest[0] === 'for' && rest[2] === 'in') {
+    variables.set(rest[1], rest.slice(3).flatMap((word) => expand(word, variables)).slice(0, 200));
+    return [];
+  }
+  // PowerShell: $folder = "..."
+  if (/^\$\w+$/.test(rest[0] ?? '') && rest[1] === '=') {
+    variables.set(rest[0].slice(1), expand(rest[2] ?? '', variables));
+    return rest.slice(2);
+  }
+  return rest.flatMap((word) => expand(word, variables));
+}
+
+// The values of an option. The pattern may catch a value that is joined to the option.
+const valuesOf = (words, option) => words.flatMap((word, index) => {
+  const found = word.match(option);
+  return found ? [found[1] || words[index + 1]].filter(Boolean) : [];
+});
+
+// The files and folders that a program writes to by an option or a rule of its own.
+const outputs = {
+  ffmpeg: (rest) => rest.filter((word, index) => !word.startsWith('-') && rest[index - 1] !== '-i'),
+  curl: (rest) => [...valuesOf(rest, /^(?:-[fgikLnNOqRsSvZ#0-9]*o|--output(?:=|$)|--output-dir(?:=|$))(.*)$/),
+    ...(rest.some((word) => /^(?:-[fgikLnNqRsSvZ#0-9]*O|--remote-name)/.test(word)) ? ['.'] : [])],
+  wget: (rest) => {
+    const files = valuesOf(rest, /^(?:-[cnNqv]*[OP]|--output-document(?:=|$)|--directory-prefix(?:=|$))(.*)$/);
+    return files.length ? files : ['.'];
+  },
+  tar: (rest) => {
+    const mode = /^-?[a-z]+$/i.test(rest[0] ?? '') ? rest[0] : '';
+    if (/x/.test(mode) || rest.some((word) => /^(?:-[a-zA-Z]*x|--extract$|--get$)/.test(word))) {
+      const folders = valuesOf(rest, /^(?:-C|--directory(?:=|$))(.*)$/);
+      return folders.length ? folders : ['.'];
+    }
+    const lists = /t/.test(mode) || rest.includes('--list');
+    return lists ? [] : [...(/f$/.test(mode) ? [rest[1]] : []), ...valuesOf(rest.slice(1), /^(?:-[a-zA-Z]*f|--file(?:=|$))(.*)$/)];
+  },
+  unzip: (rest) => {
+    if (rest.some((word) => /^-[a-zA-Z]*[lptvzZ]/.test(word))) return [];
+    const folders = valuesOf(rest, /^-d(.*)$/);
+    return folders.length ? folders : ['.'];
+  },
+  zip: (rest) => rest.filter((word) => !word.startsWith('-')).slice(0, 1),
+};
+const powerShellOutput = /^-(?:OutFile|DestinationPath)$/i;
+
+function findChanges(rest, folder) {
+  const at = rest.findIndex((word) => /^-(?:delete|(?:exec|ok)(?:dir)?)$/.test(word));
+  if (at < 0) return false;
+  const stored = rest.slice(0, at).filter((word) => !word.startsWith('-') && isStored(word, folder));
+  if (rest.includes('-delete') && stored.length) return true;
+  return rest.some((word, index) => {
+    if (!/^-(?:exec|ok)(?:dir)?$/.test(word)) return false;
+    const end = rest.findIndex((next, position) => position > index && (next === ';' || next === '+'));
+    const words = rest.slice(index + 1, end < 0 ? undefined : end);
+    // Without a stored folder {} stays a plain name, because most of what is found lies elsewhere.
+    const filled = stored.length ? words.map((part) => part.replaceAll('{}', stored[0])) : words;
+    return writesStorage({ words: filled, writes: [], text: '', input: '' }, folder);
+  });
 }
 
 function writesStorage({ words, writes, text, input }, folder) {
@@ -131,15 +250,21 @@ function writesStorage({ words, writes, text, input }, folder) {
   const [first, ...rest] = words;
   const program = programOf(first);
   const files = rest.filter((word) => !word.startsWith('-'));
-  if (changesEveryPath.has(program)) return files.some(stored);
+  if (changesEveryPath.has(program)) {
+    // Removing or moving a folder above takes the stored files along. The last path of a move is its goal.
+    const taken = removes.has(program) ? files : moves.has(program) ? files.slice(0, -1) : [];
+    return files.some(stored) || taken.some((file) => placeOf(file, folder) === 'parent');
+  }
   if (changesLastPath.has(program)) {
     const named = rest.findIndex((word) => /^-(?:Destination|t)$/i.test(word));
     const goal = named >= 0 ? rest[named + 1] : files.at(-1);
     return goal !== undefined && stored(goal);
   }
+  if (Object.hasOwn(outputs, program) && outputs[program](rest).some((file) => file !== undefined && stored(file))) return true;
+  if (valuesOf(rest, powerShellOutput).some(stored)) return true;
   if (['sed', 'perl'].includes(program)) return rest.some((word) => /^-\w*i|^--in-place/.test(word)) && files.some(stored);
   if (program === 'dd') return rest.some((word) => word.startsWith('of=') && stored(word.slice(3)));
-  if (program === 'find') return rest.some((word) => /^-(?:delete|exec|execdir)$/.test(word)) && files.some(stored);
+  if (program === 'find') return findChanges(rest, folder);
   const code = text + input;
   return /^(?:node|python[\d.]*|py|ruby|bun|deno)$/.test(program) && /backend[\\/]+assets/.test(code) && codeWrites.test(code);
 }
@@ -151,22 +276,43 @@ function sendsChange({ words, text, input }) {
   return codeSends.test(text + input) || codeSendsAnyCase.test(text);
 }
 
-function checkCommand(line, cwd) {
-  let folder = cwd;
-  const others = [];
-  for (const command of readCommands(line)) {
-    command.words = withoutPrefix(command.words);
+// The command line that a program gets to run in another shell, or null.
+function innerLine({ words: [first, ...rest], input }) {
+  const program = programOf(first);
+  if (program === 'eval') return { line: rest.join(' '), powerShell: false };
+  const powerShell = powerShells.has(program);
+  if (!powerShell && !shells.has(program)) return null;
+  const at = rest.findIndex((word) => powerShell ? /^-c(?:ommand)?$/i.test(word) : /^-[a-z]*c$/.test(word));
+  const line = at < 0 ? input : powerShell ? rest.slice(at + 1).join(' ') : rest[at + 1];
+  return line ? { line, powerShell } : null;
+}
+
+// Collects the commands that may send a request, also from inner shells, and stops at the first change of a stored file.
+function changesFiles(line, { folder, variables, powerShell }, others) {
+  for (const command of readCommands(line, powerShell)) {
+    variables.set('PWD', [folder]);
+    command.words = withoutPrefix(command.words, variables);
+    command.writes = command.writes.flatMap((file) => expand(file, variables));
     const [first, second] = command.words;
-    if (['cd', 'pushd', 'set-location'].includes(programOf(first)) && second) folder = path.resolve(folder, second);
+    if (['cd', 'pushd', 'set-location'].includes(programOf(first)) && second) folder = resolve(folder, second);
     if (skillScript.test(first ?? '') && command.words.slice(1).some((word) => skillPath.test(word))) {
-      if (command.writes.some((file) => isStored(file, folder))) return reasons.storage;
+      if (command.writes.some((file) => isStored(file, folder))) return true;
       continue;
     }
-    if (writesStorage(command, folder)) return reasons.storage;
-    others.push(command);
+    if (writesStorage(command, folder)) return true;
+    const inner = innerLine(command);
+    if (!inner) others.push(command);
+    else if (changesFiles(inner.line, { folder, variables: new Map(variables), powerShell: inner.powerShell }, others)) return true;
   }
+  return false;
+}
+
+function checkCommand(line, folder, powerShell) {
+  const others = [];
+  if (changesFiles(line, { folder: plain(folder), variables: new Map(), powerShell }, others)) return reasons.storage;
   // The address may be kept in a variable, so it and the change may stand in different commands.
-  const named = others.some(({ words, text, input }) => !textOnly.has(programOf(words[0])) && address.test(text + input));
+  const named = others.some(({ words, text, input }) => !textOnly.has(programOf(words[0]))
+    && addresses.some((address) => address.test([text, input, ...words].join(' '))));
   return named && others.some(sendsChange) ? reasons.request : null;
 }
 
@@ -184,7 +330,7 @@ function check({ tool_name: tool, tool_input: input, cwd }) {
   switch (text(tool)) {
     case 'Bash':
     case 'PowerShell':
-      return anyStored(patchedFiles(text(input?.command))) ?? checkCommand(input.command, folder);
+      return anyStored(patchedFiles(text(input?.command))) ?? checkCommand(input.command, folder, tool === 'PowerShell');
     case 'apply_patch': return anyStored(patchedFiles(text(input?.command)));
     case 'Write':
     case 'Edit': return anyStored([text(input?.file_path)]);
