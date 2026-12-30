@@ -668,11 +668,11 @@ function clipShot(clip, shots, rows = []) {
 }
 
 // The scenes that the result is for. Only the shared edit can concern several of them.
-function workScenes(name, args, { shots }, before, sceneId, shotId) {
+function workScenes(name, args, { studio: { shots }, journal: data }, before, sceneId, shotId) {
   if (/^save_timeline/.test(name)) {
     const existing = new Map(editClips(before).map((entry) => [entry.id, entry.sourceUrl]));
     const added = editClips(args.body).filter((entry) => existing.get(entry.id) !== entry.sourceUrl || !existing.has(entry.id));
-    return [...new Set(added.map((entry) => clipShot(entry, shots)?.scene_id).filter(Boolean))];
+    return [...new Set(added.map((entry) => clipShot(entry, shots, data?.shots)?.scene_id).filter(Boolean))];
   }
   const fields = { ...args.form, ...args.query, ...args.body, ...args.path };
   const id = shotId ?? fields.shot_id ?? fields.source_shot_id;
@@ -737,7 +737,7 @@ async function checkOrder(name, args, { project, data }, { before, sceneId, shot
     return { planMatch: planEntry(name, args, record, work.facts) };
   }
   const { flowStep } = rule;
-  const ids = workScenes(name, args, work.facts.studio, before, sceneId, shotId);
+  const ids = workScenes(name, args, work.facts, before, sceneId, shotId);
   await requireOrder(flowStep, ids, () => unusedMaterial(name, project.projectId, args, work.facts.studio));
   if (/^(?:create_scene|import_screenplay|upload_screenplay)$/.test(name)) work.addsScene = true;
   if (/_screenplay$/.test(name)) work.imports = true;
@@ -2145,7 +2145,7 @@ function intakeJournal({ journal: data, studio: { project } }) {
 
 async function readIntake(facts) {
   const timeline = await call('get_timeline', { project_id: facts.studio.project.id });
-  const edited = new Set(editClips(timeline).map((clip) => clipShot(clip, facts.studio.shots)?.scene_id));
+  const edited = new Set(editClips(timeline).map((clip) => clipShot(clip, facts.studio.shots, facts.journal?.shots)?.scene_id));
   const stepsWith = (data) => flow.intakeSteps({ ...facts, journal: data }, edited);
   const data = intakeJournal(facts);
   const { looksFinished, missing } = stepsWith(data);
@@ -2808,8 +2808,9 @@ async function scenesReady(mode, scenes, data) {
   if (mode === 'film') {
     const missing = flow.missingSteps(state, 6);
     if (missing.length) refuseMissing(work, 10, null, missing);
-    if ([unfinished, empty, notInEdit, leftOutInEdit].some((list) => list.length)) {
-      refuse('export.scenes_not_ready', 'Some scenes are not ready for the finished film', { unfinished, empty, notInEdit, leftOutInEdit });
+    if ([unfinished, empty, notInEdit, leftOutInEdit, unready].some((list) => list.length)) {
+      refuse('export.scenes_not_ready', 'Some scenes are not ready for the finished film',
+        { unfinished, empty, notInEdit, leftOutInEdit, unready });
     }
     return;
   }
@@ -2824,8 +2825,8 @@ async function exportCommand(args, mode) {
   const edit = await inspectEdit(args);
   edit.scenes = await readExportScenes(edit);
   if (mode === 'check') {
-    const { ready, unfinished, empty, notInEdit, leftOut } = edit.scenes;
-    return { ...edit.report, scenes: { ready, unfinished, empty, notInEdit, leftOut } };
+    const { ready, unfinished, empty, notInEdit, leftOut, unready } = edit.scenes;
+    return { ...edit.report, scenes: { ready, unfinished, empty, notInEdit, leftOut, unready } };
   }
   await scenesReady(mode, edit.scenes, edit.data);
   const result = await (['film', 'draft'].includes(mode) ? renderFilm(args, mode, edit) : handoffExport(args, mode, edit));

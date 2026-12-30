@@ -26,13 +26,13 @@ Keep the exact sourceUrl from the library or shot.video_clip_path. The sourceTyp
 
 ## Export
 
-Run `export check --project P` before rendering. `scenes` says which scenes are `ready`, `unfinished`, `empty`, `notInEdit`, or `leftOut`.
+Run `export check --project P` before rendering. `scenes` says which scenes are `ready`, `unfinished`, `empty`, `notInEdit`, or `leftOut`, and which clips are `unready` because their scene is not finished.
 
-A finished film needs every planned scene: its video step finished or skipped, something to show, and a clip in the edit. A scene with a skipped video step stays in the film with its frames.
+A finished film needs every planned scene: its video step finished or skipped, something to show, and a clip in the edit. A scene with a skipped video step stays in the film with its frames, which may enter the edit even before its storyboard is approved.
 
 | Code | Next action |
 | --- | --- |
-| `export.scenes_not_ready` | Name the scenes in each list. Offer to complete them, to skip only their video step, to leave them out with `leave-out`, or to make a draft with `export draft`. Scenes in `notInEdit` need a clip in the edit, and clips of those in `leftOutInEdit` have to be taken out |
+| `export.scenes_not_ready` | Name the scenes in each list. Offer to complete them, to skip only their video step, to leave them out with `leave-out`, or to make a draft with `export draft`. Scenes in `notInEdit` need a clip in the edit, and clips of those in `leftOutInEdit` have to be taken out. Clips in `unready` belong to an unfinished scene, perhaps one outside the plan: finish it, or take the clips out with the usual consent |
 | `export.nothing_ready` | There is nothing for a draft yet. Say what is `missing` |
 | `export.draft_holds_unready` | The studio renders the whole saved edit, and it holds clips of unfinished scenes. Name them, and offer to finish the scene or to take these clips out with the usual consent |
 

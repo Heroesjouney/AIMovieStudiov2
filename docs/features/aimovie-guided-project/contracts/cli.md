@@ -595,8 +595,9 @@ A step is settled when it is finished or skipped.
 | 3 | Step 2 |
 | 6 | Steps 2 to 5 |
 | 7 to 9, for a scene | Steps 2 to 5, and steps 6 up to the one before in the **same scene**. Other scenes do not matter (AC-19) |
-| 7 to 10, without a scene | Steps 2 to 5, and the earlier scene steps in at least one scene |
-| 10, for a scene | The same, with step 9 settled in that scene. A clip added to the edit belongs to the scene of its shot |
+| 7 to 9, without a scene | Steps 2 to 5, and the earlier scene steps in at least one scene |
+| 10, without a scene | Steps 2 to 5, and at least one saved scene with step 9 settled |
+| 10, for a scene | Steps 2 to 5, and step 9 settled in that scene. Its steps 7 and 8 may still be open, as for an export (AC-20). A clip added to the edit belongs to the scene of its shot |
 
 Work that names no project is refused with step 3 missing, and with step 2 as well while the studio check is open, because the studio would save it in a project called `default`. Only reads, studio settings, and `dry_run` need no project.
 
@@ -695,7 +696,7 @@ The kind follows from the operation. Image work with at least one reference imag
 
 ## 7. Finished film and draft
 
-`export check` also returns `scenes`: `{"ready", "unfinished", "empty", "notInEdit", "leftOut"}`, each a list of scene references. `unfinished` entries also have their `missing` steps.
+`export check` also returns `scenes`: `{"ready", "unfinished", "empty", "notInEdit", "leftOut", "unready"}`, each a list of scene references. `unfinished` entries also have their `missing` steps. `unready` lists clips instead, as in `export.draft_holds_unready`.
 
 ### `export film`
 
@@ -703,7 +704,7 @@ New refusal before the existing ones:
 
 | Code | `details` |
 |---|---|
-| `export.scenes_not_ready` | `unfinished`: planned scenes whose video step is not settled. `empty`: scenes with nothing to show, because everything was skipped. `notInEdit`: ready scenes without a clip in the edit. `leftOutInEdit`: scenes left out that still have clips in it |
+| `export.scenes_not_ready` | `unfinished`: planned scenes whose video step is not settled. `empty`: scenes with nothing to show, because everything was skipped. `notInEdit`: ready scenes without a clip in the edit. `leftOutInEdit`: scenes left out that still have clips in it. `unready`: clips in the edit whose scene is not ready, also from a scene outside the plan |
 
 The agent names the scenes and offers the ways on: complete them, skip only their video step (`progress.cjs skip`), leave them out (`leave-out`), or `export draft`. A scene with a skipped video step stays in the film with its frames.
 

@@ -252,6 +252,12 @@ function openBefore(scene, flowStep) {
     .map((number) => missingStep(number, scene.steps[number].needs, scene.name ? sceneName(scene) : null));
 }
 
+// Sound and editing need only a saved scene whose video step is settled, as an export does.
+function waitsBefore(scene, flowStep) {
+  const open = openBefore(scene, flowStep);
+  return flowStep === 10 && scene.steps[9].state !== 'open' ? open.filter((entry) => entry.flowStep === 6) : open;
+}
+
 // The unsettled steps that work of a step waits for. Work for a scene looks only at that scene. Work without
 // one, such as music or the shared edit, opens as soon as one scene has reached that point.
 function missingSteps(state, flowStep, scene) {
@@ -260,9 +266,9 @@ function missingSteps(state, flowStep, scene) {
   if (flowStep < 7) return film;
   if (scene) {
     const found = state.scenes.find((entry) => sameScene(entry, scene, state.planScenes));
-    return [...film, ...(found ? openBefore(found, flowStep) : [missingStep(6, [{ reason: 'scene_not_saved' }], scene)])];
+    return [...film, ...(found ? waitsBefore(found, flowStep) : [missingStep(6, [{ reason: 'scene_not_saved' }], scene)])];
   }
-  const nearest = state.counted.map((entry) => openBefore(entry, flowStep)).sort((a, b) => a.length - b.length)[0];
+  const nearest = state.counted.map((entry) => waitsBefore(entry, flowStep)).sort((a, b) => a.length - b.length)[0];
   return [...film, ...nearest];
 }
 

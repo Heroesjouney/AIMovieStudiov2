@@ -174,3 +174,46 @@ test('earlier steps of the film and a film started earlier hold the finished fil
   assert.ok((await earlier.ok(['export', 'check'])).scenes);
   nothingChanged(earlier);
 });
+
+const frameClip = (film, id) => ({ body: { videoTracks: [{ id: 'v', clips: [{ id: 'clip-' + id, sourceId: id, startTime: 0,
+  sourceUrl: film.shot(id).frame_image_path }] }], audioTracks: [] } });
+const steps = ({ missing }) => missing.map(({ flowStep }) => flowStep);
+
+test('a scene whose video step is settled enters the edit, also before its storyboard is approved', async (t) => {
+  const film = await flowFilm(t, { upTo: 7, journal: { flow: { skips: [skip(9, 1)] } } });
+  for (const [id, scene] of [['s1-1', 's1'], ['s2-1', 's2']]) {
+    const frame = '/assets/forest/shots/' + id + '.png';
+    film.fake.shots.get('forest').set(id, { id, scene_id: scene, project_id: 'forest', name: id, frame_image_path: frame, video_takes: [] });
+    film.fake.media.set(frame, Buffer.from(id));
+  }
+  assert.deepEqual(steps(await film.fails('flow.step_missing', ['call', 'save_timeline'], frameClip(film, 's2-1'))), [8, 9]);
+  await film.ok(['call', 'save_timeline'], frameClip(film, 's1-1'));
+  const { scenes } = await film.ok(['export', 'check']);
+  assert.deepEqual([names(scenes.ready), scenes.notInEdit], [['Forest'], []]);
+  // The edit does not settle the storyboard.
+  assert.equal((await film.review()).position.flowStep, 8);
+});
+
+test('the edit takes ready material only from a ready scene', async (t) => {
+  const file = '/assets/forest/videos/ready.mp4';
+  const film = await flowFilm(t, { upTo: 8, shotsPerScene: 2, journal: { flow: { skips: [skip(9, 2)] },
+    shots: [{ id: 's1-1', stage: '4', status: 'done', readyMaterial: { path: file, at, words: 'Use mine' } }] } });
+  film.fake.media.set(file, Buffer.from('ready'));
+  const clip = { body: { videoTracks: [{ id: 'v', clips: [{ id: 'ready', startTime: 0, sourceUrl: file }] }], audioTracks: [] } };
+  assert.deepEqual(steps(await film.fails('flow.step_missing', ['call', 'save_timeline'], clip)), [9]);
+  nothingChanged(film);
+});
+
+test('the finished film never holds an unready scene from outside the plan', async (t) => {
+  const film = await flowFilm(t);
+  film.fake.scenes.get('forest').set('s3', { id: 's3', project_id: 'forest', name: 'Lake' });
+  film.fake.shots.get('forest').set('s3-1', { ...film.shot('s1-1'), id: 's3-1', scene_id: 's3', assets: [], video_takes: [],
+    frame_image_path: '/assets/forest/lake.png' });
+  film.fake.media.set('/assets/forest/lake.png', Buffer.from('lake'));
+  putInEdit(film, ['s1-1', 's2-1', 's3-1']);
+  const { unready, unfinished } = await film.fails('export.scenes_not_ready', ['export', 'film']);
+  const clips = [{ clipId: 'clip-s3-1', name: 'Clip s3-1', scene: { sceneId: 's3', name: 'Lake' } }];
+  assert.deepEqual([unready, unfinished], [clips, []]);
+  assert.deepEqual((await film.ok(['export', 'check'])).scenes.unready, clips);
+  nothingChanged(film);
+});
