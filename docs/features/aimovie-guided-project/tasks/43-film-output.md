@@ -37,5 +37,5 @@ R40, R46 from [the third review](../_review/review-2026-12-30-3.md#findings). De
 
 ## Definition of Done
 
-- [ ] Apply the film folder destination policy before writing exports or downloads. Give directors links to the saved items.
-- [ ] Regression tests reproduce the reviewed behavior before the fix and pass after it.
+- [x] Apply the film folder destination policy before writing exports or downloads. Give directors links to the saved items.
+- [x] Regression tests reproduce the reviewed behavior before the fix and pass after it.

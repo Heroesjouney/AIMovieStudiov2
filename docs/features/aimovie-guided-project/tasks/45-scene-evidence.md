@@ -53,5 +53,5 @@ R42, R47 from [the third review](../_review/review-2026-12-30-3.md#findings). De
 
 ## Definition of Done
 
-- [ ] Report missing approved shots and stale downstream work. Guide the director to the next step and perform the misplaced-file scan after journal decisions.
-- [ ] Regression tests reproduce the reviewed behavior before the fix and pass after it.
+- [x] Report missing approved shots and stale downstream work. Guide the director to the next step and perform the misplaced-file scan after journal decisions.
+- [x] Regression tests reproduce the reviewed behavior before the fix and pass after it.

@@ -28,7 +28,7 @@ A fix from the [second review of 2026-12-30](../_review/review-2026-12-30-2.md).
 > **Given** the director is at the plan step
 > **When** the agent proposes the plan
 > **Then** it includes one main image model and one main video model for this film, chosen by the director from those the studio supports, and says of each local model whether it is installed, confirmed, or neither, and of each cloud model that it costs money and sends material to a service; approving the plan records the choice for this film only, and no trial generation is made; the agent uses the main models unless the director names another one for a particular shot or image, which then applies only there and leaves the plan unchanged; before the film's first voice, music, or sound generation the agent asks which model to use, never relying on the studio's default, and records the answer for the film without a new plan approval
-> 
+>
 > > Note: [ADR-0004](./adr/0004-ask-director-for-models-instead-of-defaults.md) adds one case. When the main image model cannot do some work, such as a frame that needs reference images, the agent asks for a model, and the director may name it for the whole film. That adds a model for this kind of work without a new plan approval and does not change the main models.
 >
 > — `spec.md §5, AC-08, verbatim` · full text: [spec.md](../spec.md)

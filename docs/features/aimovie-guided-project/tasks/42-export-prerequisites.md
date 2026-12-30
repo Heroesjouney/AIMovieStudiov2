@@ -45,5 +45,5 @@ R38, R39, R45 from [the third review](../_review/review-2026-12-30-3.md#findings
 
 ## Definition of Done
 
-- [ ] All writing export modes wait for film prerequisites. Step 10 shared work needs a saved scene. An audio-only clip never counts as a scene shown in a draft.
-- [ ] Regression tests reproduce the reviewed behavior before the fix and pass after it.
+- [x] All writing export modes wait for film prerequisites. Step 10 shared work needs a saved scene. An audio-only clip never counts as a scene shown in a draft.
+- [x] Regression tests reproduce the reviewed behavior before the fix and pass after it.

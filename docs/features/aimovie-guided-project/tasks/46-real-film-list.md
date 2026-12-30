@@ -37,5 +37,5 @@ R48 from [the third review](../_review/review-2026-12-30-3.md#findings). Depende
 
 ## Definition of Done
 
-- [ ] An empty folder created by a read is absent from the film list unless it has a journal. Keep legacy projects with saved work.
-- [ ] Regression tests reproduce the reviewed behavior before the fix and pass after it.
+- [x] An empty folder created by a read is absent from the film list unless it has a journal. Keep legacy projects with saved work.
+- [x] Regression tests reproduce the reviewed behavior before the fix and pass after it.

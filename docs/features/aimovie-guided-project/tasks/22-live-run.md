@@ -10,7 +10,7 @@ owner: "neskor"
 estimate: "M"
 context_budget: "M"
 status: "blocked"
-step: "SELECT"
+step: "SELECT — requires a director on Windows with ComfyUI"
 ---
 
 # T22 — Run the flow live on Windows and record what happened

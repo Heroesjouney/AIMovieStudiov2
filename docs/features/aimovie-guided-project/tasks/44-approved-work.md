@@ -47,5 +47,5 @@ R41, R49 from [the third review](../_review/review-2026-12-30-3.md#findings). De
 
 ## Definition of Done
 
-- [ ] Use the live catalogue to validate proposed main models. Preserve supported uninstalled models. Work targeting a draft-only step waits for approval.
-- [ ] Regression tests reproduce the reviewed behavior before the fix and pass after it.
+- [x] Use the live catalogue to validate proposed main models. Preserve supported uninstalled models. Work targeting a draft-only step waits for approval.
+- [x] Regression tests reproduce the reviewed behavior before the fix and pass after it.
