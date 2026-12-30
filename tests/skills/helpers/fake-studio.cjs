@@ -303,6 +303,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
       const request = {
         method, path, operationId: route?.operationId ?? null,
         params: route?.params ?? {}, query: Object.fromEntries(url.searchParams),
+        client: incoming.headers['x-aimovie-client'], contentType: incoming.headers['content-type'],
         ...(route?.statusModel ? { statusModel: route.statusModel } : {}),
       };
       requests.push(request);

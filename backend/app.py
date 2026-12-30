@@ -23,6 +23,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from core.gateway_guard import GatewayGuard
+
 VAULT_DIR = Path(__file__).parent / "assets"
 VAULT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -47,6 +49,9 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+# Added before CORS, so it runs inside it and a refusal carries the CORS headers too.
+app.add_middleware(GatewayGuard)
 
 app.add_middleware(
     CORSMiddleware,

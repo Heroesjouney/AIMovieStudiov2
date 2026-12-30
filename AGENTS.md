@@ -21,4 +21,5 @@ Reply in the user's language, defaulting to Ukrainian. Users of these skills are
 - `.agents/skills/<name>/` holds the only copy. Edit it there.
 - `.claude/skills/<name>` is a symbolic link to that folder, for Claude Code. Do not replace it with a copy.
 - For a new skill, add its folder, its link (`ln -s ../../.agents/skills/<name> .claude/skills/<name>`), and a row in the table above.
+- `.agents/hooks/studio-gateway.cjs` is the shared hook that stops changes sent to the studio past its gateway. `.claude/settings.json` and `.codex/hooks.json` only run it. Codex users must trust the project and review the hook with `/hooks`.
 - Keep instructions independent of any one AI tool. Give links relative to the file that contains them.

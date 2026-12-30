@@ -2,22 +2,22 @@
 id: T22
 title: "Run the flow live on Windows and record what happened"
 layer: "tests"
-deps: ["T19", "T20", "T21"]
+deps: ["T19", "T20", "T21", "T23"]
 blocks: []
 acs: ["AC-01", "AC-02", "AC-03", "AC-14"]
 files_hint: ["docs/features/aimovie-guided-project/live-run.md"]
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "blocked"
+step: "SELECT"
 ---
 
 # T22 — Run the flow live on Windows and record what happened
 
 ## Place in the sequence
 
-- **Blocked by:** T19 — Lead the director from the first launch through every step; T20 — Update the instructions for studio work, staging, and the interface; T21 — Prove the order, the clean repository, and the speed on whole films · **Blocks:** nothing · **Wave:** 9, because it needs the results of T19, T20, T21.
+- **Blocked by:** T19 — Lead the director from the first launch through every step; T20 — Update the instructions for studio work, staging, and the interface; T21 — Prove the order, the clean repository, and the speed on whole films; T23 — Refuse studio changes that go past the gateway · **Blocks:** nothing · **Wave:** 10, because it needs the results of T19, T20, T21, T23.
 - **Lane:** own lane.
 
 ## Why (user story)
@@ -115,3 +115,7 @@ Internal — no API surface.
 
 - [ ] the three targets of the spec are met, or the feature is not merged
 - [ ] both open questions quoted above are answered in `spec.md`
+
+## Blocked
+
+2026-12-30. It needs a person and a Windows computer with the studio and ComfyUI. The identification of the engine on Windows, including `/internal/folder_paths`, is still to be confirmed there.

@@ -68,6 +68,7 @@ Say in plain words what is missing and what the director can do now, then repeat
 | Code | Next action |
 | --- | --- |
 | `flow.step_missing` | Name every step in `missing` and offer the first one. The director can also [skip](../aimovie-guide/references/flow.md#skips) those you named. If step 3 is missing, offer to create the project |
+| `gateway.required` | The studio got a change past this tool, and nothing changed. Send it again as `node ./.agents/skills/aimovie-cli/scripts/studio.cjs call OPERATION`, and do not copy the header of another client. If the director sees this in the studio's own window, ask them to reload the page |
 | `flow.intake_needed` | The film was started earlier. [Sort out its steps](../aimovie-guide/references/flow.md#a-film-started-earlier) in one question |
 | `flow.already_open` | The film is already sorted out. Run `review` |
 | `flow.cannot_skip`, `flow.scene_needed` | An answer to `intake` skips a step that cannot be skipped, or does not name its scene. Ask again about that step |

@@ -9,7 +9,7 @@ A director gets from the first launch to an approved plan, and on to the finishe
 ## Scope
 
 - **In:** the studio check, engine identification, and model catalogue in `aimovie-start`; the flow rules, journal, decisions, and film files in `aimovie-guide`; the order check, positions, models, and export in `aimovie-cli`; the instructions of all five skills; tests in `tests/skills`.
-- **Out:** changes to the studio itself, trial generations, downloads beyond the two starter models, and moving or backing up films (spec §3).
+- **Out:** changes to the studio itself other than the guard in ADR-0005, trial generations, downloads beyond the two starter models, and moving or backing up films (spec §3).
 
 ## Task map
 
@@ -37,6 +37,7 @@ flowchart LR
     T20["T20 work instructions"]
     T21["T21 whole path tests"]
     T22["T22 live run"]
+    T23["T23 gateway guard"]
     T3 --> T4
     T2 --> T6
     T2 --> T7
@@ -77,6 +78,8 @@ flowchart LR
     T19 --> T22
     T20 --> T22
     T21 --> T22
+    T20 --> T23
+    T23 --> T22
 ```
 
 T1, T2, T3, and T5 can start together. T14 to T18 all change `studio.cjs`, so they run one after another even where the graph would allow more.
@@ -108,7 +111,8 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | T8, T11, T16, T17, T18 | the instructions cover each common sequence, name only commands and codes that exist, and never offer a test generation |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | T16, T17, T18 | every new code of the gateway has its next action in the instructions, and every command named there exists |
 | [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | T8, T11, T16, T17, T18 | a whole simulated film leaves 0 new files visible to git, and every operation is refused when it jumps ahead |
-| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | T19, T20, T21 | live-run.md records 3 of 3 runs without "what next?", 0 film files visible to git, and 10 of 10 prepared requests held back |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | T19, T20, T21, T23 | live-run.md records 3 of 3 runs without "what next?", 0 film files visible to git, and 10 of 10 prepared requests held back |
+| [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | T20 | a change sent past the gateway is refused on both ports, while the gateway and the interface work as before |
 
 ## Coverage
 
@@ -124,7 +128,7 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | AC-08 | T6, T9, T17, T20 |
 | AC-09 | T6, T8, T17 |
 | AC-10 | T2, T17 |
-| AC-11 | T4, T14, T21 |
+| AC-11 | T4, T14, T21, T23 |
 | AC-12 | T4, T13, T21 |
 | AC-13 | T14, T20 |
 | AC-14 | T19, T22 |
@@ -140,11 +144,11 @@ See [tracker.md](./tracker.md) for status. Machine contract: [tasks.json](../tas
 | AC-24 | T11, T19 |
 | AC-25 | T1, T16 |
 | AC-26 | T9, T15 |
-| AC-27 | T3, T15 |
+| AC-27 | T3, T15, T23 |
 
 ## Risks / Hard rules
 
-- No file under `backend/` or `frontend/` changes (spec §3).
+- No file under `backend/` or `frontend/` changes (spec §3), except the files named in T23 (ADR-0005).
 - 100% of the operations that create or change film work have a step and are refused when they jump ahead (spec §6).
 - A skip never replaces consent (spec AC-17).
 - 100% of the journals saved by the previous version open without loss (spec §6).

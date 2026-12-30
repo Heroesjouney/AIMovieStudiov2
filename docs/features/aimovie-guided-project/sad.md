@@ -11,7 +11,7 @@ target_surfaces: [cli]
 
 ## 1. Introduction and goals
 
-**Intent.** A director is led from the first launch to a finished film without having to know what comes next. Every skill follows one flow of ten steps, and the tool that operates the studio refuses work that jumps ahead. Only the director can skip a step. Each film keeps its own models and files, and nothing that belongs to a film enters the repository. The studio itself does not change.
+**Intent.** A director is led from the first launch to a finished film without having to know what comes next. Every skill follows one flow of ten steps, and the tool that operates the studio refuses work that jumps ahead. Only the director can skip a step. Each film keeps its own models and files, and nothing that belongs to a film enters the repository. The studio itself does not change, except that it refuses changes that go past the gateway (ADR-0005).
 
 **Top-3 quality goals (full scenarios in §10):**
 
@@ -32,13 +32,14 @@ target_surfaces: [cli]
 **Decision overrides.**
 
 - Decision override: a film may record a model for work that its main image model cannot do, such as frames that need reference images. Rationale: the owner wants no model fixed in the tools; the tool looks at what is installed, offers to install something when nothing fits, and asks the director. The answer is recorded for the film without a new plan approval, as for sound models. This extends spec AC-08 and the glossary term "film's models". See ADR-0004.
+- Decision override: the studio refuses changes that come neither from the gateway nor from its own window. Rationale: instructions alone do not stop an agent from calling the API directly. This is a narrow exception to spec §3, "Changing the studio itself"; features, stored data, and the director's work in the studio stay as they are. See ADR-0005.
 
 ## 2. Constraints
 
 **Technical.**
 - Skill tools are CommonJS scripts for Node 24 that use Node built-ins, plus the `typescript` and `three` packages already installed in the studio frontend. The repository has no root `package.json`, and this feature adds none.
 - The studio is FastAPI (Python 3.10+; its Docker image uses 3.11) on port 8001 and Next.js 14.2.21 on port 3000. It stores projects as files, without a database. The generation engine is ComfyUI, by default on port 8188.
-- The studio must not change (spec §3). It has no field for a flow step, so the step has to be worked out from scenes, shots, library items, and takes.
+- The studio must not change (spec §3), except for the guard in ADR-0005. It has no field for a flow step, so the step has to be worked out from scenes, shots, library items, and takes.
 - The journal's folder may hold only one `.json` file at its top level, or the journal can no longer be read.
 - Engine identification works only on macOS and Linux today. On Windows no engine is ever confirmed as local, so the starter downloads are always refused there.
 - The studio's own model check calls every file missing when the engine is silent.
@@ -111,6 +112,7 @@ C4Context
 2. **Positions are computed, decisions are stored (ADR-0002).** The journal keeps only what the director decided: approvals, skips, and models. Whether a scene, frame, or take exists is read from the studio at each check. A deleted frame and work done without the agent are therefore noticed at once. This serves goals 1 and 3.
 3. **A film's files stay beside its journal (ADR-0003).** The folder that already holds the journal becomes the film folder. Git ignores it, and no journal has to move. This serves goals 2 and 3.
 4. **No model is fixed in the tools (ADR-0004).** The tools read which models the studio supports, what each can do, and which are installed. The director chooses, and the gateway never falls back to a default. The list of models known to be free stays, because it protects money.
+5. **The studio refuses changes past the gateway (ADR-0005).** The gateway and the interface name themselves in a header, and the backend refuses any other change. A shared hook stops direct calls earlier in Claude Code and Codex. This prevents accidental bypasses and is not a security boundary. This serves goal 1.
 
 Two further choices follow from the spec and did not need an ADR:
 
@@ -884,6 +886,7 @@ The tools run on the director's computer from the repository and exit after each
 | 0002 | Compute flow positions from studio results | Accepted | §4 |
 | 0003 | Keep working files beside the film journal | Accepted | §4 |
 | 0004 | Ask the director for models instead of fixing defaults | Accepted | §4 |
+| 0005 | Refuse studio changes that go past the gateway | Accepted | §4 |
 
 ADR files live under `docs/features/aimovie-guided-project/adr/NNNN-<title>.md`.
 
@@ -916,7 +919,7 @@ ADR files live under `docs/features/aimovie-guided-project/adr/NNNN-<title>.md`.
 | The director still has to ask what comes next, because leading the conversation depends on the agent | High | The tool returns the current step and a ready next move with every result; three live runs before merge | neskor |
 | The agent records a skip or approval that the director did not give | Medium | The words stay visible in the history; paid, deleting, and overwriting work still needs consent | neskor |
 | The agent writes files by hand outside the film folder | Medium | The tool gives the path; misplaced files are reported afterwards (AC-24) | neskor |
-| The agent changes the film past the tool, by calling the studio's API directly or editing its storage | Medium | The instructions forbid it; the next look at the film works out the position from the real results, and storyboards and takes still need the director's approval | neskor |
+| The agent changes the film past the tool, by calling the studio's API directly or editing its storage | Medium | The backend refuses changes from unknown clients (ADR-0005), which a deliberate bypass or a direct edit of storage can still avoid; the instructions forbid it; the next look at the film works out the position from the real results, and storyboards and takes still need the director's approval | neskor |
 | Deleting the studio folder or running `git clean -fdx` deletes every film folder and journal | High | The instructions forbid that command and name the folder before the studio is removed. Backup is a non-goal (spec §3) | neskor |
 | Identifying the engine on Windows is not proven. Windows does not easily show the folder in which a program was started | High | Use the program's command line and location; if that is not enough, ask for the ComfyUI folder and verify it. Confirm in the live run | neskor |
 | The order check adds several reads before each operation | Medium | One set of reads per command, and the timed test in QG-3 | neskor |

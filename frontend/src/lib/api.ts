@@ -33,9 +33,12 @@ async function errorMessage(resp: Response): Promise<string> {
 
 /** fetch() that turns every failure into an ApiError with a readable message. */
 async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  // The backend refuses changes from clients it does not know. The browser still sets the content type of uploads.
+  const headers = new Headers(init?.headers);
+  headers.set("X-AIMovie-Client", "studio-ui");
   let resp: Response;
   try {
-    resp = await fetch(input, init);
+    resp = await fetch(input, { ...init, headers });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError(UNREACHABLE, 0);

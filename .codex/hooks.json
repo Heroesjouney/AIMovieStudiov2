@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"require(require('node:child_process').execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim() + '/.agents/hooks/studio-gateway.cjs')\"",
+            "timeout": 10,
+            "statusMessage": "Checking the studio gateway"
+          }
+        ]
+      }
+    ]
+  }
+}

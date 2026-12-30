@@ -1,0 +1,133 @@
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { readFileSync } = require('node:fs');
+const { writeFile } = require('node:fs/promises');
+const path = require('node:path');
+const test = require('node:test');
+const { flowFilm } = require('./helpers/film.cjs');
+
+const repo = path.resolve(__dirname, '../..');
+const hook = path.join(repo, '.agents/hooks/studio-gateway.cjs');
+const cli = 'node ./.agents/skills/aimovie-cli/scripts/studio.cjs';
+
+test('every request of the gateway names it, and keeps the content type of the call', async (t) => {
+  const film = await flowFilm(t);
+  const file = path.join(film.fake.progressDir, 'lamp.png');
+  await writeFile(file, 'lamp');
+  await film.ok(['call', 'update_scene'], { path: { scene_id: 's1' }, body: { description: 'Fog' } });
+  await film.ok(['call', 'upload_image'], { form: { file } });
+  const { requests } = film.fake;
+  for (const { method, path: url, client } of requests) assert.equal(client, 'studio-cli', method + ' ' + url);
+  const types = requests.filter(({ method }) => ['PUT', 'POST'].includes(method))
+    .map(({ contentType }) => contentType.split(';')[0]);
+  assert.deepEqual(types, ['application/json', 'multipart/form-data']);
+});
+
+test('the interface names itself in its one way to the API', () => {
+  const source = readFileSync(path.join(repo, 'frontend/src/lib/api.ts'), 'utf8');
+  const apiFetch = source.slice(source.indexOf('async function apiFetch('), source.indexOf('// Types'));
+  assert.match(apiFetch, /new Headers\(init\?\.headers\)/);
+  assert.match(apiFetch, /headers\.set\("X-AIMovie-Client", "studio-ui"\)/);
+  assert.equal(source.match(/\bfetch\(input/g).length, 1);
+});
+
+function decide(tool_name, tool_input) {
+  const run = spawnSync(process.execPath, [hook], { encoding: 'utf8', cwd: repo,
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: repo, tool_name, tool_input }) });
+  assert.ok([0, 2].includes(run.status), run.stderr);
+  if (run.status === 2) assert.match(run.stderr, /studio\.cjs/);
+  return run.status === 2 ? 'refused' : 'allowed';
+}
+
+test('the hook refuses changes sent past the gateway', () => {
+  for (const command of [
+    'curl -X POST http://localhost:8001/api/projects/ -d \'{"name":"Lake"}\'',
+    'curl --request DELETE "http://127.0.0.1:3000/api/scenes/forest/s1"',
+    'curl -sS -d @body.json http://localhost:8188/prompt',
+    'curl -F file=@fox.png http://localhost:8001/api/assets/upload',
+    'curl --json \'{}\' localhost:8001/api/projects/',
+    'Invoke-RestMethod -Method Post -Uri http://localhost:8001/api/projects/ -Body $body',
+    'python3 - <<EOF\nimport requests\nurl = "http://localhost:8001/api/projects/"\nrequests.post(url, json={})\nEOF',
+    'node -e "fetch(\'http://localhost:8001/api/projects/\', { method: \'POST\' })"',
+    cli + ' films && curl -XDELETE http://localhost:8001/api/projects/forest',
+    'rm backend/assets/forest/scenes.json',
+    'echo "{}" > backend/assets/forest/scenes.json',
+    'cp fox.png backend/assets/forest/images/fox.png',
+    'cd backend/assets/forest && rm scenes.json',
+    'sed -i "" "s/a/b/" ./backend/assets/forest/shots.json',
+  ]) assert.equal(decide('Bash', { command }), 'refused', command);
+  for (const command of [
+    'Remove-Item -Recurse .\\backend\\assets\\forest',
+    'Set-Content -Path "backend\\assets\\forest\\scenes.json" -Value "{}"',
+  ]) assert.equal(decide('PowerShell', { command }), 'refused', command);
+  for (const tool of ['Write', 'Edit']) {
+    assert.equal(decide(tool, { file_path: path.join(repo, 'backend/assets/forest/scenes.json') }), 'refused', tool);
+  }
+  assert.equal(decide('Write', { file_path: 'backend/core/../assets/forest/scenes.json' }), 'refused');
+});
+
+test('the hook lets reads, health checks, and the skills through', () => {
+  for (const command of [
+    'curl -s http://localhost:8001/health',
+    'curl http://localhost:8001/api/projects/ | jq .',
+    'curl -I http://localhost:3000',
+    'curl -sf -o /dev/null http://localhost:8188/system_stats || echo down',
+    'git commit -m "refuse POST to http://localhost:8001"',
+    'curl http://127.0.0.1:8188/system_stats',
+    cli + ' call create_scene --project demo --input - <<\'JSON\'\n{"body":{"name":"POST http://localhost:8001"}}\nJSON',
+    cli + ' call delete_scene --project demo --base http://127.0.0.1:8001 --json \'{"path":{"scene_id":"s1"}}\'',
+    'node ./.agents/skills/aimovie-cli/scripts/start.cjs',
+    'curl -X POST https://example.test/api/projects/ -d x',
+    'ls backend/assets/forest',
+    'cp backend/assets/forest/images/fox.png /tmp/fox.png',
+    'git status --short',
+    'cd backend && python main.py serve --port 8001',
+  ]) assert.equal(decide('Bash', { command }), 'allowed', command);
+  assert.equal(decide('Write', { file_path: path.join(repo, 'backend/app.py') }), 'allowed');
+  assert.equal(decide('Read', { file_path: path.join(repo, 'backend/assets/forest/scenes.json') }), 'allowed');
+});
+
+const patch = (...files) => ['*** Begin Patch', ...files.flatMap((file) => [file, '@@', '-a', '+b']), '*** End Patch'].join('\n');
+
+test('the hook reads the files of a Codex patch', () => {
+  for (const files of [
+    ['*** Update File: backend/app.py', '*** Update File: backend/assets/forest/scenes.json'],
+    ['*** Add File: ' + path.join(repo, 'backend/assets/forest/new.json')],
+    ['*** Delete File: backend/assets/forest/scenes.json'],
+    ['*** Update File: scenes.json\n*** Move to: backend/assets/forest/scenes.json'],
+  ]) assert.equal(decide('apply_patch', { command: patch(...files) }), 'refused', files.join());
+  assert.equal(decide('apply_patch', { command: patch('*** Update File: docs/backend-assets.md') }), 'allowed');
+});
+
+test('input that the hook cannot read passes with a warning, because the studio still refuses', () => {
+  for (const input of ['not JSON', '[]', '{"tool_name":"Bash","tool_input":{"cmd":["rm"]}}', '{"tool_name":"apply_patch","tool_input":{}}']) {
+    const run = spawnSync(process.execPath, [hook], { input, encoding: 'utf8' });
+    assert.equal(run.status, 0, input);
+    assert.match(JSON.parse(run.stdout).systemMessage, /could not read/, input);
+  }
+});
+
+const settings = (file) => JSON.parse(readFileSync(path.join(repo, file), 'utf8')).hooks.PreToolUse[0];
+const direct = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'curl -X POST http://localhost:8001/api/projects/' } });
+
+test('Claude Code runs the shared hook for shell commands and file edits', () => {
+  const { matcher, hooks: [{ command, args }] } = settings('.claude/settings.json');
+  assert.deepEqual(matcher.split('|'), ['Bash', 'PowerShell', 'Write', 'Edit', 'NotebookEdit']);
+  const run = spawnSync(command, args.map((arg) => arg.replace('${CLAUDE_PROJECT_DIR}', repo)), { input: direct });
+  assert.equal(run.status, 2);
+});
+
+test('Codex runs the shared hook for shell commands and patches, from any folder of the project', () => {
+  const { matcher, hooks: [{ command }] } = settings('.codex/hooks.json');
+  for (const tool of ['Bash', 'apply_patch']) assert.match(tool, new RegExp(matcher));
+  const run = spawnSync(command, { input: direct, shell: true, cwd: path.join(repo, 'docs') });
+  assert.equal(run.status, 2);
+});
+
+test('the CLI skill says what to do after the refusal of the studio', () => {
+  const row = readFileSync(path.join(repo, '.agents/skills/aimovie-cli/SKILL.md'), 'utf8').split('\n')
+    .find((line) => line.includes('`gateway.required`'));
+  assert.ok(row);
+  assert.match(row, /call OPERATION/);
+  assert.match(row, /reload/);
+});

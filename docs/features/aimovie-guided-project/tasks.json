@@ -503,7 +503,7 @@
         "docs/features/aimovie-guided-project/live-run.md"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/22-live-run.md",
-      "status": "todo"
+      "status": "blocked"
     },
     {
       "id": "T23",
@@ -532,7 +532,7 @@
         "tests/skills/gateway-guard.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/23-gateway-guard.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

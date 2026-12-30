@@ -114,10 +114,13 @@ function segment(value) {
   return encodeURIComponent(value);
 }
 async function request(url, init = {}) {
+  // The studio refuses changes from clients that do not name themselves.
+  const headers = new Headers(init.headers);
+  headers.set('X-AIMovie-Client', 'studio-cli');
   let response;
   try {
     response = await fetch(new URL(url, origin), {
-      ...init, redirect:'error', signal:AbortSignal.timeout(timeout * 1000)
+      ...init, headers, redirect:'error', signal:AbortSignal.timeout(timeout * 1000)
     });
   } catch (error) {
     throw new journal.JournalError('studio.unavailable', 'The studio did not answer', {}, 1);
