@@ -9,8 +9,8 @@ files_hint: ["tests/skills/whole-film.test.cjs", "tests/skills/order-all-operati
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T21 — Prove the order, the clean repository, and the speed on whole films
@@ -109,11 +109,11 @@ No DB changes.
 
 ## Checklist
 
-- [ ] `order-all-operations.test.cjs`: take every operation from the studio's schema; check its step and one refused request through the real command
-- [ ] `whole-film.test.cjs`: from the first launch to a verified export with a fake studio and engine, in a temporary git repository
-- [ ] `whole-film.test.cjs`: a second film with a skipped plan, and one started with the previous version
-- [ ] Compare `git status` before and after
-- [ ] Time the review of a film with 100 shots, and the check with the engine running and stopped
+- [x] `order-all-operations.test.cjs`: take every operation from the studio's schema; check its step and one refused request through the real command
+- [x] `whole-film.test.cjs`: from the first launch to a verified export with a fake studio and engine, in a temporary git repository
+- [x] `whole-film.test.cjs`: a second film with a skipped plan, and one started with the previous version
+- [x] Compare `git status` before and after
+- [x] Time the review of a film with 100 shots, and the check with the engine running and stopped
 
 ## Edge cases
 
@@ -125,9 +125,9 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/whole-film.test.cjs` and `node --test tests/skills/order-all-operations.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] QG-1 to QG-4 each have a named test here or in an earlier task
-- [ ] the run covers at least one skip, one draft, and one finished film
-- [ ] no test needs a real studio, engine, or network
-- [ ] `node --check` passes for every changed script (the repository has no linter for them)
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/whole-film.test.cjs` and `node --test tests/skills/order-all-operations.test.cjs` pass, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] QG-1 to QG-4 each have a named test here or in an earlier task
+- [x] the run covers at least one skip, one draft, and one finished film
+- [x] no test needs a real studio, engine, or network
+- [x] `node --check` passes for every changed script (the repository has no linter for them)
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

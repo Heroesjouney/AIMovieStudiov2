@@ -221,6 +221,11 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
       const projectId = params.project_id ?? query.project_id;
       return { project_id: projectId, [files[0]]: listFiles(projectId, files[1], files[2]) };
     }
+    if (operationId.startsWith('add_reference_asset_')) {
+      const scene = findOrFail(rows(scenes, params.project_id), params.scene_id);
+      scene.reference_assets = [...(scene.reference_assets ?? []).filter(({ asset_id: id }) => id !== body.asset_id), body];
+      return scene;
+    }
     if (operationId.startsWith('sync_recipe_to_shots_')) {
       const { reference_assets: references = [] } = findOrFail(rows(scenes, params.project_id), params.scene_id);
       const synced = [...rows(shots, params.project_id).values()].filter(({ scene_id }) => scene_id === params.scene_id);

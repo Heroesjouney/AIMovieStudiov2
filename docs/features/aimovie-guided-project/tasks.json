@@ -480,7 +480,7 @@
         "tests/skills/helpers/repository.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/21-whole-path-tests.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T22",
@@ -525,8 +525,10 @@
         "frontend/src/lib/api.ts",
         ".agents/skills/aimovie-cli/scripts/studio.cjs",
         ".agents/skills/aimovie-cli/SKILL.md",
+        ".agents/hooks/studio-gateway.cjs",
         ".claude/settings.json",
-        ".claude/hooks/studio-gateway.cjs",
+        ".codex/hooks.json",
+        "AGENTS.md",
         "tests/skills/gateway-guard.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/23-gateway-guard.md",

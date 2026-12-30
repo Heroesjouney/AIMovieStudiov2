@@ -28,7 +28,7 @@
 | [T18](./18-export-scenes.md) | Export the finished film or a draft by the state of its scenes | ports | neskor | M | T10, T14 | done | COMMIT |
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | neskor | S | T16, T17, T18 | done | COMMIT |
-| [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | neskor | M | T8, T11, T16, T17, T18 | todo | — |
+| [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
 | [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 | todo | — |
 | [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | neskor | M | T20 | todo | — |
 

@@ -659,7 +659,8 @@ const edits = /^(?:update|delete|remove|reorder|select|cleanup)_/;
 function clipShot(clip, shots, rows = []) {
   const file = vaultPath(clip.sourceUrl);
   const ready = file && rows.find(({ readyMaterial }) => readyMaterial?.path === file)?.id;
-  return shots.find((shot) => shot.id === clip.sourceId || shot.id === ready || (file
+  // Copies of a shot share its files, so the shot that the clip names comes first.
+  return shots.find(({ id }) => id === clip.sourceId) ?? shots.find((shot) => shot.id === ready || (file
     && [shot.frame_image_path, ...(shot.video_takes ?? []).map((take) => take.path)].includes(file)));
 }
 

@@ -132,6 +132,14 @@ test('a draft with clips of an unfinished scene is refused, and the edit stays a
   nothingChanged(film);
 });
 
+test('a clip belongs to the shot it names, even if another shot shares its file', async (t) => {
+  const film = await flowFilm(t, { upTo: 8, journal: { flow: { skips: [skip(9)] } } });
+  film.shot('s2-1').frame_image_path = film.shot('s1-1').frame_image_path;
+  putInEdit(film, ['s1-1', 's2-1']);
+  film.fake.timelines.get('forest').videoTracks[0].clips[1].sourceId = 's2-1';
+  assert.deepEqual((await film.ok(['export', 'check'])).scenes.notInEdit, []);
+});
+
 test('without a ready scene there is no draft', async (t) => {
   const film = await flowFilm(t, { upTo: 7 });
   const { missing } = await film.fails('export.nothing_ready', ['export', 'draft']);
