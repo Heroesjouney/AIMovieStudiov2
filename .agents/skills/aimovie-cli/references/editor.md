@@ -26,15 +26,25 @@ Keep the exact sourceUrl from the library or shot.video_clip_path. The sourceTyp
 
 ## Export
 
-Run `export check --project P` before rendering. The optional JSON preset is `{"preset":"720p"}`. Available presets are source, 720p, 1080p, and 4k. Report missing files and unapproved takes by shot or clip name. Uploaded media, stills, previs, and sound need to be available. Takes also need the director's recorded approval.
+Run `export check --project P` before rendering. `scenes` says which scenes are `ready`, `unfinished`, `empty`, `notInEdit`, or `leftOut`.
+
+A finished film needs every planned scene: its video step finished or skipped, something to show, and a clip in the edit. A scene with a skipped video step stays in the film with its frames.
+
+| Code | Next action |
+| --- | --- |
+| `export.scenes_not_ready` | Name the scenes in each list. Offer to complete them, to skip only their video step, to leave them out with `leave-out`, or to make a draft with `export draft`. Scenes in `notInEdit` need a clip in the edit, and clips of those in `leftOutInEdit` have to be taken out |
+| `export.nothing_ready` | There is nothing for a draft yet. Say what is `missing` |
+| `export.draft_holds_unready` | The studio renders the whole saved edit, and it holds clips of unfinished scenes. Name them, and offer to finish the scene or to take these clips out with the usual consent |
+
+ The optional JSON preset is `{"preset":"720p"}`. Available presets are source, 720p, 1080p, and 4k. Report missing files and unapproved takes by shot or clip name. Uploaded media, stills, previs, and sound need to be available. Takes also need the director's recorded approval.
 
 The renderer concatenates video in start order and mixes audio from the beginning. It ignores transitions, speed, volume, fades, audio delays, and overlaps. A clip without an end trim uses five seconds. Check the listed gaps and picture-shape changes, and offer to adjust the edit or hand it off. Record the director's agreement to each listed loss with `accept-losses`.
 
 | Command | When to use it |
 | --- | --- |
-| `export film --project P --session NAME` | The edit is ready and the director accepted every named loss. The file must match the edit's shape, resolution, and length within 0.5 seconds. Use `--out FILE` to also save a local copy. |
-| `export draft --project P --session NAME` | The director explicitly wants a draft despite missing files or approval. Label the result a draft and keep the export step open. |
-| `export edl --project P --out FILE` or `export xml --project P --out FILE` | Hand the files to an editor. Tell the director beforehand that sound is excluded and the media must be relinked. Include the returned media list. |
+| `export film --project P --session NAME` | Every planned scene is ready, the edit is ready, and the director accepted every named loss. The file must match the edit's shape, resolution, and length within 0.5 seconds. Use `--out FILE` to also save a local copy. |
+| `export draft --project P --session NAME` | The director wants to see the scenes that are ready. Call the result a draft and name the scenes in `leftOutScenes`. It finishes nothing and skips nothing. |
+| `export edl --project P --out FILE` or `export xml --project P --out FILE` | Hand the files to an editor. It follows the rules of a draft. Tell the director beforehand that sound is excluded and the media must be relinked. Include the returned media list. |
 
 If `export.mismatch` reports that a clip was skipped, the length differs, or another check failed, show the differences and keep the step open. A film without an export step records the result in its journal.
 

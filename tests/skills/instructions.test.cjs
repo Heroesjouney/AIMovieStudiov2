@@ -34,7 +34,7 @@ test('CLI references use guarded commands, valid operations, options, and error 
     for (const [, name] of text.matchAll(/`(?:call|job) ([a-z][a-z_]+)\b/g)) {
       assert.ok(operations.has(name) && operationClasses[name], file + ' ' + name);
     }
-    for (const [, code] of text.matchAll(/`((?:input|journal|project|plan|step|consent|reservation|operation|generation|export|studio)\.[a-z_]+)`/g)) {
+    for (const [, code] of text.matchAll(/`((?:flow|model|engine|storyboard|scene|take|file|input|journal|project|plan|step|consent|reservation|operation|generation|export|studio)\.[a-z_]+)`/g)) {
       assert.ok(sources.includes("'" + code + "'"), file + ' ' + code);
     }
     for (const [, option] of text.matchAll(/`--([a-z-]+)(?:\s[^`]*)?`/g)) {
@@ -184,4 +184,35 @@ test('every skill is linked for Claude Code, never copied', () => {
     assert.ok(fs.lstatSync(link).isSymbolicLink(), name);
     assert.equal(fs.realpathSync(link), fs.realpathSync(path.join(skills, name)));
   }
+});
+
+test('each refusal of the gateway has its next action in the CLI skill', () => {
+  const texts = cliFiles.map(read).join('\n');
+  const contract = fs.readFileSync(path.join(__dirname, '../../docs/features/aimovie-guided-project/contracts/cli.md'), 'utf8');
+  const listed = [...contract.split('## 9. Error codes')[1].split('## 10.')[0].matchAll(/^\| `([a-z]+\.[a-z_]+)`/gm)].map(([, code]) => code);
+  const gateway = listed.filter((code) => read('aimovie-cli/scripts/studio.cjs').includes("'" + code + "'"));
+  assert.ok(gateway.length > 15);
+  for (const code of gateway) assert.ok(texts.includes('`' + code + '`'), code);
+  for (const option of ['--for', '--scene', '--kind', '--plan-scene', '--plan-reference', '--model', '--first-use-told']) {
+    assert.ok(texts.includes('`' + option), option);
+  }
+  for (const command of ['films', 'project', 'models', 'intake', 'match', 'storyboard-answer', 'no-references']) {
+    assert.ok(texts.includes('`' + command), command);
+  }
+});
+
+test('the work skills use no default model, keep edits quick, and name the current step', () => {
+  const files = [...cliFiles, 'aimovie-director/SKILL.md', 'aimovie-director/references/studio.md', 'aimovie-tutor/SKILL.md'];
+  for (const file of files) {
+    const text = read(file);
+    assert.doesNotMatch(text, /call create_project|default (?:image |video )?model|leaving it out selects/i, file);
+  }
+  const cli = read(cliFiles[0]);
+  assert.ok(line(cli, /edit/i, /at once/, /`recheck`/), 'AC-18');
+  assert.ok(line(cli, /hands over/, /`usedAtStep`/, /current step/), 'AC-13');
+  assert.ok(line(cli, /`found`/, /show/i, /instead of making it again/));
+  assert.ok(line(read(cliFiles[1]), /`image_description`/, /without a description/), 'library images');
+  assert.ok(line(read(cliFiles[2]), /`export\.scenes_not_ready`/, /`leave-out`/, /`export draft`/), 'AC-20');
+  assert.ok(line(read('aimovie-director/SKILL.md'), /`storyboard-answer`/));
+  for (const file of ['aimovie-director/SKILL.md', 'aimovie-tutor/SKILL.md']) assert.ok(line(read(file), /current step/), file);
 });

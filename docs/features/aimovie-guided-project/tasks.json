@@ -454,7 +454,7 @@
         "tests/skills/instructions.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/20-work-instructions.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T21",

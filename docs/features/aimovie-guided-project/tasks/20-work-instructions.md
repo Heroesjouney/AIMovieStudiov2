@@ -3,21 +3,21 @@ id: T20
 title: "Update the instructions for studio work, staging, and the interface"
 layer: "docs"
 deps: ["T16", "T17", "T18"]
-blocks: ["T22"]
+blocks: ["T22", "T23"]
 acs: ["AC-08", "AC-13", "AC-18"]
 files_hint: [".agents/skills/aimovie-cli/SKILL.md", ".agents/skills/aimovie-cli/references/api.md", ".agents/skills/aimovie-cli/references/editor.md", ".agents/skills/aimovie-director", ".agents/skills/aimovie-tutor/SKILL.md", "README.md", "tests/skills/instructions.test.cjs"]
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T20 — Update the instructions for studio work, staging, and the interface
 
 ## Place in the sequence
 
-- **Blocked by:** T16 — Bring a film started earlier into the flow; T17 — Use only models the director chose, and confirm them by real results; T18 — Export the finished film or a draft by the state of its scenes · **Blocks:** T22 — Run the flow live on Windows and record what happened · **Wave:** 8, because it needs the results of T16, T17, T18.
+- **Blocked by:** T16 — Bring a film started earlier into the flow; T17 — Use only models the director chose, and confirm them by real results; T18 — Export the finished film or a draft by the state of its scenes · **Blocks:** T22 — Run the flow live on Windows and record what happened; T23 — Refuse studio changes that go past the gateway · **Wave:** 8, because it needs the results of T16, T17, T18.
 - **Lane:** shares `instructions.test.cjs` with T19 — serialized with them.
 
 ## Why (user story)
@@ -119,12 +119,12 @@ The agent names the scenes and offers the ways on: complete them, skip only thei
 
 ## Checklist
 
-- [ ] `aimovie-cli/SKILL.md`: what to do for each refusal; `project` instead of `call create_project`; the new options
-- [ ] `references/api.md`: no default models; `models`, first use, and stored library images without a description
-- [ ] `references/editor.md`: finished film, draft, and scenes that are not ready
-- [ ] `aimovie-director` and `aimovie-tutor`: name the current step, keep advice free of the order check, and record storyboard approval with `storyboard-answer`
-- [ ] `README.md`: only the lines about the skills that are now wrong
-- [ ] `instructions.test.cjs`: also check codes that start with `flow`, `model`, `engine`, `storyboard`, `scene`, `take`, and `file`
+- [x] `aimovie-cli/SKILL.md`: what to do for each refusal; `project` instead of `call create_project`; the new options
+- [x] `references/api.md`: no default models; `models`, first use, and stored library images without a description
+- [x] `references/editor.md`: finished film, draft, and scenes that are not ready
+- [x] `aimovie-director` and `aimovie-tutor`: name the current step, keep advice free of the order check, and record storyboard approval with `storyboard-answer`
+- [x] `README.md`: only the lines about the skills that are now wrong
+- [x] `instructions.test.cjs`: also check codes that start with `flow`, `model`, `engine`, `storyboard`, `scene`, `take`, and `file`
 
 ## Edge cases
 
@@ -136,8 +136,8 @@ The agent names the scenes and offers the ways on: complete them, skip only thei
 
 ## Definition of Done
 
-- [ ] `node --test tests/skills/instructions.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
-- [ ] a search finds no instruction that uses `call create_project` or a default model
-- [ ] the examples parse as JSON
-- [ ] the text does not depend on one AI tool
-- [ ] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed
+- [x] `node --test tests/skills/instructions.test.cjs` passes, and so does the whole suite: `node --test "tests/skills/*.test.cjs"`
+- [x] a search finds no instruction that uses `call create_project` or a default model
+- [x] the examples parse as JSON
+- [x] the text does not depend on one AI tool
+- [x] every rule quoted above still holds, and no file under `backend/` or `frontend/` changed

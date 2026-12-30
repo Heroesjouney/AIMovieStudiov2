@@ -58,7 +58,7 @@ Check that the references fit the model's limit. The standard Qwen Image Edit wo
 
 - Start from the approved frame. Describe only what moves, in the present tense, ending with the final pose. Do not describe again what the frame already shows.
 - Pass the camera as `camera_movement.preset`, with one movement. The studio adds the words, so do not repeat or contradict them in the prompt. Values: static, dolly_in, dolly_out, pan_left, pan_right, tilt_up, tilt_down, crane_up, crane_down, orbit_left, orbit_right, handheld, zoom_in, zoom_out, dolly_zoom, truck_left, truck_right, pedestal_up, pedestal_down, arc_left, arc_right, shake, roll.
-- Name the model explicitly: leaving it out selects a paid one. The local drivers list LTX Video 2.3 and Wan up to 10 seconds, MiniMax H3 up to 15. Plan 3 to 5 seconds for a shot with a face, and trim in the edit.
+- The film's own video model is used unless the user names another one for this clip. The local drivers list LTX Video 2.3 and Wan up to 10 seconds, MiniMax H3 up to 15. Plan 3 to 5 seconds for a shot with a face, and trim in the edit.
 - When the end pose matters, use a first and last frame. LTX Video 2.3 and Wan support this.
 - For a cut to a new angle, pass the shot's own approved frame as `first_frame_path`. Without it, the studio may start the clip from the previous shot's last frame, which is right only for a continuous action. Prefer this to `skip_continuity: true`, which also drops the scene's description, mood, lighting, and character names from the prompt.
 - Prompting advice for LTX in the craft library and online may be written for other versions. Try one clip before applying it to a scene.
