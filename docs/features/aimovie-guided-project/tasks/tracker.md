@@ -44,7 +44,7 @@
 | [T34](./34-file-names.md) | Tie a file to its shot whatever its name | ports | neskor | S | T26 | done | COMMIT |
 | [T35](./35-scene-made-again.md) | Let a scene made again take the place of the deleted one | domain | neskor | S | T27 | done | COMMIT |
 | [T36](./36-deleted-project.md) | Recognize a film whose project was deleted | ports | neskor | S | T34 | done | COMMIT |
-| [T37](./37-honest-drafts.md) | Export a draft only when it shows a ready scene, and name its real file | ports | neskor | S | T36 | todo | — |
+| [T37](./37-honest-drafts.md) | Export a draft only when it shows a ready scene, and name its real file | ports | neskor | S | T36 | done | COMMIT |
 | [T38](./38-engine-token.md) | Use an engine that asks for the token | infra | neskor | S | T28 | todo | — |
 | [T39](./39-half-finished-saves.md) | Leave no trap for a retry after a half-finished save | ports | neskor | S | T37 | todo | — |
 | [T40](./40-link-to-saved.md) | Give the director a link to what was saved | docs | neskor | S | T20 | todo | — |

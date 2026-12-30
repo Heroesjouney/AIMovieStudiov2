@@ -33,7 +33,8 @@ A finished film needs every planned scene: its video step finished or skipped, s
 | Code | Next action |
 | --- | --- |
 | `export.scenes_not_ready` | Name the scenes in each list. Offer to complete them, to skip only their video step, to leave them out with `leave-out`, or to make a draft with `export draft`. Scenes in `notInEdit` need a clip in the edit, and clips of those in `leftOutInEdit` have to be taken out. Clips in `unready` belong to an unfinished scene, perhaps one outside the plan: finish it, or take the clips out with the usual consent |
-| `export.nothing_ready` | There is nothing for a draft yet. Say what is `missing` |
+| `export.nothing_ready` | There is nothing for a draft yet. Say what is `missing`. Scenes in `notInEdit` are ready and only need a clip in the edit |
+| `export.not_saved` | The draft is in the studio at `file`, but it could not be read or saved to the place given with `--out`. Say why, and fetch it with `download` to another place instead of rendering again |
 | `export.draft_holds_unready` | The studio renders the whole saved edit, and it holds clips of unfinished scenes. Name them, and offer to finish the scene or to take these clips out with the usual consent |
 
  The optional JSON preset is `{"preset":"720p"}`. Available presets are source, 720p, 1080p, and 4k. Report missing files and unapproved takes by shot or clip name. Uploaded media, stills, previs, and sound need to be available. Takes also need the director's recorded approval.

@@ -732,10 +732,11 @@ Works as soon as one scene is ready and has something to show. The result adds `
 
 | Code | When |
 |---|---|
-| `export.nothing_ready` | No scene is ready, or none has something to show. `details.missing`: the open steps of the scenes; `details.empty`: settled scenes with nothing to show |
+| `export.nothing_ready` | No scene is ready, none has something to show, or the edit has no clip of a ready scene. `details.missing`: the open steps of the scenes; `details.empty`: settled scenes with nothing to show; `details.notInEdit`: ready scenes without a clip |
+| `export.not_saved` | The render is done, but its file could not be read or copied to `--out`. `details.file`: its address in the studio; `details.reason` |
 | `export.draft_holds_unready` | The edit holds clips of scenes that are not ready. `details.clips`: `{clipId, name, scene}`. The studio can only render the whole saved edit, and the tool never changes it by itself. Offer to finish the scene, or to take these clips out of the edit with the usual consent |
 
-`export edl` and `export xml` follow the order of a draft and do not finish step 10.
+`export edl` and `export xml` follow the order of a draft and do not finish step 10. They may also hold only uploaded material, without a clip of a ready scene.
 
 ## 8. Common sequences
 
@@ -785,6 +786,7 @@ New codes, and codes with a new meaning. All others stay as in the two existing 
 | `project.unknown_result` | 3 | It is not known whether the project was created |
 | `export.scenes_not_ready` | 2 | Planned scenes are unfinished, empty, or not in the edit |
 | `export.nothing_ready` | 2 | There is nothing for a draft |
+| `export.not_saved` | 1 | The draft is in the studio, but its file could not be read or copied |
 | `export.draft_holds_unready` | 2 | The edit holds clips of scenes that are not ready |
 | `gateway.required` | n/a | Not from these scripts: the studio's own refusal (HTTP 403) of a change that names no known client. See below |
 | `file.name_taken` | 2 | A file with this name exists |

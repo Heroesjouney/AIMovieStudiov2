@@ -2855,6 +2855,10 @@ async function finishRender(holder, job, intent, once = false) {
   if (!draft && differences.length) {
     refuse('export.mismatch', 'The rendered file did not match the approved edit', { file: flags.out ?? file, differences }, 1);
   }
+  const unsaved = differences.find(({ field }) => field === 'file');
+  if (unsaved) {
+    refuse('export.not_saved', 'The draft was rendered in the studio, but its file could not be read or copied', { file, reason: unsaved.reason }, 1);
+  }
   return { outcome: 'done', file: flags.out ?? file, ...(draft ? { draft: true, leftOutScenes: intent.leftOutScenes ?? [] } : {}), actual, ...saved };
 }
 
@@ -2885,9 +2889,13 @@ async function scenesReady(mode, scenes, data) {
     return;
   }
   if (!ready.length) {
-    refuse('export.nothing_ready', 'No scene is ready to show', { missing: unfinished.flatMap(({ missing }) => missing), empty });
+    refuse('export.nothing_ready', 'No scene is ready to show', { missing: unfinished.flatMap(({ missing }) => missing), empty, notInEdit });
   }
   if (unready.length) refuse('export.draft_holds_unready', 'The edit holds clips of scenes that are not ready', { clips: unready });
+  // An editing file may also hold only uploaded material.
+  if (mode === 'draft' && notInEdit.length === ready.length) {
+    refuse('export.nothing_ready', 'The edit shows none of the ready scenes', { missing: [], empty, notInEdit });
+  }
 }
 
 async function exportCommand(args, mode) {

@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-cli/scripts/studio.cjs","tests/skills/expor
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T37 — Export a draft only when it shows a ready scene, and name its real file
@@ -34,7 +34,7 @@ A fix from the [second review of 2026-12-30](../_review/review-2026-12-30-2.md).
 
 ## Definition of Done
 
-- [ ] a draft without a clip of a ready scene is refused before the render, and a draft that could not be written is not reported as written
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] a draft without a clip of a ready scene is refused before the render, and a draft that could not be written is not reported as written
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

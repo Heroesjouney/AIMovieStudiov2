@@ -147,6 +147,34 @@ test('without a ready scene there is no draft', async (t) => {
   nothingChanged(film);
 });
 
+test('a draft must show at least one ready scene', async (t) => {
+  const film = await flowFilm(t);
+  const title = { id: 'title', name: 'Title', startTime: 0, sourceUrl: '/assets/forest/images/title.png', trimInSeconds: 0, trimOutSeconds: 2 };
+  film.fake.media.set('/assets/forest/images/title.png', Buffer.from('title'));
+  for (const clips of [[], [title]]) {
+    putInEdit(film, []);
+    film.fake.timelines.get('forest').videoTracks[0].clips = clips;
+    const { missing, empty, notInEdit } = await film.fails('export.nothing_ready', ['export', 'draft']);
+    assert.deepEqual([missing, empty, names(notInEdit)], [[], [], ['Forest', 'River']]);
+  }
+  nothingChanged(film);
+});
+
+test('a draft that could not be written is not reported as written', { skip: noTools }, async (t) => {
+  const film = await flowFilm(t);
+  putInEdit(film, ['s1-1', 's2-1']);
+  await rendered(film, 4);
+  const out = path.join(film.fake.progressDir, 'missing', 'draft.mp4');
+  const { file, reason, exitCode } = await film.fails('export.not_saved', ['export', 'draft'], {}, ['--out', out]);
+  assert.deepEqual([file, exitCode], [output, 1]);
+  assert.match(reason, /ENOENT/);
+  // The render is over, so nothing holds the edit back.
+  assert.deepEqual((await film.read()).reservations ?? [], []);
+  const saved = path.join(film.fake.progressDir, 'draft.mp4');
+  assert.equal((await film.ok(['export', 'draft'], {}, ['--out', saved])).file, saved);
+  assert.ok(existsSync(saved));
+});
+
 test('an editing file follows the draft and leaves the last step open', async (t) => {
   const film = await flowFilm(t);
   putInEdit(film, ['s1-1', 's2-1']);
