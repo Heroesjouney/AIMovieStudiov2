@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/files.cjs", ".agents/skills/a
 owner: "neskor"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T43 — Keep output paths and media links tied to the film

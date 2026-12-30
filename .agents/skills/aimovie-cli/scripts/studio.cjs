@@ -8,6 +8,7 @@ const execFileAsync = promisify(execFile);
 const { createHash, randomUUID } = require('node:crypto');
 const journal = require('../../aimovie-guide/scripts/journal.cjs');
 const flow = require('../../aimovie-guide/scripts/flow.cjs');
+const { outputFile, outputNeedsFilm } = require('../../aimovie-guide/scripts/files.cjs');
 const { SetupError, confirmedHere, confirmModel, readRecord, updateRecord } = require('../../aimovie-start/scripts/setup-rules.cjs');
 const { bringsResult, captionModel, captionedOperations, classify, fixedModels, isFree, kindOfWork, mainKind, operationClasses, runsHere, stepOf } =
   require('./policy.cjs');
@@ -2797,6 +2798,7 @@ function exportIntent(mode, { report, timeline, approvedTakes, preset, scenes })
 async function finishRender(holder, job, intent, once = false) {
   const { project_id } = job;
   const draft = intent.mode === 'draft';
+  const destinationFile = flags.out && outputFile(flags.out, holder.key);
   let { result } = job;
   const jobId = result.job_id;
   const ended = () => ['completed', 'failed', 'error', 'cancelled'].includes(result.status);
@@ -2835,7 +2837,7 @@ async function finishRender(holder, job, intent, once = false) {
     const hash = createHash('sha256');
     for await (const chunk of fs.createReadStream(destination)) hash.update(chunk);
     fileHash = hash.digest('hex');
-    if (flags.out) await fs.promises.copyFile(destination, flags.out, fs.constants.COPYFILE_EXCL);
+    if (destinationFile) await fs.promises.copyFile(destination, destinationFile, fs.constants.COPYFILE_EXCL);
   } catch (error) {
     differences.push({ field: 'file', reason: error.message });
   } finally {
@@ -2875,17 +2877,17 @@ async function finishRender(holder, job, intent, once = false) {
       [take.path, await mediaHash(take.path)]))]),
   } : null;
   const saved = recordExport(intent, holder, {
-    file, exported: flags.out ? path.resolve(flags.out) : file, actual, draft, differences, fingerprint: verifiedSnapshot,
+    file, exported: destinationFile ? path.resolve(destinationFile) : file, actual, draft, differences, fingerprint: verifiedSnapshot,
     accepted: intent.accepted, finding: 'result_saved',
   });
   if (!draft && differences.length) {
-    refuse('export.mismatch', 'The rendered file did not match the approved edit', { file: flags.out ?? file, differences }, 1);
+    refuse('export.mismatch', 'The rendered file did not match the approved edit', { file: destinationFile ?? file, differences }, 1);
   }
   const unsaved = differences.find(({ field }) => field === 'file');
   if (unsaved) {
     refuse('export.not_saved', 'The draft was rendered in the studio, but its file could not be read or copied', { file, reason: unsaved.reason }, 1);
   }
-  return { outcome: 'done', file: flags.out ?? file, ...(draft ? { draft: true, leftOutScenes: intent.leftOutScenes ?? [] } : {}), actual, ...saved };
+  return { outcome: 'done', file: destinationFile ?? file, ...(draft ? { draft: true, leftOutScenes: intent.leftOutScenes ?? [] } : {}), actual, ...saved };
 }
 
 // Ties each clip of the edit to the scene of its shot and says which scenes can be exported.
@@ -2934,6 +2936,10 @@ async function exportCommand(args, mode) {
     return { ...edit.report, scenes: { ready, unfinished, empty, notInEdit, leftOut, unready } };
   }
   await scenesReady(mode, edit.scenes, edit.data);
+  if (flags.out) {
+    flags.out = outputFile(flags.out, edit.data?.key);
+    check(!fs.existsSync(flags.out), 'Output file exists');
+  }
   const result = await (['film', 'draft'].includes(mode) ? renderFilm(args, mode, edit) : handoffExport(args, mode, edit));
   return { ...result, ...await flowResult() };
 }
@@ -2947,7 +2953,7 @@ async function main() {
   const args = input();
   if (inputFields[command]) validateFields(args, ['project_id', ...inputFields[command]]);
   if (object(args.direction)) validateFields(args.direction, generationText);
-  if (flags.out) check(!fs.existsSync(flags.out), 'Output file exists');
+  if (flags.out && !['export', 'download'].includes(command)) check(!fs.existsSync(flags.out), 'Output file exists');
   check(!flags.for || ['reference', 'frame', 'video', 'sound'].includes(flags.for), 'Use --for reference, frame, video, or sound');
   if (flags['submit-only']) check(['job','regenerate','shot','clip'].includes(command), 'Use --submit-only with job or regenerate');
   if (flags.preview) check(['timeline','previs'].includes(command), 'Preview is only available for timeline and previs');
@@ -2980,9 +2986,20 @@ async function main() {
     check(flags.out && args.url?.startsWith('/assets/'), 'Expected /assets/ URL and --out');
     const url = assetUrl(args.url);
     check(url.pathname.startsWith('/assets/'), 'Invalid asset path');
+    let key;
+    if (outputNeedsFilm(flags.out)) {
+      const projectId = decodeURIComponent(url.pathname.split('/')[2]);
+      check(!args.project_id || args.project_id === projectId, 'The file belongs to another project');
+      if (projectId && url.pathname.split('/').length > 3) {
+        const { data } = await activeFilm(projectId);
+        key = data?.key;
+      }
+    }
+    const file = outputFile(flags.out, key);
+    check(!fs.existsSync(file), 'Output file exists');
     const response = await request(url);
-    await pipeline(response.body, fs.createWriteStream(flags.out,{flags:'wx'}));
-    return;
+    await pipeline(response.body, fs.createWriteStream(file, { flags: 'wx' }));
+    return process.stdout.write(JSON.stringify({ file }) + '\n');
   }
   if (['overview','duplicate','link','breakdown','regenerate','shot','clip'].includes(command))
     {

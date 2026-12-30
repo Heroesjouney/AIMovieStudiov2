@@ -50,7 +50,7 @@
 | [T40](./40-link-to-saved.md) | Give the director a link to what was saved | docs | neskor | S | T20 | done | COMMIT |
 | [T41](./41-api-file-test.md) | Catch a direct change in the API file of the interface | tests | neskor | S | T32 | done | COMMIT |
 | [T42](./42-export-prerequisites.md) | Enforce export prerequisites and count picture coverage | ports | neskor | M | T37 | done | COMMIT |
-| [T43](./43-film-output.md) | Keep output paths and media links tied to the film | ports | neskor | M | T42, T40 | todo | — |
+| [T43](./43-film-output.md) | Keep output paths and media links tied to the film | ports | neskor | M | T42, T40 | done | COMMIT |
 | [T44](./44-approved-work.md) | Validate the chosen models and keep proposed work pending | app | neskor | M | T39, T38 | todo | — |
 | [T45](./45-scene-evidence.md) | Keep scene completion evidence and report the next move | domain | neskor | M | T44, T35 | todo | — |
 | [T46](./46-real-film-list.md) | Show projects that exist or have journals | ports | neskor | M | T36, T45 | todo | — |

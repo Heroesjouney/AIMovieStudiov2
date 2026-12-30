@@ -715,6 +715,8 @@ The kind follows from the operation. Image work with at least one reference imag
 
 Every export that writes a result needs steps 2–5 to be settled. `export check` remains available to inspect the edit.
 
+Exports with `--out` and `download` return the local path in `file`. When Git would track the requested output, the tool keeps its basename and writes inside the film's working folder. If it cannot resolve a film or Git would also track that destination, it refuses the write. The tool never overwrites an existing file.
+
 `export check` also returns `scenes`: `{"ready", "unfinished", "empty", "notInEdit", "leftOut", "unready"}`, each a list of scene references. `unfinished` entries also have their `missing` steps. `unready` lists clips instead, as in `export.draft_holds_unready`.
 
 ### `export film`
@@ -795,6 +797,7 @@ New codes, and codes with a new meaning. All others stay as in the two existing 
 | `file.name_taken` | 2 | A file with this name exists |
 | `file.not_found` | 1 | The file cannot be read |
 | `file.folder_tracked` | 2 | Git would track the film folder, so nothing is saved there |
+| `file.place_tracked` | 2 | The requested output needs a known film folder or a place Git will not track |
 | `file.folder_changed` | 2 | The film folder changed since it was shown |
 
 ### Changes past the gateway

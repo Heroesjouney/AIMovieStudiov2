@@ -7,6 +7,7 @@ const test = require('node:test');
 const { flowFilm, localFilm } = require('./helpers/film.cjs');
 const { at, planSceneId } = require('./helpers/journals.cjs');
 const { setupRecord } = require('./helpers/setup-records.cjs');
+const { studioRepository } = require('./helpers/repository.cjs');
 
 const noTools = ['ffmpeg', 'ffprobe'].some((binary) => spawnSync(binary, ['-version']).status !== 0)
   && 'FFmpeg and ffprobe are required for file checks';
@@ -209,6 +210,35 @@ test('an editing file follows the draft and leaves the last step open', async (t
   const made = await film.ok(['export', 'edl'], {}, ['--out', path.join(film.fake.progressDir, 'film.edl')]);
   assert.equal(made.position.flowStep, 10);
   assert.equal((await film.read()).flow.finishedExport, undefined);
+});
+
+test('export and download fall back to the film folder when Git would track the output', async (t) => {
+  const repo = await studioRepository(t);
+  const film = await flowFilm(t);
+  putInEdit(film, ['s1-1', 's2-1']);
+  film.fake.respond('export_edl_api_export__project_id__edl_get', () => Buffer.from('TITLE: Forest\n'));
+  const options = { env: { AIMOVIE_ROOT: repo.root } };
+  const folder = path.join(film.fake.progressDir, film.key, 'files');
+  const handoff = await film.ok(['export', 'edl'], {}, ['--out', path.join(repo.root, 'forest.edl')], options);
+  assert.equal(handoff.file, path.join(folder, 'forest.edl'));
+  const download = await film.ok(['download'], { url: film.shot('s1-1').video_takes[0].path },
+    ['--out', path.join(repo.root, 'take.mp4')], options);
+  assert.equal(download.file, path.join(folder, 'take.mp4'));
+  assert.equal(await readFile(handoff.file, 'utf8'), 'TITLE: Forest\n');
+  assert.equal(await readFile(download.file, 'utf8'), film.shot('s1-1').video_takes[0].path);
+  assert.equal(repo.status(), '');
+});
+
+test('a rendered draft copied locally also follows the film destination policy', { skip: noTools }, async (t) => {
+  const repo = await studioRepository(t);
+  const film = await flowFilm(t);
+  putInEdit(film, ['s1-1', 's2-1']);
+  await rendered(film, 4);
+  const result = await film.ok(['export', 'draft'], {}, ['--out', path.join(repo.root, 'draft.mp4')],
+    { env: { AIMOVIE_ROOT: repo.root } });
+  assert.equal(result.file, path.join(film.fake.progressDir, film.key, 'files', 'draft.mp4'));
+  assert.ok(existsSync(result.file));
+  assert.equal(repo.status(), '');
 });
 
 // The studio keeps the name of an uploaded file, and the edit holds it as it is or encoded for an address.

@@ -94,6 +94,20 @@ function filmFile(key, parts) {
   return path.join(prepareFolder(folder, ['files', ...parts.slice(0, -1)]), parts.at(-1));
 }
 
+function outputNeedsFilm(file) {
+  return wouldTrack(file) !== false;
+}
+
+// A requested export name stays the same when it has to move to the film folder.
+function outputFile(file, key) {
+  if (!outputNeedsFilm(file)) return file;
+  check(text(key), 'Choose a film folder or a place that git will not track', 'file.place_tracked', { file }, 2);
+  const parts = nameParts(path.basename(file));
+  const target = path.join(filmFolder(key).filesFolder, ...parts);
+  check(!outputNeedsFilm(target), 'Git would track the film output', 'file.folder_tracked', { file: target }, 2);
+  return filmFile(key, parts);
+}
+
 function nameParts(name) {
   const parts = text(name) ? name.split('/') : [];
   // Characters that a file name cannot have on every computer are refused everywhere.
@@ -320,4 +334,4 @@ async function leaveFiles(input) {
   return { left: files };
 }
 
-module.exports = { findFiles, leaveFiles, moveFiles, removeFolder, saveFile, showFolder };
+module.exports = { findFiles, leaveFiles, moveFiles, outputFile, outputNeedsFilm, removeFolder, saveFile, showFolder };
