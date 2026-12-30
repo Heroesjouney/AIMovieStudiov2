@@ -1056,7 +1056,7 @@
         "tests/skills/films.test.cjs"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/46-real-film-list.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T47",

@@ -53,6 +53,18 @@ test('there may be no film, and the test project of the older setup is not one',
   assert.deepEqual((await films(fake)).films, []);
 });
 
+test('an empty folder from a studio read without a journal is omitted from films', async (t) => {
+  const { fake } = await localFilm(t, { journal: null });
+  fake.projects.clear();
+  fake.projects.set('empty', { id: 'empty', name: 'empty' });
+  fake.projects.set('legacy', { id: 'legacy', name: 'legacy' });
+  fake.scenes.set('legacy', new Map([['scene', { id: 'scene', name: 'A saved scene' }]]));
+  fake.projects.set('new', { id: 'new', name: 'new', created_at: date });
+  const { films: listed } = await films(fake);
+  assert.deepEqual(listed.map(({ projectId }) => projectId).sort(), ['legacy', 'new']);
+  assert.ok(fake.projects.has('empty'), 'listing leaves the studio folders in place');
+});
+
 test('a silent studio leaves the saved films with their last known position', async (t) => {
   const { fake, review } = await flowFilm(t, { upTo: 8 });
   await review();

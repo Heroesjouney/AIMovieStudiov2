@@ -2116,8 +2116,13 @@ async function listFilms() {
   const known = saved.filter(({ projectId, createdAt }) => !setupTest?.id || projectId !== setupTest.id || createdAt !== setupTest.createdAt);
   const strays = new Set();
   for (const project of projects) {
-    if (known.some((data) => sameFilm(data, project)) || !known.some(({ projectId }) => projectId === project.id)) continue;
-    if (await strayFolder(await readProject(project.id))) strays.add(project.id);
+    if (project.name !== project.id || known.some((data) => sameFilm(data, project))) continue;
+    try {
+      if (await strayFolder(await readProject(project.id))) strays.add(project.id);
+    } catch (error) {
+      if (error.details?.status !== 404) throw error;
+      strays.add(project.id);
+    }
   }
   return { studio: 'available', films: [
     ...known.map((data) => row(data, data.projectId && !projects.some((project) => sameFilm(data, project)) ? 'project_gone'
