@@ -508,7 +508,13 @@
         "T38",
         "T39",
         "T40",
-        "T41"
+        "T41",
+        "T42",
+        "T43",
+        "T44",
+        "T45",
+        "T46",
+        "T47"
       ],
       "acs": [
         "AC-01",
@@ -929,6 +935,150 @@
       ],
       "file": "docs/features/aimovie-guided-project/tasks/41-api-file-test.md",
       "status": "done"
+    },
+    {
+      "id": "T42",
+      "title": "Enforce export prerequisites and count picture coverage",
+      "layer": "ports",
+      "deps": [
+        "T37"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-11",
+        "AC-20"
+      ],
+      "dod": "All writing export modes wait for film prerequisites. Step 10 shared work needs a saved scene. An audio-only clip never counts as a scene shown in a draft.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/flow.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/export-scenes.test.cjs",
+        "tests/skills/order-check.test.cjs",
+        "tests/skills/jobs.test.cjs",
+        "tests/skills/recording.test.cjs",
+        "docs/features/aimovie-guided-project/contracts/cli.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/42-export-prerequisites.md",
+      "status": "in_progress"
+    },
+    {
+      "id": "T43",
+      "title": "Keep output paths and media links tied to the film",
+      "layer": "ports",
+      "deps": [
+        "T42",
+        "T40"
+      ],
+      "acs": [
+        "AC-21",
+        "AC-23"
+      ],
+      "dod": "Apply the film folder destination policy before writing exports or downloads. Give directors links to the saved items.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/files.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/export-scenes.test.cjs",
+        "tests/skills/instructions.test.cjs",
+        ".agents/skills/aimovie-cli/SKILL.md",
+        ".agents/skills/aimovie-guide/references/progress.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/43-film-output.md",
+      "status": "todo"
+    },
+    {
+      "id": "T44",
+      "title": "Validate the chosen models and keep proposed work pending",
+      "layer": "app",
+      "deps": [
+        "T39",
+        "T38"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-09",
+        "AC-26"
+      ],
+      "dod": "Use the live catalogue to validate proposed main models. Preserve supported uninstalled models. Work targeting a draft-only step waits for approval.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/progress.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/flow-decisions.test.cjs",
+        "tests/skills/models-in-work.test.cjs",
+        "tests/skills/recording.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/44-approved-work.md",
+      "status": "todo"
+    },
+    {
+      "id": "T45",
+      "title": "Keep scene completion evidence and report the next move",
+      "layer": "domain",
+      "deps": [
+        "T44",
+        "T35"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-07",
+        "AC-18",
+        "AC-24"
+      ],
+      "dod": "Report missing approved shots and stale downstream work. Guide the director to the next step and perform the misplaced-file scan after journal decisions.",
+      "files_hint": [
+        ".agents/skills/aimovie-guide/scripts/flow.cjs",
+        ".agents/skills/aimovie-guide/scripts/journal.cjs",
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/films.test.cjs",
+        "tests/skills/instructions.test.cjs",
+        ".agents/skills/aimovie-guide/SKILL.md",
+        ".agents/skills/aimovie-guide/references/progress.md",
+        "docs/features/aimovie-guided-project/data-model.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/45-scene-evidence.md",
+      "status": "todo"
+    },
+    {
+      "id": "T46",
+      "title": "Show projects that exist or have journals",
+      "layer": "ports",
+      "deps": [
+        "T36",
+        "T45"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-22"
+      ],
+      "dod": "An empty folder created by a read is absent from the film list unless it has a journal. Keep legacy projects with saved work.",
+      "files_hint": [
+        ".agents/skills/aimovie-cli/scripts/studio.cjs",
+        "tests/skills/films.test.cjs"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/46-real-film-list.md",
+      "status": "todo"
+    },
+    {
+      "id": "T47",
+      "title": "Keep harmless reads working and test registered routes",
+      "layer": "infra",
+      "deps": [
+        "T31",
+        "T41"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-27"
+      ],
+      "dod": "Classify benign shell commands separately, allow FFmpeg to read stored attachments, and test the middleware against registered routes while checking canonical schema drift.",
+      "files_hint": [
+        ".agents/hooks/studio-gateway.cjs",
+        "tests/skills/gateway-guard.test.cjs",
+        "backend/tests/test_gateway_guard.py",
+        "docs/features/aimovie-guided-project/adr/0005-refuse-studio-changes-past-the-gateway.md"
+      ],
+      "file": "docs/features/aimovie-guided-project/tasks/47-guard-reads.md",
+      "status": "todo"
     }
   ]
 }

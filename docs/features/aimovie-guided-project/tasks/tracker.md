@@ -29,7 +29,7 @@
 | [T19](./19-lead-the-director.md) | Lead the director from the first launch through every step | docs | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
 | [T20](./20-work-instructions.md) | Update the instructions for studio work, staging, and the interface | docs | neskor | S | T16, T17, T18 | done | COMMIT |
 | [T21](./21-whole-path-tests.md) | Prove the order, the clean repository, and the speed on whole films | tests | neskor | M | T8, T11, T16, T17, T18 | done | COMMIT |
-| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 to T41 | blocked | SELECT |
+| [T22](./22-live-run.md) | Run the flow live on Windows and record what happened | tests | neskor | M | T19, T20, T21, T23 to T47 | blocked | SELECT |
 | [T23](./23-gateway-guard.md) | Refuse studio changes that go past the gateway | infra | neskor | M | T20 | done | COMMIT |
 | [T24](./24-film-named.md) | Refuse film work that names no project | ports | neskor | S | T14, T21 | done | COMMIT |
 | [T25](./25-real-scene.md) | Judge work by its real scene and its real use | ports | neskor | S | T24 | done | COMMIT |
@@ -49,5 +49,11 @@
 | [T39](./39-half-finished-saves.md) | Leave no trap for a retry after a half-finished save | ports | neskor | S | T37 | done | COMMIT |
 | [T40](./40-link-to-saved.md) | Give the director a link to what was saved | docs | neskor | S | T20 | done | COMMIT |
 | [T41](./41-api-file-test.md) | Catch a direct change in the API file of the interface | tests | neskor | S | T32 | done | COMMIT |
+| [T42](./42-export-prerequisites.md) | Enforce export prerequisites and count picture coverage | ports | neskor | M | T37 | in_progress | GATE |
+| [T43](./43-film-output.md) | Keep output paths and media links tied to the film | ports | neskor | M | T42, T40 | todo | — |
+| [T44](./44-approved-work.md) | Validate the chosen models and keep proposed work pending | app | neskor | M | T39, T38 | todo | — |
+| [T45](./45-scene-evidence.md) | Keep scene completion evidence and report the next move | domain | neskor | M | T44, T35 | todo | — |
+| [T46](./46-real-film-list.md) | Show projects that exist or have journals | ports | neskor | M | T36, T45 | todo | — |
+| [T47](./47-guard-reads.md) | Keep harmless reads working and test registered routes | infra | neskor | M | T31, T41 | todo | — |
 
-**Total:** 41 tasks, at most 31 person-days of the usual sizing (S = half a day, M = up to one day).
+**Total:** 47 tasks, at most 37 person-days of the usual sizing (S = half a day, M = up to one day).

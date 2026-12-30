@@ -185,3 +185,14 @@ The four questions of the [contract sync report](../contracts/api-sync-report.md
 | OQ-2: the rule about automatic image descriptions is missing in `sad.md` | T17 |
 | OQ-3: two open points of the data model are decided only in the contract | T9, T15, T17 |
 | OQ-4: whether unused stored material may be deleted early is not confirmed | T14 |
+
+## Third review follow-up
+
+| Task | Findings | Definition of Done |
+|---|---|---|
+| [T42](./42-export-prerequisites.md) | R38, R39, R45 | All writing export modes wait for film prerequisites. Step 10 shared work needs a saved scene. An audio-only clip never counts as a scene shown in a draft. |
+| [T43](./43-film-output.md) | R40, R46 | Apply the film folder destination policy before writing exports or downloads. Give directors links to the saved items. |
+| [T44](./44-approved-work.md) | R41, R49 | Use the live catalogue to validate proposed main models. Preserve supported uninstalled models. Work targeting a draft-only step waits for approval. |
+| [T45](./45-scene-evidence.md) | R42, R47 | Report missing approved shots and stale downstream work. Guide the director to the next step and perform the misplaced-file scan after journal decisions. |
+| [T46](./46-real-film-list.md) | R48 | An empty folder created by a read is absent from the film list unless it has a journal. Keep legacy projects with saved work. |
+| [T47](./47-guard-reads.md) | R43, R44 | Classify benign shell commands separately, allow FFmpeg to read stored attachments, and test the middleware against registered routes while checking canonical schema drift. |
