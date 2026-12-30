@@ -9,8 +9,8 @@ files_hint: [".agents/skills/aimovie-guide/scripts/flow.cjs","tests/skills/films
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T35 — Let a scene made again take the place of the deleted one
@@ -41,7 +41,7 @@ A fix from the [second review of 2026-12-30](../_review/review-2026-12-30-2.md).
 
 ## Definition of Done
 
-- [ ] in a film without planned scenes, a new scene with the same unique name settles the lost one, and other lost scenes stay reported
-- [ ] the new tests fail without the fix
-- [ ] the whole suite passes: `node --test tests/skills/*.test.cjs`
-- [ ] `node --check` passes for every changed script
+- [x] in a film without planned scenes, a new scene with the same unique name settles the lost one, and other lost scenes stay reported
+- [x] the new tests fail without the fix
+- [x] the whole suite passes: `node --test tests/skills/*.test.cjs`
+- [x] `node --check` passes for every changed script

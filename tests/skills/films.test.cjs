@@ -142,6 +142,31 @@ test('a scene deleted in the studio is lost also when the plan names no scenes',
   }
 });
 
+test('without planned scenes, a scene made again takes the place of the deleted one', async (t) => {
+  for (const [name, journal] of withoutPlannedScenes) {
+    const film = await flowFilm(t, { journal });
+    await film.review();
+    film.fake.scenes.get('forest').delete('s2');
+    const { result: made } = await film.ok(['call', 'create_scene'], { body: { name: 'River' } });
+    const again = await film.review();
+    assert.deepEqual([again.lost, again.scenes.map(({ sceneId }) => sceneId)], [[], ['s1', made.id]], name);
+    assert.equal((await film.ok(['export', 'check'])).scenes.unfinished.some(({ sceneId }) => sceneId === 's2'), false, name);
+    // The older scene was there before the other was deleted, so it replaces nothing.
+    Object.assign(film.fake.scenes.get('forest').get('s1'), { name: 'River', created_at: '2026-12-01T12:00:00' });
+    film.fake.scenes.get('forest').delete(made.id);
+    assert.deepEqual((await film.review()).lost.map(({ object }) => object.id), [made.id], name);
+  }
+});
+
+test('without planned scenes, two scenes with one name leave the deleted one to the director', async (t) => {
+  const film = await flowFilm(t, { journal: withoutPlannedScenes[0][1] });
+  await film.review();
+  const scenes = film.fake.scenes.get('forest');
+  scenes.delete('s2');
+  for (const id of ['s3', 's4']) scenes.set(id, { id, project_id: 'forest', name: 'River', defaults: {}, created_at: '2099-01-01T00:00:00' });
+  assert.deepEqual((await film.review()).lost.map(({ object }) => object.id), ['s2']);
+});
+
 test('without planned scenes, a deleted project shows its lost scenes', async (t) => {
   for (const [name, journal] of withoutPlannedScenes) {
     const { fake, review } = await flowFilm(t, { journal });

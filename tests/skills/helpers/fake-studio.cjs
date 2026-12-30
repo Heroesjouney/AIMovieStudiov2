@@ -84,7 +84,7 @@ async function startFakeStudio({ drivers = {}, comfyConfig = {}, engine: withEng
         if (id) return findOrFail(collection, id);
         return [...collection.values()].filter((item) => !query.scene_id || item.scene_id === query.scene_id);
       case 'POST': {
-        const item = { ...body, id: randomUUID(), project_id: projectId };
+        const item = { ...body, id: randomUUID(), project_id: projectId, created_at: studioDate() };
         if (type === 'shot') {
           item.video_takes = [];
           item.status = 'draft';

@@ -1987,9 +1987,10 @@ function flowSummary(facts, state, { film, models = [] }) {
   };
 }
 
-function shownPosition({ position, scenes }) {
+function shownPosition({ position, scenes, replaced }) {
   return { flowStep: position.flowStep, ...(position.scene?.sceneId ? { sceneId: position.scene.sceneId } : {}),
-    scenes: scenes.map(({ sceneId, name, flowStep }) => ({ ...(sceneId ? { sceneId } : {}), name, flowStep })) };
+    scenes: scenes.map(({ sceneId, name, flowStep }) => ({ ...(sceneId ? { sceneId } : {}), name, flowStep })),
+    ...(replaced.length ? { replacedSceneIds: replaced } : {}) };
 }
 
 function savedPosition(data) {

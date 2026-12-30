@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const setup = require('../../aimovie-start/scripts/setup-rules.cjs');
-const { filmState, missingSteps, nextMove, planLinks, sameScene, sceneName } = require('./flow.cjs');
+const { filmState, missingSteps, nextMove, planLinks, sameScene, sceneName, studioTime } = require('./flow.cjs');
 const { isDeepStrictEqual } = require('node:util');
 const { performance } = require('node:perf_hooks');
 const path = require('node:path');
@@ -129,7 +129,8 @@ function validLastPosition(value) {
   // A finished film has no current step.
   const step = ({ flowStep }) => flowStep === null || flowStepBetween(flowStep, 1, 10);
   return object(value) && text(value.at) && step(value) && (value.sceneId == null || text(value.sceneId))
-    && (!('scenes' in value) || everyRow(step)(value.scenes));
+    && (!('scenes' in value) || everyRow(step)(value.scenes))
+    && (!('replacedSceneIds' in value) || (Array.isArray(value.replacedSceneIds) && value.replacedSceneIds.every(text)));
 }
 
 function validateFlow(flow) {
@@ -1333,11 +1334,6 @@ function buildFingerprint(step, snapshot, at = new Date().toISOString()) {
   }
   return { at, result, inputs,
     ...(snapshot.awaitsDescription && step.criterion.check === 'asset_image_saved' ? { awaitsDescription: true } : {}) };
-}
-
-// The studio writes take and asset times in UTC without saying so.
-function studioTime(value) {
-  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(value ?? '') ? value : value + 'Z');
 }
 
 const descriptionWait = 5 * 60 * 1000;

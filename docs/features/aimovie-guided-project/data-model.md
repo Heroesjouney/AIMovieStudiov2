@@ -268,6 +268,7 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 | `models` | object `{image, video}` | required to approve a plan | Main models, as studio model IDs. A draft that does not name them takes them from the approved plan |
 | `scenes` | array of plan scene | at least 1 to approve a plan | Order is film order |
 | `references` | array of plan reference | default `[]` | Characters, places, and objects, each listed once for the film |
+| `replacedSceneIds` | array of string | optional | Deleted scenes of a film without planned scenes that were made again. They are not reported as lost any more |
 
 | Plan scene | Type | Constraints | Notes |
 |---|---|---|---|
@@ -287,7 +288,7 @@ Only the latest is kept. A draft never appears here: its history entry has `afte
 - As with plan steps, a draft holds only the definition. On approval, `sceneId` and `assetId` come from the approved plan, so progress made meanwhile is not lost.
 - A draft cannot drop a scene that has a `sceneId`. Such a scene is left out instead.
 - A studio scene whose ID is in no plan scene is **outside the plan**. If the plan was skipped, or was approved in the previous version and has no `scenes`, every studio scene counts as planned.
-- In such a film, a scene that the journal knows (its rows, shots, history, last position, or finished export) and the studio no longer has also counts as planned. It is reported as lost with step 6 open, until the director leaves it out. A scene deleted through the tool, with the director's consent, is not reported.
+- In such a film, a scene that the journal knows (its rows, shots, history, last position, or finished export) and the studio no longer has also counts as planned. It is reported as lost with step 6 open, until the director leaves it out or it is made again: the only studio scene with its name, created after the journal last knew the deleted one, takes its place. A scene deleted through the tool, with the director's consent, is not reported.
 
 ### `scenes[]` row (extended)
 

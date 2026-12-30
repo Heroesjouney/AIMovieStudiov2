@@ -42,7 +42,7 @@
 | [T32](./32-live-lists.md) | Test against the real operations and the whole interface | tests | neskor | S | T23 | done | COMMIT |
 | [T33](./33-documents.md) | Bring the documents in line with the code | docs | neskor | S | T26, T27, T31 | done | COMMIT |
 | [T34](./34-file-names.md) | Tie a file to its shot whatever its name | ports | neskor | S | T26 | done | COMMIT |
-| [T35](./35-scene-made-again.md) | Let a scene made again take the place of the deleted one | domain | neskor | S | T27 | todo | — |
+| [T35](./35-scene-made-again.md) | Let a scene made again take the place of the deleted one | domain | neskor | S | T27 | done | COMMIT |
 | [T36](./36-deleted-project.md) | Recognize a film whose project was deleted | ports | neskor | S | T34 | todo | — |
 | [T37](./37-honest-drafts.md) | Export a draft only when it shows a ready scene, and name its real file | ports | neskor | S | T36 | todo | — |
 | [T38](./38-engine-token.md) | Use an engine that asks for the token | infra | neskor | S | T28 | todo | — |

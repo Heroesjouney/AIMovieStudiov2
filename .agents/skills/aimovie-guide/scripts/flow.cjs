@@ -164,8 +164,14 @@ function matchByName(facts, apart = new Set()) {
   return matched;
 }
 
+// The studio writes its times in UTC without saying so.
+function studioTime(value) {
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(value ?? '') ? value : value + 'Z');
+}
+
 // Scenes that the journal knows and the studio no longer has, for a film whose plan names no scenes. A scene that
-// was deleted with the director's consent through the tool is not among them.
+// was deleted with the director's consent through the tool is not among them, and neither is one that was made again:
+// the only scene with its name, made after the journal last knew the deleted one. Its ID is kept as replaced.
 function goneScenes({ journal, studio }) {
   const known = new Map();
   const deleted = new Map();
@@ -185,15 +191,23 @@ function goneScenes({ journal, studio }) {
   }
   const last = journal?.flow?.lastPosition;
   for (const { sceneId, name } of last?.scenes ?? []) mention(sceneId, last.at, name);
-  return [...known].filter(([id, { at }]) => !deleted.has(id) && !(allDeleted && allDeleted >= at)
-    && !studio.scenes.some((scene) => scene.id === id)).map(([id, { name }]) => ({ id, name }));
+  const replaced = new Set(last?.replacedSceneIds);
+  const gone = [...known].filter(([id, { at }]) => !replaced.has(id) && !deleted.has(id) && !(allDeleted && allDeleted >= at)
+    && !studio.scenes.some((scene) => scene.id === id)).map(([id, { at, name }]) => ({ id, name, at }));
+  const madeAgain = ({ name, at }) => {
+    const named = studio.scenes.filter((scene) => scene.name === name);
+    return Boolean(name) && named.length === 1 && gone.filter((scene) => scene.name === name).length === 1
+      && studioTime(named[0].created_at) > (Date.parse(at) || 0);
+  };
+  for (const scene of gone.filter(madeAgain)) replaced.add(scene.id);
+  return { lost: gone.filter(({ id }) => !replaced.has(id)).map(({ id, name }) => ({ id, name })), replaced: [...replaced] };
 }
 
 // Every scene of the film in film order: the planned ones, then those outside the plan.
 function filmScenes({ journal, studio }) {
   const planned = journal?.plan?.scenes;
   if (!planned) {
-    return [...studio.scenes, ...goneScenes({ journal, studio })].map(({ id, name }) => ({ sceneId: id, name, inPlan: true }));
+    return [...studio.scenes, ...goneScenes({ journal, studio }).lost].map(({ id, name }) => ({ sceneId: id, name, inPlan: true }));
   }
   const known = new Set(planned.map(({ sceneId }) => sceneId));
   return [...planned.map(({ id, sceneId, name }) => ({ planSceneId: id, ...(sceneId ? { sceneId } : {}), name, inPlan: true })),
@@ -252,6 +266,7 @@ function filmState(facts) {
   return {
     film, scenes: all, counted, planScenes: journal?.plan?.scenes,
     outsidePlan: all.filter(({ inPlan }) => !inPlan).map(sceneName),
+    replaced: journal?.plan?.scenes ? [] : goneScenes(facts).replaced,
     position: findPosition(film, counted, flow?.lastScene),
   };
 }
@@ -418,5 +433,5 @@ function lostResults(facts, state = filmState(facts)) {
 
 module.exports = {
   exportScenes, filmState, finishedSteps, foundWork, freeEntries, intakeSteps, lostResults, matchByName, missingFor, missingSteps, nextMove,
-  planLinks, sameScene, sceneName, sceneReferences, sceneShots, storyboardVersion,
+  planLinks, sameScene, sceneName, sceneReferences, sceneShots, storyboardVersion, studioTime,
 };
