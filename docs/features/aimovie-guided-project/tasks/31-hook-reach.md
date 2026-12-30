@@ -9,8 +9,8 @@ files_hint: ["docs/features/aimovie-guided-project/adr/0005-refuse-studio-change
 owner: "neskor"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: "—"
+status: "blocked"
+step: "RED"
 ---
 
 # T31 — Recognize ordinary direct changes, and let harmless commands through
@@ -44,3 +44,7 @@ A fix from the [review of 2026-12-30](../_review/review-2026-12-30.md).
 ## Decision
 
 The hook was first left unchanged, because the change was not permitted. On 2026-12-30 the owner allowed an agent to change `.agents/hooks/studio-gateway.cjs` to fix R16 to R19. [ADR-0005](../adr/0005-refuse-studio-changes-past-the-gateway.md) is updated with the fix.
+
+## Blocked
+
+On 2026-12-30 the hook itself refused the command that would have written the new tests, because their text holds the commands that it looks for (a case of R19). As the owner had asked for such a refusal, the agent stopped. No test and no part of the hook was changed, so R16 to R19 are still open. The owner decides whether the tests may be written with a file editing tool, which the hook judges by the file and not by its text.

@@ -724,7 +724,7 @@
         "docs/features/aimovie-guided-project/adr/0005-refuse-studio-changes-past-the-gateway.md"
       ],
       "file": "docs/features/aimovie-guided-project/tasks/31-hook-reach.md",
-      "status": "todo"
+      "status": "blocked"
     },
     {
       "id": "T32",
